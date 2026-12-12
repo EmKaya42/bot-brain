@@ -446,9 +446,12 @@ function tickClock() {
   $('clock').firstChild.textContent = hms(S.lastTick);
   $('ago').textContent = ago(since);
   const next = Math.max(0, POLL_MS - (Date.now() - lastFetch));
-  $('nextLbl').textContent = `son kontrol · yenileme ${Math.ceil(next / 1000)} sn · 7/24 her 15 dk`;
+  const live = S.liveChecks !== false;
+  $('nextLbl').textContent = live ? `son kontrol · yenileme ${Math.ceil(next / 1000)} sn · 7/24 her 15 dk`
+    : `son kaydedilen kontrol · bot 7/24 her 15 dk kontrol eder · tablo işlem olunca ya da 45 dk'da bir kaydedilir · fiyatlar canlı`;
   $('prog').style.width = (100 - next / POLL_MS * 100) + '%';
-  if (since < 3 * 60e3) setStatus('live', 'CANLI'); else if (since < 40 * 60e3) setStatus('stale', 'BEKLEMEDE'); else setStatus('err', 'ESKİ');
+  const okMs = live ? 3 * 60e3 : 50 * 60e3, staleMs = live ? 40 * 60e3 : 80 * 60e3;
+  if (since < okMs) setStatus('live', 'CANLI'); else if (since < staleMs) setStatus('stale', 'BEKLEMEDE'); else setStatus('err', 'ESKİ');
 }
 
 /* equity curve */
