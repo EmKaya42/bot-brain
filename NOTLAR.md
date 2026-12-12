@@ -61,6 +61,23 @@ Dikkat:
 - 25 kadar varyant denendi. En iyisini seçmek tesadüfe uydurma riski taşır. Bu yüzden en sert değil, en mantıklı ve en hafif filtre seçildi.
 - Fonlama geçmişi OKX'ten alındı (Binance bu bölgeden erişime kapalı).
 
+## Tüm coinler (13 Ara 2026)
+
+- **Tarama:** OKX'teki 289 kripto vadeli coin taranıyor (hisse ve emtia sözleşmeleri hariç).
+  - 1s ve 4s grafikler her coin için yeni mum kapandığında okunup hafızada tutuluyor. Tam tarama ~40 saniye, sonraki kontroller hafızadan.
+  - 1s ve 4s aynı yönü gösteren coinlerde 5dk ve 15dk grafikler de okunuyor. Sadece günlük hacmi 1M doların üstündeki coinler ayrıntılı kontrole giriyor ve sadece onlarda işlem açılıyor.
+  - Her kontrolde en fazla 12 coinin para akışına bakılıyor (OKX sınırı). Diğerleri sıraya giriyor.
+- **Test (56 gün, aynı dönem):**
+
+| | işlem | K/Z | maks. düşüş | PF | 1. yarı / 2. yarı |
+|---|---|---|---|---|---|
+| 10 coin | 108 | +%0.4 | %10.6 | 1.01 | +2.6 / −2.0 |
+| **60 coin, en fazla 3 açık** | 396 | **+%11.6** | %19.0 | 1.06 | +2.0 / +8.0 |
+| 60 coin, en fazla 5 açık | 580 | −%1.6 | %28.3 | 0.99 | −0.3 / −0.9 |
+
+- **Sonuç:** Daha çok coin daha çok seçenek demek, bot en iyi sinyalleri seçebiliyor. Ama maksimum düşüş de arttı (%19). Açık pozisyon sınırı 3'te kaldı: 5'te getiri bozuldu, çünkü altcoinler birlikte hareket ediyor.
+- **Dikkat:** Test edilen 60 coin bugünün en çok işlem gören coinleri. Geçmişte batan coinler listede yok, bu da sonucu biraz iyimser gösterir.
+
 ## Canlıda görülen hatalar (12 Ara 2026)
 
 - 16 işlem: 2 kazanç, 14 kayıp, −%6.7.
