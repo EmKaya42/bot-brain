@@ -179,6 +179,7 @@ td.why{color:var(--mut);font-size:10px;max-width:280px;overflow:hidden;text-over
   .ln .ty{width:auto;margin-right:6px}
   .eq .ph .pill,.tag.fng{display:none}
 }
+.scannote{font-size:11px;color:var(--mut,#8a93a6);padding:4px 12px 6px;line-height:1.4}
 </style>
 </head>
 <body>
@@ -211,7 +212,7 @@ td.why{color:var(--mut);font-size:10px;max-width:280px;overflow:hidden;text-over
     <aside class="side">
       <div class="lbl"><span>AJANLAR · 9</span><span id="agentsOn">AÇIK</span></div>
       <div class="agent" id="ag-charts" style="--c:var(--orange)"><div class="hd"><span class="dot"></span><b>GRAFİK OKUYUCU</b><span class="st">CANLI</span></div>
-        <div class="ds">EMA trend · RSI · MACD · hacim</div><div class="rule" id="r-charts">10 coin × 4 zaman dilimi</div><div class="stat"><span>okunan grafik</span><b id="s-charts">—</b></div></div>
+        <div class="ds">EMA trend · RSI · MACD · hacim</div><div class="rule" id="r-charts">tüm coinler × 4 zaman dilimi</div><div class="stat"><span>okunan grafik</span><b id="s-charts">—</b></div></div>
       <div class="agent" id="ag-flow" style="--c:var(--teal)"><div class="hd"><span class="dot"></span><b>PARA AKIŞI</b><span class="st">CANLI</span></div>
         <div class="ds">alış/satış · açık pozisyon · fonlama</div><div class="rule">para ters yöne akmamalı</div><div class="stat"><span>son</span><b id="s-flow">—</b></div></div>
       <div class="agent" id="ag-news" style="--c:var(--red)"><div class="hd"><span class="dot"></span><b>HABERLER</b><span class="st">CANLI</span></div>
@@ -236,6 +237,7 @@ td.why{color:var(--mut);font-size:10px;max-width:280px;overflow:hidden;text-over
         <div class="ph"><span class="t1">GRAFİK TABLOSU</span><span id="mxCount">· 0 grafik</span><span class="r" id="mxInfo">—</span></div>
         <div class="pipe"><span style="color:var(--orange)">GRAFİK</span>→<span style="color:var(--purple)">UYUM ≥3/4</span>→<span style="color:var(--teal)">PARA AKIŞI</span>→<span style="color:var(--red)">HABER</span>→<span style="color:var(--purple)">RİSK</span>→<span style="color:var(--green)">İŞLEM</span>→<span style="color:var(--orange)">KAYIT</span></div>
         <div class="banner" id="banner"></div>
+        <div class="scannote" id="scanNote"></div>
         <div class="tablewrap"><table>
           <thead><tr><th>COIN</th><th class="col-price">FİYAT</th><th id="tfHead" colspan="4">5m · 15m · 1H · 4H</th><th>UYUM</th><th>HABER</th><th>KARAR</th><th class="col-why">NEDEN</th></tr></thead>
           <tbody id="mxBody"><tr><td colspan="10" class="empty">ilk kontrol bekleniyor…</td></tr></tbody>
@@ -273,7 +275,7 @@ const POLL_MS = 20000;
 const esc = s => String(s ?? '').replace(/[&<>"]/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
 const usd = v => (v < 0 ? '−$' : '$') + Math.abs(v).toLocaleString('en-US', {minimumFractionDigits: 2, maximumFractionDigits: 2});
 const sg = (v, d = 2) => (v > 0 ? '+' : v < 0 ? '−' : '') + Math.abs(v).toFixed(d);
-const fp = p => p == null ? '—' : p >= 100 ? p.toLocaleString('en-US', {maximumFractionDigits: 2}) : p >= 1 ? p.toFixed(4) : p.toFixed(6);
+const fp = p => p == null ? '—' : p >= 100 ? p.toLocaleString('en-US', {maximumFractionDigits: 2}) : p >= 1 ? p.toFixed(4) : p >= 0.01 ? p.toFixed(6) : p.toPrecision(4);
 const hms = t => new Date(t).toLocaleTimeString('tr-TR', {hour12: false});
 const ago = ms => ms < 60e3 ? Math.round(ms / 1e3) + ' sn önce' : ms < 3.6e6 ? Math.round(ms / 6e4) + ' dk önce' : Math.round(ms / 3.6e6) + ' sa önce';
 const FNG = {'Extreme Fear': 'Aşırı Korku', 'Fear': 'Korku', 'Neutral': 'Nötr', 'Greed': 'Açgözlülük', 'Extreme Greed': 'Aşırı Açgözlülük'};
@@ -310,8 +312,9 @@ function render() {
   if (s.fng) $('fngTag').textContent = `K&A ${s.fng.value} · ${FNG[s.fng.label] || s.fng.label}`;
   // agents
   const nOpen = s.positions.length, cands = s.matrix.filter(r => r.dir).length;
-  $('s-charts').textContent = `${s.stats.charts}/${s.config.coins.length * s.config.tfs.length}`;
-  $('r-charts').textContent = `${s.config.coins.length} coin × ${s.config.tfs.length} zaman dilimi`;
+  const sc = s.scan;
+  $('s-charts').textContent = sc ? `${s.stats.charts}` : `${s.stats.charts}/${s.config.coins.length * s.config.tfs.length}`;
+  $('r-charts').textContent = sc ? `${sc.coins} coin taranıyor · ${sc.liquid}'inde işlem açılabilir · 1s+4s aynı yön: ${sc.aligned}` : `${s.config.coins.length} coin × ${s.config.tfs.length} zaman dilimi`;
   const lastFlow = s.matrix.find(r => r.flowText);
   $('s-flow').textContent = lastFlow ? `${lastFlow.coin} ${sg(lastFlow.flow, 0)}` : 'sadece sinyalde';
   $('s-news').textContent = s.newsScore ? sg(s.newsScore.market, 1) + ' · ' + s.news.length + ' haber' : '—';
@@ -335,8 +338,9 @@ function render() {
   // matrix
   const tfs = s.config.tfs;
   $('tfHead').textContent = tfs.join(' · ');
-  $('mxCount').textContent = `· ${s.stats.charts} grafik`;
+  $('mxCount').textContent = sc ? `· ${sc.coins} coin tarandı · ${s.matrix.length} ayrıntılı` : `· ${s.stats.charts} grafik`;
   $('mxInfo').textContent = `${cands} uyumlu · kontrol ${hms(s.lastTick)}`;
+  $('scanNote').textContent = sc ? `${sc.coins} coinin 1s ve 4s grafiği okunuyor. Aynı yönü gösteren ${sc.aligned} coinden günlük hacmi $${sc.minVol / 1e6}M üstünde olan ${sc.alignedLiquid} tanesi ve ana coinler aşağıda 4 grafikle inceleniyor.` : '';
   $('mxBody').innerHTML = s.matrix.map(r => {
     const dirc = r.longs > r.shorts ? 'L' : r.shorts > r.longs ? 'S' : '';
     const cells = tfs.map(tf => { const c = r.charts[tf] || {}; const k = (c.vote || 'NEUTRAL')[0];
@@ -385,7 +389,9 @@ function render() {
   tickClock();
   paintLive();
   if (!ws) liveConnect();
+  else if (ws.readyState === 1 && ws.subs !== liveCoins(s).join(',')) ws.close(); // coin list changed: reconnect
 }
+const liveCoins = s => [...new Set([...s.matrix.map(r => r.coin), ...s.positions.map(p => p.coin)])];
 
 /* live prices: OKX public websocket, straight from the browser (does not touch the bot) */
 let LIVE = {}, LIVE_T = 0, ws = null, wsPing = null, paintQ = false;
@@ -393,7 +399,9 @@ function liveConnect() {
   if (!S || !('WebSocket' in window)) return;
   try { ws = new WebSocket('wss://ws.okx.com:8443/ws/v5/public'); } catch (e) { ws = null; return; }
   ws.onopen = () => {
-    ws.send(JSON.stringify({op: 'subscribe', args: S.config.coins.map(c => ({channel: 'tickers', instId: c + '-USDT-SWAP'}))}));
+    const subs = liveCoins(S);
+    ws.subs = subs.join(',');
+    ws.send(JSON.stringify({op: 'subscribe', args: subs.map(c => ({channel: 'tickers', instId: c + '-USDT-SWAP'}))}));
     clearInterval(wsPing); wsPing = setInterval(() => ws && ws.readyState === 1 && ws.send('ping'), 25000);
   };
   ws.onmessage = e => {

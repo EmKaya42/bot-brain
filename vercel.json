@@ -3,9 +3,9 @@
   "buildCommand": "node scripts/icons.mjs && (test -f public/index.html.gz && gunzip -f public/index.html.gz || true)",
   "outputDirectory": "public",
   "functions": {
-    "api/state.js": { "maxDuration": 60 },
+    "api/state.js": { "maxDuration": 300 },
     "api/cron.js": {
-      "maxDuration": 60,
+      "maxDuration": 300,
       "experimentalTriggers": [{ "type": "schedule/v1beta" }]
     }
   },

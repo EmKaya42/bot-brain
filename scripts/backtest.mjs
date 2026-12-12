@@ -9,10 +9,15 @@ import { confluence, planTrade, newPosition, stepPosition } from '../lib/strateg
 const dir = process.argv[2];
 const TFMS = { '5m': 3e5, '15m': 9e5, '1H': 3.6e6, '4H': 1.44e7 };
 const FILE = { '5m': '5m', '15m': '15m', '1H': '1h', '4H': '4h' };
+// coins: COINS env (comma list), else every coin with a full set of files in the data folder
+const COINS = process.env.COINS ? process.env.COINS.split(',')
+  : [...new Set(fs.readdirSync(dir).filter(f => f.endsWith('_5m.json')).map(f => f.split('_')[0]))]
+    .filter(c => Object.values(FILE).every(tf => fs.existsSync(`${dir}/${c}_${tf}.json`)));
+const MAXO = +process.env.MAXOPEN || C.MAX_OPEN;
 const data = {};
-for (const coin of C.COINS) for (const tf of Object.keys(TFMS)) data[coin + tf] = JSON.parse(fs.readFileSync(`${dir}/${coin}_${FILE[tf]}.json`));
+for (const coin of COINS) for (const tf of Object.keys(TFMS)) data[coin + tf] = JSON.parse(fs.readFileSync(`${dir}/${coin}_${FILE[tf]}.json`));
 const fund = {}; // funding rate history (OKX), optional
-for (const coin of C.COINS) { try { fund[coin] = JSON.parse(fs.readFileSync(`${dir}/${coin}_funding.json`)); } catch { fund[coin] = []; } }
+for (const coin of COINS) { try { fund[coin] = JSON.parse(fs.readFileSync(`${dir}/${coin}_funding.json`)); } catch { fund[coin] = []; } }
 const fundAt = (coin, T) => { let v = null; for (const x of fund[coin]) { if (x.t > T) break; v = x.f; } return v; };
 const fundAvg = (coin, T, n = 21) => { const xs = fund[coin].filter(x => x.t <= T).slice(-n); return xs.length >= 6 ? xs.reduce((a, x) => a + x.f, 0) / xs.length : null; };
 
@@ -91,21 +96,22 @@ function run(S, { from, to }) {
       }
     }
     // 2. read the charts, close on signal flip, open new positions
-    const rows = C.COINS.map(coin => {
+    const rows = COINS.map(coin => {
       const charts = {}; for (const tf of C.TFS) charts[tf] = readChart(slice(coin, tf, T));
       const price = slice(coin, '5m', T, 1)[0]?.c;
       return { coin, charts, price, ...confluence(charts, S) };
-    });
+    }).filter(r => r.price != null);
     for (const p of [...open]) {
       const r = rows.find(x => x.coin === p.coin);
+      if (!r) continue;
       if ((p.dir === 'LONG' ? r.shorts : r.longs) >= C.MIN_AGREE) close(p, r.price, 'sinyal döndü', T);
     }
-    const equity = balance + open.reduce((a, p) => { const r = rows.find(x => x.coin === p.coin); return a + (p.dir === 'LONG' ? 1 : -1) * (r.price - p.entry) * p.qty; }, 0);
+    const equity = balance + open.reduce((a, p) => { const r = rows.find(x => x.coin === p.coin); if (!r) return a; return a + (p.dir === 'LONG' ? 1 : -1) * (r.price - p.entry) * p.qty; }, 0);
     peak = Math.max(peak, equity); maxDD = Math.max(maxDD, (peak - equity) / peak * 100);
     const cands = rows.filter(r => r.dir && !open.some(p => p.coin === r.coin) && (cooldown[r.coin] || 0) <= T)
       .sort((a, b) => Math.max(b.longs, b.shorts) - Math.max(a.longs, a.shorts));
     for (const r of cands) {
-      if (open.length >= C.MAX_OPEN) break;
+      if (open.length >= MAXO) break;
       const plan = planTrade(r.dir, r.price, slice(r.coin, '15m', T), slice(r.coin, '1H', T), S, { now: T, funding: fundAt(r.coin, T), fundingAvg: fundAvg(r.coin, T) });
       if (!plan.ok || (S.noLong && r.dir === 'LONG')) continue;
       const p = newPosition({ coin: r.coin, dir: r.dir, price: r.price, stopDist: plan.stopDist, equity, risk: C.RISK, now: T, S });
@@ -126,13 +132,13 @@ function run(S, { from, to }) {
   };
 }
 
-const all = data['BTC15m'];
+const all = data[(COINS.includes('BTC') ? 'BTC' : COINS[0]) + '15m'];
 const to = all[all.length - 1].t + TFMS['15m'] - (+(process.env.OFFSET || 0)) * 864e5;
 const days = +(process.env.DAYS || 28);
 const start = to - days * 864e5;
 const names = process.argv.slice(3).length ? process.argv.slice(3) : Object.keys(VARIANTS);
 const half = (start + to) / 2;
-console.log(`test: ${new Date(start).toISOString().slice(0, 16)} → ${new Date(to).toISOString().slice(0, 16)} (${days} gün), 10 coin`);
+console.log(`test: ${new Date(start).toISOString().slice(0, 16)} → ${new Date(to).toISOString().slice(0, 16)} (${days} gün), ${COINS.length} coin, en fazla ${MAXO} açık pozisyon`);
 console.log('variant'.padEnd(13), 'işlem kazanç%  K/Z%   maxDD   PF   ortR   longR shortR | 1.yarı K/Z% 2.yarı K/Z%');
 for (const n of names) {
   const S = VARIANTS[n];

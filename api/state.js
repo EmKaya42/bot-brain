@@ -4,7 +4,7 @@ import { runTick, publicState } from '../lib/engine.js';
 import { loadState } from '../lib/store.js';
 import { CONFIG } from '../lib/config.js';
 
-export const config = { maxDuration: 60 };
+export const config = { maxDuration: 300 };
 
 export async function GET(request) {
   try {
