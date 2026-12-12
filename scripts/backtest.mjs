@@ -11,18 +11,47 @@ const TFMS = { '5m': 3e5, '15m': 9e5, '1H': 3.6e6, '4H': 1.44e7 };
 const FILE = { '5m': '5m', '15m': '15m', '1H': '1h', '4H': '4h' };
 const data = {};
 for (const coin of C.COINS) for (const tf of Object.keys(TFMS)) data[coin + tf] = JSON.parse(fs.readFileSync(`${dir}/${coin}_${FILE[tf]}.json`));
+const fund = {}; // funding rate history (OKX), optional
+for (const coin of C.COINS) { try { fund[coin] = JSON.parse(fs.readFileSync(`${dir}/${coin}_funding.json`)); } catch { fund[coin] = []; } }
+const fundAt = (coin, T) => { let v = null; for (const x of fund[coin]) { if (x.t > T) break; v = x.f; } return v; };
+const fundAvg = (coin, T, n = 21) => { const xs = fund[coin].filter(x => x.t <= T).slice(-n); return xs.length >= 6 ? xs.reduce((a, x) => a + x.f, 0) / xs.length : null; };
 
 export const OLD = { v: 1, needH1: false, needH4: false, trendFilter: false, swingStop: false, stopPad: 0, stopMinAtr: 0, stopMaxAtr: 99, roomR: 0, tpR: 2, partialFrac: 0, lockR: 0, trailAtr: 0 };
 const N = C.STRAT;
 const VARIANTS = {
   old: OLD,                                                  // rules before 13 Dec 2026
   new: N,                                                    // current rules (config.js STRAT)
+  v2: { ...N, fundMax: undefined },                          // 13 Dec 2026 first v2 (no funding filter)
   exitsOnly: { ...OLD, tpR: 3, partialFrac: 0.5, lockR: 0.2, trailAtr: 2 },
   noH4: { ...N, needH4: false },
   room15: { ...N, roomR: 1.5 },
   stop15m: { ...N, stopTf: '15m', stopMinAtr: 1, stopMaxAtr: 2.5, minStopPct: 0.004 },
   noTrail: { ...N, trailAtr: 0 },
   noPartial: { ...N, partialFrac: 0 },
+  // 13 Dec 2026 ideas
+  noAsia: { ...N, blockHours: [0, 1, 2, 3, 4, 5, 6, 7] },
+  noLate: { ...N, blockHours: [20, 21, 22, 23] },
+  noWeekendish: { ...N, blockHours: [22, 23, 0, 1, 2, 3, 4, 5] },
+  fund3: { ...N, fundMax: 0.0003 },
+  fund1: { ...N, fundMax: 0.0001 },
+  fund0: { ...N, fundMax: 0 },
+  retest1: { ...N, retest: 1 },
+  retest2: { ...N, retest: 2 },
+  atr04: { ...N, minAtrPct: 0.004 },
+  atr06: { ...N, minAtrPct: 0.006 },
+  time12: { ...N, timeStopH: 12 },
+  time24: { ...N, timeStopH: 24 },
+  fund05: { ...N, fundMax: 0.00005 },
+  fundNeg: { ...N, fundMax: -0.00005 },
+  f0retest: { ...N, fundMax: 0, retest: 1 },
+  f0time12: { ...N, fundMax: 0, timeStopH: 12 },
+  f0noH4: { ...N, fundMax: 0, needH4: false },
+  f0room15: { ...N, fundMax: 0, roomR: 1.5 },
+  shortOnly: { ...N, noLong: true },
+  rel0: { ...N, fundRel: 0 },
+  rel05: { ...N, fundRel: 0.00005 },
+  relN: { ...N, fundRel: -0.00002 },
+  rel0f1: { ...N, fundRel: 0, fundMax: 0.0001 },
 };
 
 function slice(coin, tf, T, n = 150) {
@@ -77,8 +106,8 @@ function run(S, { from, to }) {
       .sort((a, b) => Math.max(b.longs, b.shorts) - Math.max(a.longs, a.shorts));
     for (const r of cands) {
       if (open.length >= C.MAX_OPEN) break;
-      const plan = planTrade(r.dir, r.price, slice(r.coin, '15m', T), slice(r.coin, '1H', T), S);
-      if (!plan.ok) continue;
+      const plan = planTrade(r.dir, r.price, slice(r.coin, '15m', T), slice(r.coin, '1H', T), S, { now: T, funding: fundAt(r.coin, T), fundingAvg: fundAvg(r.coin, T) });
+      if (!plan.ok || (S.noLong && r.dir === 'LONG')) continue;
       const p = newPosition({ coin: r.coin, dir: r.dir, price: r.price, stopDist: plan.stopDist, equity, risk: C.RISK, now: T, S });
       p.rSum = 0; p.atrS = plan.atrS; open.push(p);
     }
