@@ -78,6 +78,14 @@ Dikkat:
 - **Sonuç:** Daha çok coin daha çok seçenek demek, bot en iyi sinyalleri seçebiliyor. Ama maksimum düşüş de arttı (%19). Açık pozisyon sınırı 3'te kaldı: 5'te getiri bozuldu, çünkü altcoinler birlikte hareket ediyor.
 - **Dikkat:** Test edilen 60 coin bugünün en çok işlem gören coinleri. Geçmişte batan coinler listede yok, bu da sonucu biraz iyimser gösterir.
 
+## Altyapı hatası (13 Ara 2026): iki ayrı hafıza
+
+- Zamanlayıcı (api/cron) ve dashboard (api/state) ayrı sunucularda kendi hafızalarıyla kontrol yapıyordu. Blob'a sadece işlemde ya da 30 dk'da bir yazılıyordu.
+- Sonuç: kaydedilmeyen kontroller "kayboluyordu" (00:09–00:37 boşluğu). Biri diğerinin açtığı pozisyonu görmeyebilirdi.
+- Düzeltme:
+  - **Blob:** Sadece zamanlayıcı yazar. Dashboard yalnızca okur (3 dk'da bir). Yazma işlemde ya da 45 dk'da bir yapılır. Blob'un ücretsiz sınırı ayda 2.000 yazma / 10.000 okuma; aşılırsa 30 gün kilitlenir.
+  - **Redis (Upstash) bağlanırsa:** Her kontrol ortak durumu okuyup yazar, kilit atomik. Dashboard açıkken dakikalık kontrol geri gelir. Kod otomatik algılar.
+
 ## Canlıda görülen hatalar (12 Ara 2026)
 
 - 16 işlem: 2 kazanç, 14 kayıp, −%6.7.
