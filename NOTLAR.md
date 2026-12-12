@@ -19,6 +19,7 @@ Sanal para: gerçek emir yok.
   - Para akışı ters yöndeyse işlem yok.
   - Haber skoru ±2'yi geçerse o yönde işlem yok.
   - Öğrenme kuralları geçerli (coin/yön cezası, zayıf kurulum, aşırı duygu).
+- **Fonlama (13 Ara, araştırma 1):** Fonlama +%0.01'in üstündeyse LONG yok (LONG'cular taban oranın üstünde ödüyor, kalabalık). −%0.01'in altındaysa SHORT yok.
 - **Risk:** İşlem başına %1. Üst üste 2 tam stoptan sonra, bir kazanç gelene kadar %0.5.
 
 ## Geçmiş veriyle test (scripts/backtest.mjs)
@@ -40,6 +41,26 @@ Testten çıkan dersler:
 5. **Kısmi kâr ve iz süren stop** tek başına yetmiyor; eski girişlerle yine −%98. Ama iyi girişlerle birlikte kayıpları küçültüyor.
 6. **Uyarı:** Kazanç küçük (PF 1.1). Bu bir garanti değil, sadece "zarar etmeyen" bir başlangıç noktası.
 
+## Araştırma 1 (13 Ara 2026): 6 fikir, 88 gün
+
+Ölçüt: 88 günün iki yarısında da iyileştirmeli. Ayrıca 22 günlük 4 parçaya bakıldı.
+
+| fikir | 88 gün K/Z | 1. yarı / 2. yarı | sonuç |
+|---|---|---|---|
+| v2 (karşılaştırma) | +%8.8 | +1.8 / +2.1 | — |
+| **fonlama ±%0.01** | **+%12.2** | +3.4 / +3.7 | **eklendi** |
+| fonlama 0 (sert) | +%19.3 | +3.7 / +10.2 | eklenmedi: düşüş piyasasında SHORT'a kaymaktan geliyor, yükselişte LONG'u tamamen keser |
+| fonlama, 7 günlük ortalamaya göre | +%8.1 / +%14.1 | −5.4 / +11.8 | tutarsız |
+| saat filtresi (Asya, gece, 22–06 UTC) | −%2.4 … +%3.2 | ilk yarı hep eksi | eklenmedi |
+| kırılım + geri test | +%9.5 | +7.5 / +0.1 | tutarsız |
+| durgun piyasa (1s ATR < %0.4 / %0.6) | +%8.7 / +%6.1 | — | fark yok / kötü |
+| zaman stopu 12s / 24s | +%8.3 / +%5.5 | — | kötü |
+
+Dikkat:
+- Test edilen 88 gün çoğunlukla düşüş piyasasıydı. SHORT'lar +21R, LONG'lar −4R getirdi. Yükseliş piyasasında sonuçlar farklı olabilir.
+- 25 kadar varyant denendi. En iyisini seçmek tesadüfe uydurma riski taşır. Bu yüzden en sert değil, en mantıklı ve en hafif filtre seçildi.
+- Fonlama geçmişi OKX'ten alındı (Binance bu bölgeden erişime kapalı).
+
 ## Canlıda görülen hatalar (12 Ara 2026)
 
 - 16 işlem: 2 kazanç, 14 kayıp, −%6.7.
@@ -58,12 +79,15 @@ Testten çıkan dersler:
 - ✔ Kârı kısmen al, kalanı iz süren stopla taşı.
 - ✔ İşlem başına sabit küçük risk (%1). Kayıp serisinde riski azalt.
 - ✔ Az ama kaliteli işlem. Ücretler sık işlemi öldürür.
-- ☐ Kırılım + geri test (breakout-retest) girişi: henüz yok, test edilecek.
+- ✗ Kırılım + geri test (breakout-retest) girişi: test edildi, tutarsız (araştırma 1).
 - ☐ Hacim teyidi ile kırılım: kısmen var (hacim notu), ayrı kural değil.
-- ☐ Gün içi saat filtresi (düşük hacimli saatlerde işlem yapmama): test edilecek.
-- ☐ Fonlama oranı aşırı uçtayken ters yön: test edilecek.
+- ✗ Gün içi saat filtresi: test edildi, işe yaramadı (araştırma 1).
+- ✔ Kalabalık tarafa girmeme (fonlama filtresi): eklendi (araştırma 1).
+- ☐ Açık pozisyon (OI) artışı + fiyat yönü uyumu: geçmiş OI verisi bulunursa test edilecek.
+- ☐ BTC yönü filtresi (altcoin işlemleri BTC'nin 4s yönüne ters olmasın): test edilecek.
+- ☐ Yükseliş piyasası dönemi ile test (2026 başı gibi): daha eski veri çekilip denenecek.
 
 ## Yapılacaklar
 
-- Breakout-retest, saat filtresi ve fonlama uç değeri kurallarını geçmiş veriyle dene. Sadece iki dönemde de iyileştiriyorsa ekle.
+- BTC yönü filtresini ve yükseliş dönemi testini yap (araştırma 2).
 - Canlıda en az 30 işlem birikmeden kuralları yeniden ayarlama (az veriyle ayar yapmak tesadüfe uydurmak olur).
