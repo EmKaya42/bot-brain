@@ -1,0 +1,19 @@
+{
+  "$schema": "https://openapi.vercel.sh/vercel.json",
+  "buildCommand": "node scripts/icons.mjs && (test -f public/index.html.gz && gunzip -f public/index.html.gz || true)",
+  "outputDirectory": "public",
+  "functions": {
+    "api/state.js": { "maxDuration": 60 },
+    "api/cron.js": {
+      "maxDuration": 60,
+      "experimentalTriggers": [{ "type": "schedule/v1beta" }]
+    }
+  },
+  "schedules": {
+    "bot-check": { "schedule": "*/15 * * * *", "function": "api/cron" }
+  },
+  "headers": [
+    { "source": "/sw.js", "headers": [{ "key": "Cache-Control", "value": "no-cache, no-store, must-revalidate" }] },
+    { "source": "/manifest.webmanifest", "headers": [{ "key": "Content-Type", "value": "application/manifest+json" }] }
+  ]
+}
