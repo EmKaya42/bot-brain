@@ -5,6 +5,7 @@ import fs from 'fs';
 import { CONFIG as C } from '../lib/config.js';
 import { readChart, atr } from '../lib/indicators.js';
 import { confluence, planTrade, newPosition, stepPosition } from '../lib/strategy.js';
+import { tmPool, timeMachine } from '../lib/timemachine.js';
 
 const dir = process.argv[2];
 const TFMS = { '5m': 3e5, '15m': 9e5, '1H': 3.6e6, '4H': 1.44e7 };
@@ -58,6 +59,36 @@ const VARIANTS = {
   relN: { ...N, fundRel: -0.00002 },
   rel0f1: { ...N, fundRel: 0, fundMax: 0.0001 },
 };
+// Research 2 (13 Dec 2026). Backtest-only knobs: swap (replace a faded position), riskHalf (half risk after 2 full stops),
+// maxSizePct (notional cap), btcTf (no trade against BTC's chart), dayLoss (stop entries after this daily loss),
+// tm (Time Machine: bootstrap the coin's own recent 5m bars and require P(+1R before -1R) >= tm.minP).
+const LIVE = { ...N, swap: 4, riskHalf: true };
+Object.assign(VARIANTS, {
+  live: LIVE,
+  noSwap: { ...LIVE, swap: 0 },
+  cap50: { ...LIVE, maxSizePct: 50 },
+  cap100: { ...LIVE, maxSizePct: 100 },
+  btc4h: { ...LIVE, btcTf: '4H' },
+  btc1h: { ...LIVE, btcTf: '1H' },
+  dll2: { ...LIVE, dayLoss: 0.02 },
+  dll3: { ...LIVE, dayLoss: 0.03 },
+  tm50: { ...LIVE, tm: { minP: 0.5 } },
+  tm55: { ...LIVE, tm: { minP: 0.55 } },
+  tm60: { ...LIVE, tm: { minP: 0.6 } },
+  tm55d3: { ...LIVE, tm: { minP: 0.55, days: 3 } },
+  tm55d5: { ...LIVE, tm: { minP: 0.55, days: 5 } },
+  tm55btc: { ...LIVE, tm: { minP: 0.55 }, btcTf: '4H' },
+  tm55dll: { ...LIVE, tm: { minP: 0.55 }, dayLoss: 0.03 },
+  tm55new: { ...N, tm: { minP: 0.55 } },
+});
+
+// Time Machine (lib/timemachine.js): pool of the coin's last `days` of 5m bars, rebuilt once a day.
+const tmCache = {};
+function tmCheck(coin, dir, T, stopPct, { days = 10, ...o } = {}) {
+  const key = coin + Math.floor(T / 864e5);
+  const pool = tmCache[key] || (tmCache[key] = tmPool(slice(coin, '5m', T, days * 288)));
+  return timeMachine(pool, dir, T, stopPct, o);
+}
 
 function slice(coin, tf, T, n = 150) {
   const k = data[coin + tf], m = TFMS[tf];
@@ -67,17 +98,22 @@ function slice(coin, tf, T, n = 150) {
 }
 
 function run(S, { from, to }) {
-  let balance = C.START, peak = C.START, maxDD = 0;
+  let balance = C.START, peak = C.START, maxDD = 0, feeSum = 0, swaps = 0, dayKey = -1, dayStart = C.START, blocked = 0;
   const open = [], trades = [], cooldown = {};
   const fill = (p, price, qty) => {
     const d = p.dir === 'LONG' ? 1 : -1, f = price * (1 - d * C.SLIP);
     const fees = (qty * p.entry + qty * f) * C.FEE, pnl = d * (f - p.entry) * qty - fees;
-    p.realized += pnl; p.rSum += d * (f - p.entry) * qty / (p.qty0 * p.r); p.qty -= qty; balance += pnl;
+    p.realized += pnl; p.rSum += d * (f - p.entry) * qty / (p.qty0 * p.r); p.qty -= qty; balance += pnl; feeSum += fees;
   };
   const close = (p, price, why, t) => {
     fill(p, price, p.qty);
-    trades.push({ coin: p.coin, dir: p.dir, pnl: p.realized, R: p.rSum, why, t, openedAt: p.openedAt });
+    trades.push({ coin: p.coin, dir: p.dir, pnl: p.realized, R: p.rSum, why, t, openedAt: p.openedAt, sizePct: p.sizePct });
     open.splice(open.indexOf(p), 1); cooldown[p.coin] = t + C.COOLDOWN_MIN * 6e4;
+  };
+  const riskNow = () => {
+    if (!S.riskHalf) return C.RISK;
+    const last = trades.slice(-2);
+    return last.length === 2 && last.every(t => t.R <= -0.8) ? C.RISK / 2 : C.RISK;
   };
   for (let T = from; T <= to; T += TFMS['15m']) {
     // 1. walk 5m candles since the last check
@@ -108,13 +144,35 @@ function run(S, { from, to }) {
     }
     const equity = balance + open.reduce((a, p) => { const r = rows.find(x => x.coin === p.coin); if (!r) return a; return a + (p.dir === 'LONG' ? 1 : -1) * (r.price - p.entry) * p.qty; }, 0);
     peak = Math.max(peak, equity); maxDD = Math.max(maxDD, (peak - equity) / peak * 100);
+    // daily loss limit (UTC day): no new entries once the day's loss reaches S.dayLoss of the day's starting equity
+    const dk = Math.floor(T / 864e5);
+    if (dk !== dayKey) { dayKey = dk; dayStart = equity; }
+    const dayStop = S.dayLoss && equity - dayStart <= -S.dayLoss * dayStart;
+    const btc = S.btcTf ? rows.find(x => x.coin === 'BTC')?.charts[S.btcTf]?.vote : null;
     const cands = rows.filter(r => r.dir && !open.some(p => p.coin === r.coin) && (cooldown[r.coin] || 0) <= T)
       .sort((a, b) => Math.max(b.longs, b.shorts) - Math.max(a.longs, a.shorts));
     for (const r of cands) {
-      if (open.length >= MAXO) break;
+      if (dayStop) { blocked++; break; }
+      if (btc && r.coin !== 'BTC' && btc === (r.dir === 'LONG' ? 'SHORT' : 'LONG')) continue;
+      if (open.length >= MAXO && !S.swap) break;
       const plan = planTrade(r.dir, r.price, slice(r.coin, '15m', T), slice(r.coin, '1H', T), S, { now: T, funding: fundAt(r.coin, T), fundingAvg: fundAvg(r.coin, T) });
       if (!plan.ok || (S.noLong && r.dir === 'LONG')) continue;
-      const p = newPosition({ coin: r.coin, dir: r.dir, price: r.price, stopDist: plan.stopDist, equity, risk: C.RISK, now: T, S });
+      if (S.tm && tmCheck(r.coin, r.dir, T, plan.stopDist / r.price, S.tm).pT < S.tm.minP) continue;
+      if (open.length >= MAXO) {
+        // live rule (learn.js isStale): replace a position 2h+ old, not at +1R, not in profit, whose own signal faded to <= 1 chart
+        const q = Math.max(r.longs, r.shorts); // money flow is not known for the past, so the score is the chart count
+        const stale = open.map(p => ({ p, row: rows.find(x => x.coin === p.coin) }))
+          .filter(({ p, row }) => row && !p.be && T - p.openedAt >= 2 * 3.6e6 && (p.dir === 'LONG' ? 1 : -1) * (row.price - p.entry) <= 0
+            && (p.dir === 'LONG' ? row.longs : row.shorts) <= 1)
+          .sort((a, b) => (a.p.dir === 'LONG' ? 1 : -1) * (a.row.price - a.p.entry) * a.p.qty - (b.p.dir === 'LONG' ? 1 : -1) * (b.row.price - b.p.entry) * b.p.qty)[0];
+        if (!stale || q < S.swap) continue;
+        close(stale.p, stale.row.price, 'zayıf pozisyon değiştirildi', T); swaps++;
+      }
+      const p = newPosition({ coin: r.coin, dir: r.dir, price: r.price, stopDist: plan.stopDist, equity, risk: riskNow(), now: T, S });
+      if (S.maxSizePct && p.notional > equity * S.maxSizePct / 100) {
+        const k = equity * S.maxSizePct / 100 / p.notional; p.qty *= k; p.qty0 = p.qty; p.notional *= k;
+      }
+      p.sizePct = p.notional / equity * 100;
       p.rSum = 0; p.atrS = plan.atrS; open.push(p);
     }
   }
@@ -128,6 +186,8 @@ function run(S, { from, to }) {
     pnlPct: +((balance - C.START) / C.START * 100).toFixed(2), maxDD: +maxDD.toFixed(1),
     pf: gl ? +(gw / gl).toFixed(2) : null, avgR: trades.length ? +(sumR / trades.length).toFixed(3) : 0,
     longR: +longs.reduce((a, t) => a + t.R, 0).toFixed(1), shortR: +shorts.reduce((a, t) => a + t.R, 0).toFixed(1),
+    fees: +feeSum.toFixed(1), swaps, blocked,
+    swapR: +trades.filter(t => t.why === 'zayıf pozisyon değiştirildi').reduce((a, t) => a + t.R, 0).toFixed(1),
     list: trades,
   };
 }
@@ -139,10 +199,10 @@ const start = to - days * 864e5;
 const names = process.argv.slice(3).length ? process.argv.slice(3) : Object.keys(VARIANTS);
 const half = (start + to) / 2;
 console.log(`test: ${new Date(start).toISOString().slice(0, 16)} → ${new Date(to).toISOString().slice(0, 16)} (${days} gün), ${COINS.length} coin, en fazla ${MAXO} açık pozisyon`);
-console.log('variant'.padEnd(13), 'işlem kazanç%  K/Z%   maxDD   PF   ortR   longR shortR | 1.yarı K/Z% 2.yarı K/Z%');
+console.log('variant'.padEnd(13), 'işlem kazanç%  K/Z%   maxDD   PF   ortR   longR shortR  komis değiş(R) | 1.yarı K/Z% 2.yarı K/Z%');
 for (const n of names) {
   const S = VARIANTS[n];
   const r = run(S, { from: start, to }), a = run(S, { from: start, to: half }), b = run(S, { from: half, to });
-  console.log(n.padEnd(13), String(r.trades).padStart(5), String(r.win).padStart(6), String(r.pnlPct).padStart(7), String(r.maxDD).padStart(6), String(r.pf).padStart(6), String(r.avgR).padStart(7), String(r.longR).padStart(6), String(r.shortR).padStart(6), '|', String(a.pnlPct).padStart(9), String(b.pnlPct).padStart(10));
+  console.log(n.padEnd(13), String(r.trades).padStart(5), String(r.win).padStart(6), String(r.pnlPct).padStart(7), String(r.maxDD).padStart(6), String(r.pf).padStart(6), String(r.avgR).padStart(7), String(r.longR).padStart(6), String(r.shortR).padStart(6), String(r.fees).padStart(6), `${r.swaps}(${r.swapR})`.padStart(9), '|', String(a.pnlPct).padStart(9), String(b.pnlPct).padStart(10));
   if (process.env.DUMP === n) fs.writeFileSync(`${dir}/../trades_${n}.json`, JSON.stringify(r.list, null, 1));
 }
