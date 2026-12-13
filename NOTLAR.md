@@ -116,3 +116,20 @@ Dikkat:
 
 - BTC yönü filtresini ve yükseliş dönemi testini yap (araştırma 2).
 - Canlıda en az 30 işlem birikmeden kuralları yeniden ayarlama (az veriyle ayar yapmak tesadüfe uydurmak olur).
+
+## Araştırma turu 2 (13 Aralık 2026)
+
+| Varyant | 10 coin / 88 gün | 60 coin / 56 gün |
+|---|---|---|
+| Önceki canlı ayar (zayıf pozisyon değiştirme açık) | +%6.95 | −%1.57 |
+| Değiştirme kapalı | +%6.76 | +%11.67 |
+| + günlük %2 kayıp limiti | +%3.27 | +%16.46 |
+| + 10 günlük gidiş filtresi | +%9.56 | +%8.59 |
+| + ikisi birlikte (**canlıya alındı**) | +%5.98 | +%23.73 |
+| Zaman Makinesi (P ≥ 0.55) | +%17.73 | −%10.2 |
+
+- Zayıf pozisyon değiştirme 60 coinde 78 kez çalıştı, toplam −31.7R: kapatıldı (`STRAT.swap: false`).
+- Günlük kayıp limiti: UTC günün ilk kontrolündeki sermayeden %2 aşağı düşünce o gün yeni işlem yok.
+- 10 günlük gidiş: son 60 adet 4s kapanışı işlem yönünde değilse giriş yok.
+- Zaman Makinesi ve BTC yön filtresi farklı coin setlerinde tutarlı değil: eklenmedi.
+- Uyarı: iki dönem de kısa (2–3 ay). Kurallar canlıda izleniyor.
