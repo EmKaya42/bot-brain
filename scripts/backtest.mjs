@@ -85,8 +85,9 @@ Object.assign(VARIANTS, {
 // Time Machine (lib/timemachine.js): pool of the coin's last `days` of 5m bars, rebuilt once a day.
 const tmCache = {};
 function tmCheck(coin, dir, T, stopPct, { days = 10, ...o } = {}) {
-  const key = coin + Math.floor(T / 864e5);
-  const pool = tmCache[key] || (tmCache[key] = tmPool(slice(coin, '5m', T, days * 288)));
+  // pool = closed 5m bars before 00:00 UTC of T's day: the same for every caller, no look-ahead
+  const day0 = Math.floor(T / 864e5) * 864e5, key = `${coin}|${days}|${day0}`;
+  const pool = tmCache[key] || (tmCache[key] = tmPool(slice(coin, '5m', day0, days * 288)));
   return timeMachine(pool, dir, T, stopPct, o);
 }
 
