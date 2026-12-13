@@ -3,17 +3,57 @@
   "buildCommand": "node scripts/icons.mjs && (test -f public/index.html.gz && gunzip -f public/index.html.gz || true)",
   "outputDirectory": "public",
   "functions": {
-    "api/state.js": { "maxDuration": 300 },
+    "api/state.js": {
+      "maxDuration": 300
+    },
     "api/cron.js": {
       "maxDuration": 300,
-      "experimentalTriggers": [{ "type": "schedule/v1beta" }]
+      "experimentalTriggers": [
+        {
+          "type": "schedule/v1beta"
+        }
+      ]
+    },
+    "api/stocks.js": {
+      "maxDuration": 300
+    },
+    "api/stocks-cron.js": {
+      "maxDuration": 300,
+      "experimentalTriggers": [
+        {
+          "type": "schedule/v1beta"
+        }
+      ]
     }
   },
   "schedules": {
-    "bot-check": { "schedule": "*/15 * * * *", "function": "api/cron" }
+    "bot-check": {
+      "schedule": "*/15 * * * *",
+      "function": "api/cron"
+    },
+    "stocks-check": {
+      "schedule": "40 7-21/2 * * 1-5",
+      "function": "api/stocks-cron"
+    }
   },
   "headers": [
-    { "source": "/sw.js", "headers": [{ "key": "Cache-Control", "value": "no-cache, no-store, must-revalidate" }] },
-    { "source": "/manifest.webmanifest", "headers": [{ "key": "Content-Type", "value": "application/manifest+json" }] }
+    {
+      "source": "/sw.js",
+      "headers": [
+        {
+          "key": "Cache-Control",
+          "value": "no-cache, no-store, must-revalidate"
+        }
+      ]
+    },
+    {
+      "source": "/manifest.webmanifest",
+      "headers": [
+        {
+          "key": "Content-Type",
+          "value": "application/manifest+json"
+        }
+      ]
+    }
   ]
 }

@@ -1,0 +1,320 @@
+<!DOCTYPE html>
+<html lang="tr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#14161b">
+<link rel="icon" href="icons/icon.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
+<title>Borsa Paneli · BIST + ABD · sanal işlem</title>
+<style>
+:root{
+  --bg:#090a0d;--win:#14161b;--panel:#1a1d23;--line:#2a2f38;--txt:#e8eaef;--mut:#8f97a5;--dim:#5f6774;
+  --green:#3ddc97;--red:#ff5d5d;--yellow:#ffd166;--orange:#ff9f43;
+  --s1:#338ced;--s2:#e76624; /* chart series: portfolio, index (validated on the panel surface) */
+  --mono:"SF Mono",ui-monospace,Menlo,Consolas,"JetBrains Mono","Roboto Mono",monospace;
+  --sans:-apple-system,BlinkMacSystemFont,"SF Pro Text","Inter","Segoe UI",Roboto,Helvetica,Arial,sans-serif;
+}
+*{box-sizing:border-box;margin:0;padding:0}
+body{background:radial-gradient(1100px 700px at 15% -10%,#1f2a3c 0%,transparent 60%),radial-gradient(900px 600px at 105% 110%,#2a1b33 0%,transparent 60%),var(--bg);
+  background-attachment:fixed;font-family:var(--sans);color:var(--txt);font-size:12.5px;-webkit-font-smoothing:antialiased;min-height:100vh}
+a{color:inherit}
+.wrap{max-width:1500px;margin:0 auto;padding:14px}
+.top{display:flex;flex-wrap:wrap;align-items:center;gap:12px;margin-bottom:12px}
+.brand b{font-size:15px;letter-spacing:1.4px;font-weight:800;display:block}.brand small{color:var(--mut);font-size:11px}
+.btn{white-space:nowrap;font:600 12px var(--sans);color:var(--txt);background:#23272f;border:1px solid #333944;border-radius:8px;padding:7px 12px;cursor:pointer;text-decoration:none;display:inline-flex;gap:6px;align-items:center}
+.btn:hover{background:#2a2f38}
+.tabs{display:flex;gap:6px}
+.tab{font:700 12px var(--sans);padding:8px 14px;border-radius:9px;border:1px solid #333944;background:#1b1e25;color:var(--mut);cursor:pointer}
+.tab.on{color:var(--txt);background:#262b35;border-color:#4a5262}
+.tab small{display:block;font:600 10px var(--mono);color:var(--dim);margin-top:2px}
+.spacer{flex:1}
+.tag{display:inline-flex;align-items:center;gap:6px;font:700 10px var(--mono);letter-spacing:1px;padding:4px 8px;border-radius:999px;border:1px solid;white-space:nowrap}
+.tag i{width:6px;height:6px;border-radius:50%;background:currentColor}
+.tag.ok{color:var(--green);border-color:rgba(61,220,151,.35);background:rgba(61,220,151,.07)}
+.tag.off{color:var(--mut);border-color:#3a3f49}
+.tag.warn{color:var(--orange);border-color:rgba(255,159,67,.35);background:rgba(255,159,67,.07)}
+.tag.bad{color:var(--red);border-color:rgba(255,93,93,.35);background:rgba(255,93,93,.07)}
+.tag.paper{color:var(--yellow);border-color:rgba(255,209,102,.35);background:rgba(255,209,102,.07)}
+.kpis{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:8px;margin-bottom:12px}
+.kpi{background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:9px 12px}
+.kpi small{display:block;font:600 9.5px var(--mono);letter-spacing:1.2px;color:var(--mut);margin-bottom:4px}
+.kpi b{font:700 19px var(--mono)}.kpi em{display:block;font:500 10.5px var(--mono);color:var(--mut);font-style:normal;margin-top:3px}
+.grid{display:grid;grid-template-columns:minmax(0,1.6fr) minmax(0,1fr);gap:12px;margin-bottom:12px}
+@media(max-width:1000px){.grid{grid-template-columns:1fr}}
+.panel{background:var(--panel);border:1px solid var(--line);border-radius:12px;overflow:hidden;margin-bottom:12px}
+.grid .panel{margin-bottom:0}
+.ph{display:flex;align-items:center;gap:8px;padding:10px 12px 8px;font:700 10px var(--mono);letter-spacing:1.3px;color:var(--mut);flex-wrap:wrap}
+.ph .sub{font:500 10.5px var(--sans);letter-spacing:0;color:var(--dim)}
+.pb{padding:0 12px 12px}
+.pos{color:var(--green)}.neg{color:var(--red)}.mut{color:var(--mut)}.dim{color:var(--dim)}
+.mono{font-family:var(--mono)}
+table{width:100%;border-collapse:collapse}
+th{font:700 9.5px var(--mono);letter-spacing:1px;color:var(--mut);text-align:left;padding:6px 8px;border-bottom:1px solid var(--line);white-space:nowrap;cursor:default;position:sticky;top:0;background:var(--panel)}
+th.s{cursor:pointer}th.s:hover{color:var(--txt)}
+td{padding:7px 8px;border-bottom:1px solid #22262d;vertical-align:top}
+td.n,th.n{text-align:right;font-family:var(--mono);white-space:nowrap}
+tr.row{cursor:pointer}tr.row:hover td{background:#1f232a}
+tr.row.held td:first-child{box-shadow:inset 3px 0 0 var(--s1)}
+.tw{overflow:auto;max-height:640px}
+.sym{font:700 12px var(--mono)}.nm{font-size:10.5px;color:var(--dim);max-width:180px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.pill{display:inline-block;font:700 9.5px var(--mono);padding:2px 6px;border-radius:5px;border:1px solid #3a3f49;color:#c6cbd4;white-space:nowrap}
+.pill.g{color:var(--green);border-color:rgba(61,220,151,.4)}.pill.r{color:var(--red);border-color:rgba(255,93,93,.4)}.pill.y{color:var(--yellow);border-color:rgba(255,209,102,.4)}
+.bar{position:relative;height:6px;background:#262a32;border-radius:3px;width:70px;display:inline-block;vertical-align:middle;margin-left:6px}
+.bar i{position:absolute;top:0;bottom:0;border-radius:3px}
+.det td{background:#16191e;padding:12px}
+.dgrid{display:grid;grid-template-columns:repeat(auto-fit,minmax(230px,1fr));gap:12px}
+.dgrid h4{font:700 9.5px var(--mono);letter-spacing:1.2px;color:var(--mut);margin-bottom:6px}
+.kv{display:flex;justify-content:space-between;gap:8px;padding:2px 0;border-bottom:1px dashed #262a32}.kv span:last-child{font-family:var(--mono)}
+.chart{position:relative;padding:4px 12px 12px}
+.chart svg{width:100%;height:240px;display:block}
+.tip{position:absolute;pointer-events:none;background:#0f1115;border:1px solid #3a3f49;border-radius:8px;padding:7px 9px;font:500 11px var(--mono);white-space:nowrap;display:none;z-index:2}
+.legend{display:flex;gap:14px;font-size:11px;color:var(--mut);padding:0 12px 6px}.legend i{display:inline-block;width:14px;height:2px;vertical-align:middle;margin-right:5px}
+.news a{display:block;text-decoration:none;padding:7px 0;border-bottom:1px solid #22262d}
+.news a:hover .tt{text-decoration:underline}
+.news .tt{font-size:12px;line-height:1.35}.news .mt{font:500 10px var(--mono);color:var(--dim);margin-top:3px}
+.sc{display:inline-block;min-width:34px;text-align:center;font:700 10px var(--mono);border-radius:5px;padding:1px 4px;margin-right:6px;border:1px solid #3a3f49}
+.sc.p{color:var(--green);border-color:rgba(61,220,151,.4)}.sc.n{color:var(--red);border-color:rgba(255,93,93,.4)}
+.scroll{max-height:420px;overflow:auto}
+.log div{padding:5px 0;border-bottom:1px solid #22262d;font-size:11.5px;line-height:1.4}
+.log .t{font:500 10px var(--mono);color:var(--dim);margin-right:6px}
+.lt{font:700 9.5px var(--mono);padding:1px 5px;border-radius:4px;margin-right:6px;border:1px solid #3a3f49}
+.lt.BUY{color:var(--green);border-color:rgba(61,220,151,.4)}.lt.SELL{color:var(--red);border-color:rgba(255,93,93,.4)}.lt.REBAL{color:var(--yellow);border-color:rgba(255,209,102,.4)}
+.flows{display:grid;grid-template-columns:1fr 1fr;gap:12px}
+@media(max-width:700px){.flows{grid-template-columns:1fr}.top .spacer{display:none}}
+.fl{display:flex;align-items:center;gap:8px;padding:3px 0;font-size:11.5px}.fl b{font:700 11px var(--mono);width:58px}.fl .v{font-family:var(--mono);margin-left:auto}
+.fl .bar{width:90px}
+.note{font-size:11px;color:var(--mut);line-height:1.55}
+.note b{color:var(--txt)}
+.empty{color:var(--dim);padding:14px 0;text-align:center}
+.filt{display:flex;gap:6px;flex-wrap:wrap}
+.filt button{font:600 11px var(--sans);padding:4px 9px;border-radius:7px;border:1px solid #333944;background:#1b1e25;color:var(--mut);cursor:pointer}
+.filt button.on{color:var(--txt);border-color:#4a5262;background:#262b35}
+.err{background:rgba(255,93,93,.08);border:1px solid rgba(255,93,93,.35);color:#ffb3b3;border-radius:10px;padding:10px 12px;margin-bottom:12px;display:none}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <div class="top">
+    <a class="btn" href="/">← Kripto bot</a>
+    <div class="brand"><b>BORSA PANELİ</b><small>uzun vade · grafik + para akışı + şirket bilançosu + haber</small></div>
+    <div class="tabs" id="tabs"></div>
+    <div class="spacer"></div>
+    <span class="tag paper"><i></i>SANAL PARA · GERÇEK EMİR YOK</span>
+    <span class="tag off" id="mstat"><i></i>—</span>
+    <span class="tag off" id="upd">yükleniyor…</span>
+  </div>
+  <div class="err" id="err"></div>
+  <div class="kpis" id="kpis"></div>
+  <div class="grid">
+    <div class="panel">
+      <div class="ph">SERMAYE VE ENDEKS <span class="sub" id="chsub"></span></div>
+      <div class="legend"><span><i style="background:var(--s1)"></i>Portföy</span><span><i style="background:var(--s2)"></i><span id="lgIdxT">Endeks (aynı parayla)</span></span></div>
+      <div class="chart" id="chart"><svg id="svg"></svg><div class="tip" id="tip"></div></div>
+    </div>
+    <div class="panel">
+      <div class="ph">BU DÖNEMİN SEÇİMİ <span class="sub" id="plansub"></span></div>
+      <div class="pb" id="plan"></div>
+    </div>
+  </div>
+  <div class="panel">
+    <div class="ph">AÇIK POZİSYONLAR <span class="sub" id="possub"></span></div>
+    <div class="pb tw" id="positions"></div>
+  </div>
+  <div class="panel">
+    <div class="ph">PARA GİRİŞ / ÇIKIŞI · SON 20 GÜN <span class="sub">yükselen günlerdeki işlem hacmi − düşen günlerdeki işlem hacmi (tahmini)</span></div>
+    <div class="pb" id="flow"></div>
+  </div>
+  <div class="panel">
+    <div class="ph">İZLEME LİSTESİ <span class="sub">satıra dokun: detay, bilanço, şirket haberleri</span><span class="spacer"></span><div class="filt" id="filt"></div></div>
+    <div class="tw" id="watch"></div>
+  </div>
+  <div class="grid">
+    <div class="panel">
+      <div class="ph">HABERLER <span class="sub" id="newssub"></span></div>
+      <div class="pb scroll news" id="news"></div>
+    </div>
+    <div class="panel">
+      <div class="ph">GÜNLÜK</div>
+      <div class="pb scroll log" id="log"></div>
+    </div>
+  </div>
+  <div class="panel">
+    <div class="ph">KAPANAN İŞLEMLER</div>
+    <div class="pb tw" id="closed"></div>
+  </div>
+  <div class="panel">
+    <div class="ph">NASIL ÇALIŞIYOR · NE YAPAMAZ</div>
+    <div class="pb note" id="how"></div>
+  </div>
+</div>
+<script>
+const $ = id => document.getElementById(id);
+const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+let D = null, mk = localStorage.getItem('borsa-mk') || 'bist', open = null, sortK = 'score', sortD = -1, filt = 'all';
+const nf = (v, d = 2) => v == null || isNaN(v) ? '—' : Number(v).toLocaleString('tr-TR', { minimumFractionDigits: d, maximumFractionDigits: d });
+const pct = (v, d = 1) => v == null || isNaN(v) ? '—' : (v >= 0 ? '+' : '−') + nf(Math.abs(v) * 100, d) + '%';
+const cls = v => v == null ? 'mut' : v > 0 ? 'pos' : v < 0 ? 'neg' : 'mut';
+const money = (v, m, d = 2) => v == null ? '—' : (v < 0 ? '−' : '') + (m.cur === 'USD' ? '$' : '') + nf(Math.abs(v), d) + (m.cur === 'USD' ? '' : ' ₺');
+function big(v, m) {
+  if (v == null || isNaN(v)) return '—';
+  const a = Math.abs(v), s = v < 0 ? '−' : '';
+  const [n, u] = a >= 1e12 ? [a / 1e12, 'trilyon'] : a >= 1e9 ? [a / 1e9, 'milyar'] : a >= 1e6 ? [a / 1e6, 'milyon'] : a >= 1e3 ? [a / 1e3, 'bin'] : [a, ''];
+  return `${s}${m.cur === 'USD' ? '$' : ''}${nf(n, n >= 100 ? 0 : 1)} ${u}${m.cur === 'USD' ? '' : ' ₺'}`;
+}
+const ago = t => { const m = Math.round((Date.now() - t) / 6e4); return m < 60 ? `${m} dk önce` : m < 1440 ? `${Math.round(m / 60)} sa önce` : `${Math.round(m / 1440)} gün önce`; };
+const dt = t => new Date(t).toLocaleString('tr-TR', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' });
+const day = t => new Date(t).toLocaleDateString('tr-TR', { day: '2-digit', month: 'long', year: 'numeric' });
+const SETUP = { breakout: ['kırılım', 'g'], uptrend: ['yükseliş', 'g'], pullback: ['geri çekilme', 'y'], accumulation: ['birikim', 'y'], range: ['yatay', ''], downtrend: ['düşüş', 'r'] };
+
+async function load() {
+  try {
+    const r = await fetch('/api/stocks?r=' + Math.floor(Date.now() / 60000));
+    const j = await r.json();
+    if (j.error) throw new Error(j.error);
+    D = j; $('err').style.display = 'none'; render();
+  } catch (e) { $('err').textContent = 'Veri alınamadı: ' + e.message; $('err').style.display = 'block'; }
+}
+
+function render() {
+  if (!D) return;
+  const ms = D.markets, m = ms[mk];
+  $('tabs').innerHTML = Object.values(ms).map(x => `<button class="tab ${x.id === mk ? 'on' : ''}" data-mk="${x.id}">${esc(x.name)}<small>${money(x.equity, x, 0)} · ${pct(x.equity / x.start - 1)}</small></button>`).join('');
+  $('tabs').querySelectorAll('.tab').forEach(b => b.onclick = () => { mk = b.dataset.mk; localStorage.setItem('borsa-mk', mk); open = null; render(); });
+  $('mstat').className = 'tag ' + (m.open ? 'ok' : 'off'); $('mstat').innerHTML = `<i></i>${m.short} ${m.open ? 'AÇIK' : 'KAPALI'}`;
+  $('upd').textContent = 'son kontrol ' + (m.lastRun ? ago(m.lastRun) : '—');
+  if (m.lastError) { $('err').textContent = `${m.short}: son kontrolde hata · ${m.lastError}`; $('err').style.display = 'block'; }
+  kpis(m); chart(m); plan(m); positions(m); flow(m); watch(m); news(m); log(m); closed(m); how(m);
+}
+
+function kpis(m) {
+  const ret = m.equity / m.start - 1, idx = m.idxRet || 0, rg = m.regime || {};
+  const usd = m.cur === 'TRY' && m.fx ? m.equity / m.fx : null, usd0 = m.cur === 'TRY' && m.fx0 ? m.start / m.fx0 : null;
+  const k = [
+    ['SERMAYE', money(m.equity, m), `başlangıç ${money(m.start, m, 0)}`],
+    ['TOPLAM K/Z', `<span class="${cls(ret)}">${pct(ret, 2)}</span>`, `<span class="${cls(ret)}">${money(m.equity - m.start, m)}</span>`],
+    ['ENDEKS (AYNI DÖNEM)', `<span class="${cls(idx)}">${pct(idx, 2)}</span>`, `fark <span class="${cls(ret - idx)}">${pct(ret - idx, 2)}</span>`],
+    ['NAKİT', money(m.cash, m), `${m.positions.length} hisse · %${nf(m.cash / m.equity * 100, 0)} nakit`],
+    ['PİYASA YÖNÜ', `<span class="${rg.on ? 'pos' : 'neg'}">${rg.on ? 'YÜKSELİŞ' : 'DÜŞÜŞ'}</span>`, `${m.short === 'BIST' ? 'XU100' : 'S&P 500'} ${nf(rg.px, 0)} · 200g ort. ${nf(rg.s200, 0)}`],
+    ['SONRAKİ SEÇİM', m.nextRebal ? day(m.nextRebal) : 'ilk açılışta', `${m.rule.every === 21 ? 'her ay' : 'her 3 ayda'} ${m.rule.top} hisse`],
+  ];
+  if (usd) k.splice(2, 0, ['DOLAR KARŞILIĞI', '$' + nf(usd), `<span class="${cls(usd / usd0 - 1)}">${pct(usd / usd0 - 1, 2)}</span> dolar bazında · kur ${nf(m.fx, 2)}`]);
+  $('kpis').innerHTML = k.map(([a, b, c]) => `<div class="kpi"><small>${a}</small><b>${b}</b><em>${c}</em></div>`).join('');
+}
+
+function chart(m) {
+  const c = m.curve || [], svg = $('svg'), W = svg.clientWidth || 700, H = 240, P = { l: 8, r: 92, t: 12, b: 22 };
+  $('lgIdxT').textContent = `${m.short === 'BIST' ? 'XU100' : 'S&P 500'} (aynı parayla)`;
+  $('chsub').textContent = c.length ? `${c.length} ölçüm · ${day(c[0][0])}'den beri` : '';
+  if (c.length < 2) { svg.innerHTML = `<text x="${W / 2}" y="${H / 2}" fill="#5f6774" text-anchor="middle" font-size="12">grafik birkaç kontrolden sonra çizilir (her 2 saatte bir ölçüm)</text>`; svg.setAttribute('viewBox', `0 0 ${W} ${H}`); return; }
+  const t0 = c[0][0], t1 = c.at(-1)[0], vs = c.flatMap(p => [p[1], p[2]]);
+  let lo = Math.min(...vs, m.start), hi = Math.max(...vs, m.start); const pad = (hi - lo) * 0.08 || m.start * 0.01; lo -= pad; hi += pad;
+  const X = t => P.l + (t - t0) / (t1 - t0 || 1) * (W - P.l - P.r), Y = v => P.t + (hi - v) / (hi - lo) * (H - P.t - P.b);
+  const line = i => c.map((p, j) => `${j ? 'L' : 'M'}${X(p[0]).toFixed(1)},${Y(p[i]).toFixed(1)}`).join('');
+  const grid = [lo + pad, m.start, hi - pad].map(v => `<line x1="${P.l}" x2="${W - P.r}" y1="${Y(v)}" y2="${Y(v)}" stroke="#262a32" ${v === m.start ? 'stroke-dasharray="3 3"' : ''}/><text x="${P.l + 2}" y="${Y(v) - 4}" fill="#5f6774" font-size="10" font-family="monospace">${nf(v, v < 1000 ? 1 : 0)}</text>`).join('');
+  const last = c.at(-1), lbl = (i, col, name) => `<circle cx="${X(last[0])}" cy="${Y(last[i])}" r="4" fill="${col}" stroke="#1a1d23" stroke-width="2"/><text x="${X(last[0]) + 8}" y="${Y(last[i]) + (i === 1 ? -4 : 12)}" fill="#c6cbd4" font-size="10.5">${name} ${pct(last[i] / m.start - 1)}</text>`;
+  svg.setAttribute('viewBox', `0 0 ${W} ${H}`);
+  svg.innerHTML = grid + `<path d="${line(2)}" fill="none" stroke="var(--s2)" stroke-width="2"/><path d="${line(1)}" fill="none" stroke="var(--s1)" stroke-width="2"/>`
+    + lbl(2, 'var(--s2)', 'endeks') + lbl(1, 'var(--s1)', 'portföy')
+    + `<text x="${P.l}" y="${H - 6}" fill="#5f6774" font-size="10">${dt(t0)}</text><text x="${W - P.r}" y="${H - 6}" fill="#5f6774" font-size="10" text-anchor="end">${dt(t1)}</text>`
+    + `<line id="xh" y1="${P.t}" y2="${H - P.b}" stroke="#5f6774" stroke-width="1" visibility="hidden"/>`;
+  const tip = $('tip'), xh = svg.querySelector('#xh');
+  svg.onmousemove = e => {
+    const r = svg.getBoundingClientRect(), x = (e.clientX - r.left) / r.width * W;
+    let best = c[0]; for (const p of c) if (Math.abs(X(p[0]) - x) < Math.abs(X(best[0]) - x)) best = p;
+    xh.setAttribute('x1', X(best[0])); xh.setAttribute('x2', X(best[0])); xh.setAttribute('visibility', 'visible');
+    tip.innerHTML = `${dt(best[0])}<br><span style="color:var(--s1)">━</span> portföy ${money(best[1], m)} (${pct(best[1] / m.start - 1)})<br><span style="color:var(--s2)">━</span> endeks ${money(best[2], m)} (${pct(best[2] / m.start - 1)})`;
+    tip.style.display = 'block'; const px = X(best[0]) / W * r.width;
+    tip.style.left = Math.min(px + 16, r.width - tip.offsetWidth) + 'px'; tip.style.top = '20px';
+  };
+  svg.onmouseleave = () => { tip.style.display = 'none'; xh.setAttribute('visibility', 'hidden'); };
+}
+
+function plan(m) {
+  const rg = m.regime || {}, W = Object.fromEntries(m.watch.map(w => [w.s, w]));
+  $('plansub').textContent = `${m.rule.every === 21 ? 'aylık' : '3 aylık'} · en güçlü ${m.rule.top} hisse · eşit ağırlık`;
+  let h = '';
+  if (!rg.on) h += `<p class="note" style="margin-bottom:8px"><b class="neg">Piyasa düşüş yönünde.</b> ${esc(rg.why)}. Kural: endeks 200 günlük ortalamanın altındayken yeni hisse alınmaz, para nakitte bekler${m.rule.reentry ? '. Endeks toparlanınca seçim günü beklenmeden alım yapılır' : ''}. Bu kural 4 yıllık testte ${m.short === 'BIST' ? 'getiriyi artırdı' : 'en kötü düşüşü %29.6\'dan %25.2\'ye indirdi'}.</p>`;
+  const cands = m.watch.filter(w => w.pick).slice(0, m.rule.top + 3);
+  h += cands.length ? `<table><tr><th>HİSSE</th><th class="n">PUAN</th><th>DURUM</th><th class="n">6 AY / ENDEKS</th></tr>` + cands.map(w => `<tr><td><span class="sym">${esc(w.s)}</span> ${w.plan ? '<span class="pill g">SEÇİLDİ</span>' : w.veto ? `<span class="pill r" title="${esc(w.veto)}">HABER</span>` : '<span class="pill">yedek</span>'} ${w.held ? '<span class="pill y">elde</span>' : ''}</td><td class="n">${w.score}</td><td>${esc((SETUP[w.setup] || [w.setup])[0])}</td><td class="n ${cls(w.rs)}">${pct(w.rs)}</td></tr>`).join('') + '</table>'
+    : `<div class="empty">şu an kurala uyan hisse yok (fiyat > 200g ort., 50g ort. > 200g ort. ve para girişi)</div>`;
+  h += `<p class="note" style="margin-top:10px">Seçim kuralı: fiyat ve 50 günlük ortalama 200 günlük ortalamanın üstünde, para akışı (CMF) pozitif. Bunlar arasında puanı en yüksek ${m.rule.top} hisse alınır, şirket haberleri çok olumsuzsa atlanır. Hisse bir sonraki seçimde listeden düşerse satılır; arada zarar durdurma yok.</p>`;
+  $('plan').innerHTML = h;
+}
+
+function positions(m) {
+  const ps = m.positions;
+  $('possub').textContent = ps.length ? `${ps.length} hisse · değer ${money(ps.reduce((a, p) => a + p.value, 0), m)}` : '';
+  if (!ps.length) { $('positions').innerHTML = `<div class="empty">${m.lastRebal ? 'açık pozisyon yok · para nakitte' : `henüz alım yapılmadı · ilk alımlar ${m.short === 'BIST' ? 'Borsa İstanbul açılınca (10:00 TSİ)' : 'New York borsası açılınca (17:30 TSİ)'}, piyasa yönü uygunsa`}</div>`; return; }
+  $('positions').innerHTML = `<table><tr><th>HİSSE</th><th class="n">ADET</th><th class="n">ALIŞ</th><th class="n">ŞİMDİ</th><th class="n">DEĞER</th><th class="n">K/Z</th><th class="n">GÜN</th><th>NEDEN ALINDI</th></tr>`
+    + ps.map(p => `<tr><td><span class="sym">${esc(p.b)}</span><div class="nm">${esc(p.name)}</div></td><td class="n">${nf(p.qty, m.cur === 'TRY' ? 0 : 4)}</td><td class="n">${nf(p.entry)}</td><td class="n">${nf(p.mark)}</td><td class="n">${money(p.value, m)}</td><td class="n ${cls(p.pnl)}">${money(p.pnl, m)}<br>${pct(p.pnlPct)}</td><td class="n">${p.days}</td><td class="mut" style="font-size:11px">${esc(p.why)}</td></tr>`).join('') + '</table>';
+}
+
+function flow(m) {
+  const f = m.flow; if (!f) { $('flow').innerHTML = ''; return; }
+  const ws = [...m.watch].sort((a, b) => b.flow.net20 - a.flow.net20), mx = Math.max(...ws.map(w => Math.abs(w.flow.net20)), 1);
+  const row = w => `<div class="fl"><b>${esc(w.s)}</b><span class="bar"><i style="left:0;width:${Math.abs(w.flow.net20) / mx * 100}%;background:${w.flow.net20 >= 0 ? 'var(--green)' : 'var(--red)'}"></i></span><span class="v ${cls(w.flow.net20)}">${w.flow.net20 >= 0 ? 'giriş ' : 'çıkış '}${big(Math.abs(w.flow.net20), m)}</span></div>`;
+  $('flow').innerHTML = `<p class="note" style="margin-bottom:10px"><b>${f.inflow}/${f.total}</b> hissede son 20 günde net para girişi var · toplam <b class="${cls(f.net20)}">${f.net20 >= 0 ? 'giriş' : 'çıkış'} ${big(Math.abs(f.net20), m)}</b> · <b>${f.cmfPos}</b> hissede alıcılar günü yüksekten kapatıyor (CMF > 0) · <b>${f.uptrend}</b> hisse seçim kuralına uyuyor · haber havası <b class="${cls(m.newsMood)}">${m.newsMood > 0.3 ? 'olumlu' : m.newsMood < -0.3 ? 'olumsuz' : 'nötr'} (${m.newsMood})</b></p>
+  <div class="flows"><div><h4 class="mut mono" style="font-size:9.5px;letter-spacing:1.2px;margin-bottom:4px">EN ÇOK GİRİŞ</h4>${ws.filter(w => w.flow.net20 > 0).slice(0, 6).map(row).join('') || '<div class="dim">yok</div>'}</div><div><h4 class="mut mono" style="font-size:9.5px;letter-spacing:1.2px;margin-bottom:4px">EN ÇOK ÇIKIŞ</h4>${ws.filter(w => w.flow.net20 < 0).slice(-6).reverse().map(row).join('') || '<div class="dim">yok</div>'}</div></div>`;
+}
+
+function watch(m) {
+  const F = { all: 'tümü', pick: 'kurala uyan', up: 'yükselişte', acc: 'birikim', fin: 'bilançosu güçlü', down: 'düşüşte' };
+  $('filt').innerHTML = Object.entries(F).map(([k, v]) => `<button class="${filt === k ? 'on' : ''}" data-f="${k}">${v}</button>`).join('');
+  $('filt').querySelectorAll('button').forEach(b => b.onclick = () => { filt = b.dataset.f; render(); });
+  let ws = m.watch.filter(w => filt === 'all' || (filt === 'pick' && w.pick) || (filt === 'up' && ['breakout', 'uptrend', 'pullback'].includes(w.setup)) || (filt === 'acc' && w.setup === 'accumulation') || (filt === 'fin' && w.fin?.grade === 'güçlü') || (filt === 'down' && w.setup === 'downtrend'));
+  const key = { s: w => w.s, px: w => w.chg, score: w => w.score, dist: w => w.dist ?? -9, flow: w => w.flow.cmf, net: w => w.flow.net20, rs: w => w.rs ?? -9, fin: w => ({ 'güçlü': 3, 'orta': 2, 'zayıf': 1 }[w.fin?.grade] || 0), news: w => w.news ?? 0, r250: w => w.r250 };
+  ws = [...ws].sort((a, b) => { const x = key[sortK](a), y = key[sortK](b); return (x > y ? 1 : x < y ? -1 : 0) * sortD; });
+  const th = (k, t, n) => `<th class="s ${n ? 'n' : ''}" data-k="${k}">${t}${sortK === k ? (sortD < 0 ? ' ▾' : ' ▴') : ''}</th>`;
+  let h = `<table><tr>${th('s', 'HİSSE')}${th('px', 'FİYAT', 1)}${th('score', 'PUAN', 1)}<th>GRAFİK</th><th>NE ZAMAN YÜKSELİR?</th>${th('flow', 'PARA AKIŞI', 1)}${th('net', '20G NET', 1)}${th('rs', '6AY/ENDEKS', 1)}${th('fin', 'ŞİRKET')}${th('news', 'HABER', 1)}</tr>`;
+  for (const w of ws) {
+    const st = SETUP[w.setup] || [w.setup, ''], cm = Math.max(-1, Math.min(1, w.flow.cmf * 3));
+    h += `<tr class="row ${w.held ? 'held' : ''}" data-s="${esc(w.s)}"><td><span class="sym">${esc(w.s)}</span> ${w.plan ? '<span class="pill g">seçim</span>' : ''}<div class="nm">${esc(w.name)}</div></td>
+      <td class="n">${nf(w.px)}<br><span class="${cls(w.chg)}">${pct(w.chg, 2)}</span></td>
+      <td class="n"><b>${w.score}</b><span class="dim">/80</span></td>
+      <td><span class="pill ${st[1]}">${st[0]}</span><div class="dim" style="font-size:10px;margin-top:3px">RSI ${nf(w.rsi, 0)} · zirveden ${pct(w.fromHigh, 0)}</div></td>
+      <td style="font-size:11.5px;min-width:220px">${esc(w.outlook)}</td>
+      <td class="n"><span class="${cls(w.flow.cmf)}">${w.flow.cmf > 0 ? 'giriş' : 'çıkış'}</span><span class="bar"><i style="left:${cm < 0 ? 50 + cm * 50 : 50}%;width:${Math.abs(cm) * 50}%;background:${cm >= 0 ? 'var(--green)' : 'var(--red)'}"></i><i style="left:50%;width:1px;background:#5f6774"></i></span><div class="dim" style="font-size:10px">CMF ${nf(w.flow.cmf, 2)} · hacim ×${nf(w.flow.vol, 1)}</div></td>
+      <td class="n ${cls(w.flow.net20)}">${big(w.flow.net20, m)}</td>
+      <td class="n ${cls(w.rs)}">${pct(w.rs)}</td>
+      <td style="font-size:11px">${w.fin ? `<span class="pill ${w.fin.grade === 'güçlü' ? 'g' : w.fin.grade === 'zayıf' ? 'r' : ''}">${esc(w.fin.grade || '—')}</span><div class="dim" style="margin-top:3px">${esc(w.fin.text)}</div>` : '<span class="dim">bekleniyor</span>'}</td>
+      <td class="n ${cls(w.news)}">${w.news == null ? '<span class="dim">—</span>' : (w.news > 0 ? '+' : '') + w.news}</td></tr>`;
+    if (open === w.s) h += `<tr class="det"><td colspan="10">${detail(w, m)}</td></tr>`;
+  }
+  $('watch').innerHTML = h + '</table>' + (ws.length ? '' : '<div class="empty">bu filtrede hisse yok</div>');
+  $('watch').querySelectorAll('th.s').forEach(t => t.onclick = () => { const k = t.dataset.k; sortD = sortK === k ? -sortD : -1; sortK = k; render(); });
+  $('watch').querySelectorAll('tr.row').forEach(r => r.onclick = () => { open = open === r.dataset.s ? null : r.dataset.s; render(); });
+}
+function detail(w, m) {
+  const kv = (a, b, c = '') => `<div class="kv"><span class="mut">${a}</span><span class="${c}">${b}</span></div>`;
+  const f = w.fin, cn = (m.companyNews || {})[w.s] || [];
+  return `<div class="dgrid">
+    <div><h4>GRAFİK</h4>${kv('Durum', esc(w.why))}${kv('Fiyat', nf(w.px))}${kv('50 günlük ort.', nf(w.s50), cls(w.px - w.s50))}${kv('200 günlük ort.', nf(w.s200), cls(w.px - w.s200))}${kv('Yükseliş sinyali fiyatı', w.trigger ? `${nf(w.trigger)} (${pct(w.dist)})` : 'zaten kırıldı')}${kv('RSI (14)', nf(w.rsi, 0))}${kv('1 ay / 3 ay / 1 yıl', `${pct(w.r20)} / ${pct(w.r63)} / ${pct(w.r250)}`)}${kv('1 yıllık zirveden', pct(w.fromHigh), cls(w.fromHigh))}</div>
+    <div><h4>PARA AKIŞI</h4>${kv('CMF (20g)', nf(w.flow.cmf, 3), cls(w.flow.cmf))}${kv('OBV yönü (20g)', nf(w.flow.obv, 3), cls(w.flow.obv))}${kv('Net akış 20 gün', big(w.flow.net20, m), cls(w.flow.net20))}${kv('Net akış 60 gün', big(w.flow.net60, m), cls(w.flow.net60))}${kv('Hacim (20g / 60g)', '×' + nf(w.flow.vol, 2))}
+      <h4 style="margin-top:10px">PUAN ${w.score}/80</h4>${kv('Trend', w.tech + '/30')}${kv('Momentum', w.mom + '/25')}${kv('Para akışı', w.mf + '/25')}</div>
+    <div><h4>ŞİRKETİN PARASI ${f?.asOf ? `<span class="dim">(${esc(f.asOf)})</span>` : ''}</h4>${f ? kv('Nakit', big(f.cash, m)) + kv('Borç', big(f.debt, m)) + kv('Net nakit', big(f.netCash, m), cls(f.netCash)) + kv('Ciro (12 ay)', big(f.revenue, m)) + kv('Ciro büyümesi', pct(f.revGrowth), cls(f.revGrowth)) + kv('Net kâr (12 ay)', big(f.netIncome, m), cls(f.netIncome)) + kv('Kâr büyümesi', pct(f.niGrowth), cls(f.niGrowth)) + kv('Net kâr marjı', pct(f.margin), cls(f.margin)) + kv('Serbest nakit akışı', big(f.fcf, m), cls(f.fcf)) : '<div class="dim">bilanço verisi sıradaki kontrolde gelir</div>'}</div>
+    <div><h4>ŞİRKET HABERLERİ</h4>${cn.length ? cn.map(a => `<div class="news"><a href="${esc(a.link)}" target="_blank" rel="noopener"><div class="tt"><span class="sc ${a.score > 0 ? 'p' : a.score < 0 ? 'n' : ''}">${a.score > 0 ? '+' : ''}${a.score}</span>${esc(a.title)}</div><div class="mt">${esc(a.src || '')} · ${ago(a.t)}</div></a></div>`).join('') : '<div class="dim">son 3 günde haber yok ya da henüz taranmadı (seçime yakın hisseler ve eldekiler taranır)</div>'}</div>
+  </div>`;
+}
+
+function news(m) {
+  $('newssub').textContent = `${m.news.length} başlık · son 3 gün · kelime tabanlı puan (+ olumlu, − olumsuz)`;
+  $('news').innerHTML = m.news.length ? m.news.map(a => `<a href="${esc(a.link)}" target="_blank" rel="noopener"><div class="tt"><span class="sc ${a.score > 0 ? 'p' : a.score < 0 ? 'n' : ''}">${a.score > 0 ? '+' : ''}${a.score}</span>${esc(a.title)}</div><div class="mt">${esc(a.src || '')} · ${ago(a.t)}${a.stocks?.length ? ' · ' + a.stocks.map(esc).join(', ') : ''}</div></a>`).join('') : '<div class="empty">haber yok</div>';
+}
+function log(m) {
+  $('log').innerHTML = [...m.log].reverse().map(l => `<div><span class="t">${dt(l.t)}</span><span class="lt ${l.type}">${l.type === 'BUY' ? 'AL' : l.type === 'SELL' ? 'SAT' : l.type === 'REBAL' ? 'SEÇİM' : l.type === 'NEWS' ? 'HABER' : l.type === 'ERR' ? 'HATA' : l.type === 'SKIP' ? 'ATLA' : 'SİSTEM'}</span>${l.s ? `<b class="mono">${esc(l.s)}</b> ` : ''}${esc(l.msg)}</div>`).join('');
+}
+function closed(m) {
+  const c = m.closed;
+  $('closed').innerHTML = c.length ? `<table><tr><th>HİSSE</th><th class="n">ALIŞ</th><th class="n">SATIŞ</th><th class="n">K/Z</th><th class="n">GÜN</th><th>NEDEN</th></tr>` + c.map(x => `<tr><td class="sym">${esc(x.b)}</td><td class="n">${nf(x.entry)}</td><td class="n">${nf(x.exit)}</td><td class="n ${cls(x.pnl)}">${money(x.pnl, m)} (${pct(x.ret)})</td><td class="n">${Math.round((x.t1 - x.t0) / 864e5)}</td><td class="mut">${esc(x.why)}</td></tr>`).join('') + '</table>' : '<div class="empty">henüz kapanan işlem yok</div>';
+}
+function how(m) {
+  $('how').innerHTML = `<p><b>Ne yapıyor:</b> Hafta içi her 2 saatte bir ${m.watch.length} hissenin günlük grafiğini okur (50/200 günlük ortalama, 55 günlük zirve, RSI), para akışını hesaplar (CMF, OBV, yükselen/düşen gün hacmi), şirketlerin bilançosunu (nakit, borç, ciro, kâr, serbest nakit akışı) ve ${m.short === 'BIST' ? 'Türkiye' : 'ABD'} haberlerini tarar. Seçim günü piyasa açıksa en güçlü ${m.rule.top} hisseyi eşit tutarda alır; listeden düşenleri satar. Komisyon dahil (%${nf(m.cur === 'TRY' ? 0.15 : 0.05, 2)} / işlem).</p>
+  <p style="margin-top:6px"><b>Neden bu kural:</b> 4 yıllık günlük veriyle test edildi. ${m.short === 'BIST' ? 'BIST: 3 ayda bir en güçlü 8 hisse +%170, XU100 +%107.5, listenin tamamını eşit tutmak +%124. En kötü düşüş %29.5 (endeks %29.6). Kısa vadeli kırılım alım-satımı endeksin çok gerisinde kaldı.' : 'ABD: ayda bir en güçlü 5 hisse +%231, S&P 500 +%77, listenin tamamını eşit tutmak +%136. En kötü düşüş %25.2 (endeks %18.9).'}</p>
+  <p style="margin-top:6px"><b>Ne yapamaz:</b> Bir hissenin "ne zaman" yükseleceğini kimse bilemez. "Yükseliş sinyali fiyatı", grafiğin yukarı döndüğünü gösterecek seviyedir; garanti değildir. Test listeleri bugünün büyük şirketleri olduğu için geçmiş sonuçlar olduğundan iyi görünür (hayatta kalan yanılgısı). Haber puanı kelime sayar, bağlamı anlamaz. Para akışı borsanın gerçek alıcı/satıcı verisi değil, fiyat ve hacimden tahmindir. Fiyatlar Yahoo'dan ve BIST için ~15 dk gecikmelidir. Bu panel eğitim amaçlıdır, yatırım tavsiyesi değildir.</p>`;
+}
+load(); setInterval(load, 5 * 60_000);
+addEventListener('resize', () => D && chart(D.markets[mk]));
+</script>
+</body>
+</html>

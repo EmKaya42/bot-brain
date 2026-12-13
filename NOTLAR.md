@@ -133,3 +133,30 @@ Dikkat:
 - 10 günlük gidiş: son 60 adet 4s kapanışı işlem yönünde değilse giriş yok.
 - Zaman Makinesi ve BTC yön filtresi farklı coin setlerinde tutarlı değil: eklenmedi.
 - Uyarı: iki dönem de kısa (2–3 ay). Kurallar canlıda izleniyor.
+
+## Borsa paneli (13 Aralık 2026) · /borsa.html
+
+Ayrı panel, ayrı hafıza (`botbrain/stocks-v1.json`). Sanal para: BIST 20.000 ₺, ABD $300. Sadece alım, açığa satış yok, gerçek emir yok.
+
+**Ne gösteriyor:** her hisse için grafik durumu (kırılım / yükseliş / geri çekilme / birikim / yatay / düşüş),
+"yükseliş sinyali fiyatı" (o fiyatın üstünde kapanış grafiği yukarı çevirir), para akışı (CMF, OBV, 20/60 günlük
+net giriş-çıkış tahmini), şirketin parası (nakit, borç, net nakit, ciro ve kâr büyümesi, marj, serbest nakit akışı;
+Yahoo, haftada bir yenilenir), Türkiye / ABD haberleri ve şirket haberleri (kelime tabanlı puan).
+
+**Kural (scripts/stock-backtest.mjs, 4 yıllık günlük veri, 2022-12 → 2026-12):**
+
+| | Kural | Getiri | Endeks | Listeyi eşit tutmak | En kötü düşüş (endeks) |
+|---|---|---|---|---|---|
+| ABD | ayda bir en güçlü 5 hisse | +%231 | +%77 | +%136 | %25.2 (%18.9) |
+| BIST | 3 ayda bir en güçlü 8 hisse, nakitteyken erken giriş | +%170 | +%107.5 | +%124 | %29.5 (%29.6) |
+
+- Seçim: fiyat > 200g ort., 50g ort. > 200g ort., CMF > 0; puana göre sıralı; şirket haberi ≤ −2 ise atlanır.
+- Endeks 200 günlük ortalamanın altındaysa yeni alım yok (BIST'te getiriyi artırdı; ABD'de getiriyi azalttı
+  ama en kötü düşüşü %29.6 → %25.2 indirdi).
+- BIST'te tamamen nakitteyken seçim günü beklenmez, uygun hisse çıkınca alınır (2 yılda +%15.4 / +%9.7).
+  ABD'de aynı fikir karışık sonuç verdi, eklenmedi.
+- Kısa vadeli kırılım alım-satımı (stop + iz süren stop) iki endeksin de gerisinde kaldı: kullanılmıyor.
+- Uyarılar: listeler bugünün büyük şirketleri (hayatta kalan yanılgısı, geçmiş olduğundan iyi görünür);
+  para akışı fiyat+hacimden tahmin, gerçek takas verisi değil; haber puanı kelime sayar.
+- Kontrol: hafta içi 07:40–21:40 UTC arası 2 saatte bir (`stocks-check`). İlk alımlar piyasa açılınca ve endeks yönü uygunsa.
+- 13 Aralık 2026 itibarıyla XU100 (10.776) ve S&P 500 (7.066) 200 günlük ortalamalarının altında: kural gereği nakitte bekleniyor.
