@@ -81,6 +81,19 @@ Object.assign(VARIANTS, {
   tm55dll: { ...LIVE, tm: { minP: 0.55 }, dayLoss: 0.03 },
   tm55new: { ...N, tm: { minP: 0.55 } },
 });
+// Round 2: no swap (it lost 31.7R on 60 coins) + the survivors. mom = 10-day momentum (last 60 4H closes) in the trade's direction.
+const NS = { ...N, riskHalf: true, swap: 0 };
+Object.assign(VARIANTS, {
+  ns: NS,
+  nsDll2: { ...NS, dayLoss: 0.02 },
+  nsTm55: { ...NS, tm: { minP: 0.55 } },
+  nsTm60: { ...NS, tm: { minP: 0.6 } },
+  nsMom10: { ...NS, mom: { bars: 60, min: 0 } },
+  nsMom5: { ...NS, mom: { bars: 30, min: 0 } },
+  nsMom10x: { ...NS, mom: { bars: 60, min: 0.03 } },
+  nsMom10Dll2: { ...NS, mom: { bars: 60, min: 0 }, dayLoss: 0.02 },
+  nsTm55Dll2: { ...NS, tm: { minP: 0.55 }, dayLoss: 0.02 },
+});
 
 // Time Machine (lib/timemachine.js): pool of the coin's last `days` of 5m bars, rebuilt once a day.
 const tmCache = {};
@@ -158,6 +171,10 @@ function run(S, { from, to }) {
       if (open.length >= MAXO && !S.swap) break;
       const plan = planTrade(r.dir, r.price, slice(r.coin, '15m', T), slice(r.coin, '1H', T), S, { now: T, funding: fundAt(r.coin, T), fundingAvg: fundAvg(r.coin, T) });
       if (!plan.ok || (S.noLong && r.dir === 'LONG')) continue;
+      if (S.mom) {
+        const k4 = slice(r.coin, '4H', T, S.mom.bars + 1);
+        if (k4.length < S.mom.bars + 1 || (r.dir === 'LONG' ? 1 : -1) * (k4[k4.length - 1].c / k4[0].c - 1) <= S.mom.min) continue;
+      }
       if (S.tm && tmCheck(r.coin, r.dir, T, plan.stopDist / r.price, S.tm).pT < S.tm.minP) continue;
       if (open.length >= MAXO) {
         // live rule (learn.js isStale): replace a position 2h+ old, not at +1R, not in profit, whose own signal faded to <= 1 chart
