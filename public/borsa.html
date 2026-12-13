@@ -231,21 +231,23 @@ function chart(m) {
 }
 
 function plan(m) {
-  const rg = m.regime || {}, W = Object.fromEntries(m.watch.map(w => [w.s, w]));
-  $('plansub').textContent = `${m.rule.every === 21 ? 'aylık' : '3 aylık'} · en güçlü ${m.rule.top} hisse · eşit ağırlık`;
+  const rg = m.regime || {}, R = m.rule;
+  $('plansub').textContent = `${R.every === 21 ? 'aylık' : '3 aylık'} · ${R.top} hisse · eşit ağırlık`;
   let h = '';
-  if (!rg.on) h += `<p class="note" style="margin-bottom:8px"><b class="neg">Piyasa düşüş yönünde.</b> ${esc(rg.why)}. Kural: endeks 200 günlük ortalamanın altındayken yeni hisse alınmaz, para nakitte bekler${m.rule.reentry ? '. Endeks toparlanınca seçim günü beklenmeden alım yapılır' : ''}. Bu kural 4 yıllık testte ${m.short === 'BIST' ? 'getiriyi artırdı' : 'en kötü düşüşü %29.6\'dan %25.2\'ye indirdi'}.</p>`;
-  const cands = m.watch.filter(w => w.pick).slice(0, m.rule.top + 3);
-  h += cands.length ? `<table><tr><th>HİSSE</th><th class="n">PUAN</th><th>DURUM</th><th class="n">6 AY / ENDEKS</th></tr>` + cands.map(w => `<tr><td><span class="sym">${esc(w.s)}</span> ${w.plan ? '<span class="pill g">SEÇİLDİ</span>' : w.veto ? `<span class="pill r" title="${esc(w.veto)}">HABER</span>` : '<span class="pill">yedek</span>'} ${w.held ? '<span class="pill y">elde</span>' : ''}</td><td class="n">${w.score}</td><td>${esc((SETUP[w.setup] || [w.setup])[0])}</td><td class="n ${cls(w.rs)}">${pct(w.rs)}</td></tr>`).join('') + '</table>'
-    : `<div class="empty">şu an kurala uyan hisse yok (fiyat > 200g ort., 50g ort. > 200g ort. ve para girişi)</div>`;
-  h += `<p class="note" style="margin-top:10px">Seçim kuralı: fiyat ve 50 günlük ortalama 200 günlük ortalamanın üstünde, para akışı (CMF) pozitif. Bunlar arasında puanı en yüksek ${m.rule.top} hisse alınır, şirket haberleri çok olumsuzsa atlanır. Hisse bir sonraki seçimde listeden düşerse satılır; arada zarar durdurma yok.</p>`;
+  if (R.regime !== false && !rg.on) h += `<p class="note" style="margin-bottom:8px"><b class="neg">Piyasa düşüş yönünde.</b> ${esc(rg.why)}.</p>`;
+  else if (!rg.on) h += `<p class="note" style="margin-bottom:8px"><b class="neg">Endeks 200 günlük ortalamanın altında.</b> Kural bunu beklemez: endeksten güçlü giden hisseler zayıf piyasada da tutulur. Bu yüzden düşüşler derin olabilir (testte en kötü düşüş ~%33).</p>`;
+  const cands = m.watch.filter(w => w.pick).slice(0, R.top + 3);
+  const when = m.lastRebal ? '' : `<p class="note" style="margin-bottom:8px"><b>Bekleyen alımlar:</b> ${m.short === 'BIST' ? 'Borsa İstanbul açılınca (10:00 TSİ, ilk kontrol ~10:40)' : 'New York açılınca (17:30 TSİ, ilk kontrol ~18:40)'} işaretli hisseler eşit tutarla alınır. Fiyat o anki fiyat olur.</p>`;
+  h += when + (cands.length ? `<table><tr><th>#</th><th>HİSSE</th><th class="n">6 AY / ENDEKS</th><th>GRAFİK</th><th>ŞİRKET</th></tr>` + cands.map(w => `<tr><td class="dim mono">${w.rank}</td><td><span class="sym">${esc(w.s)}</span> ${w.plan ? '<span class="pill g">SEÇİLDİ</span>' : w.veto ? `<span class="pill r" title="${esc(w.veto)}">HABER</span>` : '<span class="pill">yedek</span>'} ${w.held ? '<span class="pill y">elde</span>' : ''}</td><td class="n ${cls(w.rs)}">${pct(w.rs)}</td><td>${esc((SETUP[w.setup] || [w.setup])[0])}</td><td>${w.fin?.grade ? `<span class="pill ${w.fin.grade === 'güçlü' ? 'g' : w.fin.grade === 'zayıf' ? 'r' : ''}">${esc(w.fin.grade)}</span>` : '<span class="dim">—</span>'}</td></tr>`).join('') + '</table>'
+    : `<div class="empty">şu an kurala uyan hisse yok</div>`);
+  h += `<p class="note" style="margin-top:10px"><b>Kural:</b> ${esc(R.text)}. Şirket haberleri çok olumsuzsa hisse atlanır, yerine sıradaki alınır. Bir sonraki seçimde listeden düşen satılır; arada zarar durdurma yok (uzun vade).</p>`;
   $('plan').innerHTML = h;
 }
 
 function positions(m) {
   const ps = m.positions;
   $('possub').textContent = ps.length ? `${ps.length} hisse · değer ${money(ps.reduce((a, p) => a + p.value, 0), m)}` : '';
-  if (!ps.length) { $('positions').innerHTML = `<div class="empty">${m.lastRebal ? 'açık pozisyon yok · para nakitte' : `henüz alım yapılmadı · ilk alımlar ${m.short === 'BIST' ? 'Borsa İstanbul açılınca (10:00 TSİ)' : 'New York borsası açılınca (17:30 TSİ)'}, piyasa yönü uygunsa`}</div>`; return; }
+  if (!ps.length) { $('positions').innerHTML = `<div class="empty">${m.lastRebal ? 'açık pozisyon yok · para nakitte' : `henüz alım yapılmadı · ${m.short === 'BIST' ? 'Borsa İstanbul açılınca (10:00 TSİ)' : 'New York borsası açılınca (17:30 TSİ)'} alınacak: <b class="mono">${esc(m.plan.join(', ') || '—')}</b> · her biri ${money(m.equity / m.rule.top, m)}`}</div>`; return; }
   $('positions').innerHTML = `<table><tr><th>HİSSE</th><th class="n">ADET</th><th class="n">ALIŞ</th><th class="n">ŞİMDİ</th><th class="n">DEĞER</th><th class="n">K/Z</th><th class="n">GÜN</th><th>NEDEN ALINDI</th></tr>`
     + ps.map(p => `<tr><td><span class="sym">${esc(p.b)}</span><div class="nm">${esc(p.name)}</div></td><td class="n">${nf(p.qty, m.cur === 'TRY' ? 0 : 4)}</td><td class="n">${nf(p.entry)}</td><td class="n">${nf(p.mark)}</td><td class="n">${money(p.value, m)}</td><td class="n ${cls(p.pnl)}">${money(p.pnl, m)}<br>${pct(p.pnlPct)}</td><td class="n">${p.days}</td><td class="mut" style="font-size:11px">${esc(p.why)}</td></tr>`).join('') + '</table>';
 }
@@ -309,8 +311,8 @@ function closed(m) {
   $('closed').innerHTML = c.length ? `<table><tr><th>HİSSE</th><th class="n">ALIŞ</th><th class="n">SATIŞ</th><th class="n">K/Z</th><th class="n">GÜN</th><th>NEDEN</th></tr>` + c.map(x => `<tr><td class="sym">${esc(x.b)}</td><td class="n">${nf(x.entry)}</td><td class="n">${nf(x.exit)}</td><td class="n ${cls(x.pnl)}">${money(x.pnl, m)} (${pct(x.ret)})</td><td class="n">${Math.round((x.t1 - x.t0) / 864e5)}</td><td class="mut">${esc(x.why)}</td></tr>`).join('') + '</table>' : '<div class="empty">henüz kapanan işlem yok</div>';
 }
 function how(m) {
-  $('how').innerHTML = `<p><b>Ne yapıyor:</b> Hafta içi her 2 saatte bir ${m.watch.length} hissenin günlük grafiğini okur (50/200 günlük ortalama, 55 günlük zirve, RSI), para akışını hesaplar (CMF, OBV, yükselen/düşen gün hacmi), şirketlerin bilançosunu (nakit, borç, ciro, kâr, serbest nakit akışı) ve ${m.short === 'BIST' ? 'Türkiye' : 'ABD'} haberlerini tarar. Seçim günü piyasa açıksa en güçlü ${m.rule.top} hisseyi eşit tutarda alır; listeden düşenleri satar. Komisyon dahil (%${nf(m.cur === 'TRY' ? 0.15 : 0.05, 2)} / işlem).</p>
-  <p style="margin-top:6px"><b>Neden bu kural:</b> 4 yıllık günlük veriyle test edildi. ${m.short === 'BIST' ? 'BIST: 3 ayda bir en güçlü 8 hisse +%170, XU100 +%107.5, listenin tamamını eşit tutmak +%124. En kötü düşüş %29.5 (endeks %29.6). Kısa vadeli kırılım alım-satımı endeksin çok gerisinde kaldı.' : 'ABD: ayda bir en güçlü 5 hisse +%231, S&P 500 +%77, listenin tamamını eşit tutmak +%136. En kötü düşüş %25.2 (endeks %18.9).'}</p>
+  $('how').innerHTML = `<p><b>Ne yapıyor:</b> Hafta içi her 2 saatte bir ${m.watch.length} hissenin günlük grafiğini okur (50/200 günlük ortalama, 55 günlük zirve, RSI), para akışını hesaplar (CMF, OBV, yükselen/düşen gün hacmi), şirketlerin bilançosunu (nakit, borç, ciro, kâr, serbest nakit akışı) ve ${m.short === 'BIST' ? 'Türkiye' : 'ABD'} haberlerini tarar. Seçim günü piyasa açıksa ${esc(m.rule.text)} eşit tutarda alır; listeden düşenleri satar. Komisyon dahil (%${nf(m.cur === 'TRY' ? 0.15 : 0.05, 2)} / işlem).</p>
+  <p style="margin-top:6px"><b>Neden bu kural:</b> 4 yıllık günlük veriyle test edildi (2022-12 → 2026-12). ${esc(m.rule.test)}. Son 6 ayda endeksten güçlü giden hisselerin bir süre daha güçlü gitme eğilimi (momentum) borsalarda uzun yıllardır görülen bir etkidir. Kısa vadeli al-sat iki borsada da endeksin gerisinde kaldı.</p>
   <p style="margin-top:6px"><b>Ne yapamaz:</b> Bir hissenin "ne zaman" yükseleceğini kimse bilemez. "Yükseliş sinyali fiyatı", grafiğin yukarı döndüğünü gösterecek seviyedir; garanti değildir. Test listeleri bugünün büyük şirketleri olduğu için geçmiş sonuçlar olduğundan iyi görünür (hayatta kalan yanılgısı). Haber puanı kelime sayar, bağlamı anlamaz. Para akışı borsanın gerçek alıcı/satıcı verisi değil, fiyat ve hacimden tahmindir. Fiyatlar Yahoo'dan ve BIST için ~15 dk gecikmelidir. Bu panel eğitim amaçlıdır, yatırım tavsiyesi değildir.</p>`;
 }
 load(); setInterval(load, 5 * 60_000);

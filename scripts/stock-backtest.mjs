@@ -46,6 +46,26 @@ const VARIANTS = {
   rot8qst6: { ...B, rotate: { every: 63, top: 8 }, stopAtr: 6, trailAtr: 99 },
   rot8qre: { ...B, rotate: { every: 63, top: 8, reentry: true }, stopAtr: 99, trailAtr: 99 },
   rot5re: { ...B, rotate: { every: 21, top: 5, reentry: true }, stopAtr: 99, trailAtr: 99 },
+  // looser long-term picks, no regime filter (trade even when the index is weak)
+  u5any: { ...B, regime: false, rotate: { every: 21, top: 5, pick: 'any' }, stopAtr: 99, trailAtr: 99 },
+  u5flow: { ...B, regime: false, rotate: { every: 21, top: 5, pick: 'flow' }, stopAtr: 99, trailAtr: 99 },
+  u5rs: { ...B, regime: false, rotate: { every: 21, top: 5, pick: 'any', rank: 'rs' }, stopAtr: 99, trailAtr: 99 },
+  u5yr: { ...B, regime: false, rotate: { every: 21, top: 5, pick: 'any', rank: 'r250' }, stopAtr: 99, trailAtr: 99 },
+  b8any: { ...B, regime: false, rotate: { every: 63, top: 8, pick: 'any' }, stopAtr: 99, trailAtr: 99 },
+  b8flow: { ...B, regime: false, rotate: { every: 63, top: 8, pick: 'flow' }, stopAtr: 99, trailAtr: 99 },
+  b8rs: { ...B, regime: false, rotate: { every: 63, top: 8, pick: 'any', rank: 'rs' }, stopAtr: 99, trailAtr: 99 },
+  b8yr: { ...B, regime: false, rotate: { every: 63, top: 8, pick: 'any', rank: 'r250' }, stopAtr: 99, trailAtr: 99 },
+  b8m: { ...B, regime: false, rotate: { every: 21, top: 8, pick: 'any' }, stopAtr: 99, trailAtr: 99 },
+  b8mflow: { ...B, regime: false, rotate: { every: 21, top: 8, pick: 'flow' }, stopAtr: 99, trailAtr: 99 },
+  b5rs: { ...B, regime: false, rotate: { every: 63, top: 5, pick: 'any', rank: 'rs' }, stopAtr: 99, trailAtr: 99 },
+  b10rs: { ...B, regime: false, rotate: { every: 63, top: 10, pick: 'any', rank: 'rs' }, stopAtr: 99, trailAtr: 99 },
+  b8rsm: { ...B, regime: false, rotate: { every: 21, top: 8, pick: 'any', rank: 'rs' }, stopAtr: 99, trailAtr: 99 },
+  b8rsf: { ...B, regime: false, rotate: { every: 63, top: 8, pick: 'flow', rank: 'rs' }, stopAtr: 99, trailAtr: 99 },
+  b8rsr: { ...B, regime: true, rotate: { every: 63, top: 8, pick: 'any', rank: 'rs', reentry: true }, stopAtr: 99, trailAtr: 99 },
+  u5rsq: { ...B, regime: false, rotate: { every: 63, top: 5, pick: 'any', rank: 'rs' }, stopAtr: 99, trailAtr: 99 },
+  u8rsq: { ...B, regime: false, rotate: { every: 63, top: 8, pick: 'any', rank: 'rs' }, stopAtr: 99, trailAtr: 99 },
+  u8rs: { ...B, regime: false, rotate: { every: 21, top: 8, pick: 'any', rank: 'rs' }, stopAtr: 99, trailAtr: 99 },
+  u5rsf: { ...B, regime: false, rotate: { every: 21, top: 5, pick: 'flow', rank: 'rs' }, stopAtr: 99, trailAtr: 99 },
   rot8qnr: { ...B, rotate: { every: 63, top: 8 }, stopAtr: 99, trailAtr: 99, regime: false },
   rot8qnf: { ...B, rotate: { every: 63, top: 8 }, stopAtr: 99, trailAtr: 99, needFlow: false },
   ew: { ...B, rotate: { every: 99999, top: 999, all: true }, stopAtr: 99, trailAtr: 99, regime: false }, // equal-weight buy & hold of the list
@@ -94,10 +114,14 @@ function run(S, from, to) {
       for (const s of syms) {
         const i = pos[s].get(dk); if (i == null) continue;
         const a = analyze(data[s], idx, i + 1); if (!a) continue;
-        const ok = S.rotate.all || (a.px > a.s200 && a.s50 > a.s200 && (!S.needFlow || a.flow.cmf > 0));
+        const ok = S.rotate.all || S.rotate.pick === 'any' || (S.rotate.pick === 's200' ? a.px > a.s200
+          : S.rotate.pick === 'flow' ? a.flow.cmf > 0 || a.flow.obv > 0
+          : S.rotate.pick === 'rs' ? (a.rs ?? -1) > 0
+          : a.px > a.s200 && a.s50 > a.s200 && (!S.needFlow || a.flow.cmf > 0));
         if (ok) scored.push({ s, a });
       }
-      scored.sort((x, y) => y.a.score - x.a.score);
+      const rank = S.rotate.rank === 'rs' ? x => x.a.rs ?? -9 : S.rotate.rank === 'r250' ? x => x.a.r250 : x => x.a.score;
+      scored.sort((x, y) => rank(y) - rank(x));
       const top = Math.min(S.rotate.top, S.rotate.all ? syms.length : S.rotate.top);
       const keep = new Set(riskOn ? scored.slice(0, top).map(x => x.s) : []);
       for (const p of [...open]) {

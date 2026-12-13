@@ -160,3 +160,22 @@ Yahoo, haftada bir yenilenir), Türkiye / ABD haberleri ve şirket haberleri (ke
   para akışı fiyat+hacimden tahmin, gerçek takas verisi değil; haber puanı kelime sayar.
 - Kontrol: hafta içi 07:40–21:40 UTC arası 2 saatte bir (`stocks-check`). İlk alımlar piyasa açılınca ve endeks yönü uygunsa.
 - 13 Aralık 2026 itibarıyla XU100 (10.776) ve S&P 500 (7.066) 200 günlük ortalamalarının altında: kural gereği nakitte bekleniyor.
+
+### Kural değişikliği (13 Aralık 2026, akşam): göreceli güç, endeks filtresi kapalı
+
+Kullanıcı isteği: piyasa zayıfken de uzun vadeli, zamanla yükselme potansiyeli olan hisselerle işlem açılsın.
+Eski kuralda BIST'te hiçbir hisse seçilmiyordu (yükseliş trendinde + para girişi olan hisse yok). Yeni seçenekler test edildi:
+
+| Varyant | 4 yıl | 2 yıl | En kötü düşüş 4y / 2y |
+|---|---|---|---|
+| ABD eski (puan, trend + endeks filtresi) | +%231 | +%57 | %25 / %20 |
+| ABD aylık, 6 ay göreceli güç, para girişi şartı, 5 hisse (**canlı**) | +%420 | +%33 | %33 / %28 |
+| ABD aynı, para şartı yok | +%387 | +%43 | %41 / %38 |
+| BIST eski (+ erken giriş) | +%170 | +%15 | %30 / %22 |
+| BIST 3 aylık, 6 ay göreceli güç, 8 hisse (**canlı**) | +%241 | +%45 | %33 / %31 |
+| BIST aynı, 10 hisse | +%256 | +%32 | %31 / %33 |
+| BIST aynı, aylık | +%144 | +%35 | %43 / %34 |
+
+- Göreceli güç = son 6 ay getirisi − endeksin 6 ay getirisi (momentum etkisi).
+- Endeks filtresi kapalı: daha derin düşüşler bekleniyor (~%33).
+- Bilanço seçimde kullanılmıyor (geçmiş bilanço verisi olmadığı için test edilemedi), sadece gösteriliyor.
