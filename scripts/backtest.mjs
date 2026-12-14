@@ -145,7 +145,7 @@ Object.assign(VARIANTS, {
   flStopT15: { ...B, flow: { min: 0, stopH: 6 }, trailAtr: 1.5 },
   flLiveT15: { ...B, flow: { min: 0, fear: 15, stopH: 6 }, trailAtr: 1.5 },
   t15: { ...B, trailAtr: 1.5 }, t125: { ...B, trailAtr: 1.25 }, t1: { ...B, trailAtr: 1 }, t175: { ...B, trailAtr: 1.75 },
-  t15stop: { ...B, trailAtr: 1.5, stopRuleH: 6 }, t15all4: { ...B, trailAtr: 1.5, minAgree: 4 },
+  t15stop: { ...B, trailAtr: 1.5, stopRuleH: 6 }, t175stop: { ...B, trailAtr: 1.75, stopRuleH: 6 }, t125stop: { ...B, trailAtr: 1.25, stopRuleH: 6 }, t2stop: { ...B, stopRuleH: 6 }, t15all4: { ...B, trailAtr: 1.5, minAgree: 4 },
 });
 
 // Time Machine (lib/timemachine.js): pool of the coin's last `days` of 5m bars, rebuilt once a day.
