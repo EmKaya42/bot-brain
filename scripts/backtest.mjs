@@ -23,6 +23,29 @@ const fundAt = (coin, T) => { let v = null; for (const x of fund[coin]) { if (x.
 // Fear & Greed history (api.alternative.me, daily), optional: FNG env = path to [{t, v}]
 const FNG = process.env.FNG ? JSON.parse(fs.readFileSync(process.env.FNG)) : [];
 const fngAt = T => { let v = null; for (const x of FNG) { if (x.t > T) break; v = x.v; } return v; };
+// Money flow history (scripts: fetchFlow): OKX 1H taker volume + open interest, Binance spot 15m taker-buy share.
+// Same vote as the live flowScore (engine.js), on the last closed hour instead of the last 30 minutes.
+const flowData = {};
+for (const coin of COINS) { try { flowData[coin] = JSON.parse(fs.readFileSync(`${dir}/${coin}_flow.json`)); } catch { flowData[coin] = null; } }
+const lastBefore = (arr, T, span) => { let lo = 0, hi = arr.length; while (lo < hi) { const m = (lo + hi) >> 1; if (arr[m].t + span <= T) lo = m + 1; else hi = m; } return lo - 1; };
+function flowAt(coin, dir, T) {
+  const F = flowData[coin]; if (!F) return null;
+  const d = dir === 'LONG' ? 1 : -1; let s = 0, n = 0;
+  const i = lastBefore(F.taker, T, 3.6e6);
+  if (i >= 0) { const x = F.taker[i], r = x.buy / (x.sell || 1); s += d * (r > 1.08 ? 1 : r < 0.92 ? -1 : 0); n++; }
+  const j = lastBefore(F.bin, T, 9e5);
+  let binChg = null;
+  if (j >= 3) {
+    const k = F.bin.slice(j - 3, j + 1), vol = k.reduce((a, x) => a + x.v, 0), buy = k.reduce((a, x) => a + x.b, 0), bb = buy / (vol || 1);
+    s += d * (bb > 0.55 ? 1 : bb < 0.45 ? -1 : 0); n++;
+    binChg = (k[3].c - k[0].o) / k[0].o * 100;
+  }
+  const o = lastBefore(F.oi, T, 0);
+  if (o >= 1 && binChg != null) { const chg = (F.oi[o].oi - F.oi[o - 1].oi) / F.oi[o - 1].oi * 100; if (Math.abs(chg) > 0.3 && chg > 0) s += d * Math.sign(binChg); }
+  const fr = fundAt(coin, T);
+  if (fr != null) s += d * (fr > 0.0005 ? -1 : fr < -0.0005 ? 1 : 0);
+  return n ? s : null;
+}
 const fundAvg = (coin, T, n = 21) => { const xs = fund[coin].filter(x => x.t <= T).slice(-n); return xs.length >= 6 ? xs.reduce((a, x) => a + x.f, 0) / xs.length : null; };
 
 export const OLD = { v: 1, needH1: false, needH4: false, trendFilter: false, swingStop: false, stopPad: 0, stopMinAtr: 0, stopMaxAtr: 99, roomR: 0, tpR: 2, partialFrac: 0, lockR: 0, trailAtr: 0 };
@@ -110,6 +133,20 @@ Object.assign(VARIANTS, {
   cool120: { ...B, coolMin: 120 }, cool240: { ...B, coolMin: 240 },
   noRiskHalf: { ...B, riskHalf: false },
 });
+// Research 3b: money flow (live rule: skip when flow < 0, learned rules need 4/4 + flow >= 1)
+Object.assign(VARIANTS, {
+  fl0: { ...B, flow: { min: 0 } },
+  fl1: { ...B, flow: { min: 1 } },
+  flm1: { ...B, flow: { min: -1 } },
+  flLive: { ...B, flow: { min: 0, fear: 15, stopH: 6 } },
+  flStop: { ...B, flow: { min: 0, stopH: 6 } },
+  flFear: { ...B, flow: { min: 0, fear: 15 } },
+  fl0t15: { ...B, flow: { min: 0 }, trailAtr: 1.5 },
+  flStopT15: { ...B, flow: { min: 0, stopH: 6 }, trailAtr: 1.5 },
+  flLiveT15: { ...B, flow: { min: 0, fear: 15, stopH: 6 }, trailAtr: 1.5 },
+  t15: { ...B, trailAtr: 1.5 }, t125: { ...B, trailAtr: 1.25 }, t1: { ...B, trailAtr: 1 }, t175: { ...B, trailAtr: 1.75 },
+  t15stop: { ...B, trailAtr: 1.5, stopRuleH: 6 }, t15all4: { ...B, trailAtr: 1.5, minAgree: 4 },
+});
 
 // Time Machine (lib/timemachine.js): pool of the coin's last `days` of 5m bars, rebuilt once a day.
 const tmCache = {};
@@ -139,7 +176,7 @@ function run(S, { from, to }) {
     fill(p, price, p.qty);
     trades.push({ coin: p.coin, dir: p.dir, pnl: p.realized, R: p.rSum, why, t, openedAt: p.openedAt, sizePct: p.sizePct });
     open.splice(open.indexOf(p), 1); cooldown[p.coin] = t + (S.coolMin ?? C.COOLDOWN_MIN) * 6e4;
-    if (S.stopRuleH && p.rSum <= -0.8) stopRule[p.coin + p.dir] = t + S.stopRuleH * 3.6e6;
+    const sh = S.stopRuleH || S.flow?.stopH; if (sh && p.rSum <= -0.8) stopRule[p.coin + p.dir] = t + sh * 3.6e6;
   };
   const riskNow = () => {
     if (!S.riskHalf) return C.RISK;
@@ -189,6 +226,15 @@ function run(S, { from, to }) {
       const plan = planTrade(r.dir, r.price, slice(r.coin, '15m', T), slice(r.coin, '1H', T), S, { now: T, funding: fundAt(r.coin, T), fundingAvg: fundAvg(r.coin, T) });
       if (!plan.ok || (S.noLong && r.dir === 'LONG')) continue;
       const agree = Math.max(r.longs, r.shorts);
+      let flow = null;
+      if (S.flow) {
+        flow = flowAt(r.coin, r.dir, T);
+        if (flow == null) { if (S.flow.need) continue; flow = 0; }
+        if (flow < S.flow.min) continue;
+        const strong = agree >= 4 && flow >= 1;
+        if (S.flow.fear != null && !strong) { const f = fngAt(T); if (f != null && ((r.dir === 'SHORT' && f <= S.flow.fear) || (r.dir === 'LONG' && f >= 100 - S.flow.fear)) && flow < 1) continue; }
+        if (S.flow.stopH && !strong && (stopRule[r.coin + r.dir] || 0) > T) continue;
+      }
       // live learned rules, approximated without money flow: they need 4/4 charts
       if (S.fear4 != null && agree < 4) { const f = fngAt(T); if (f != null && ((r.dir === 'SHORT' && f <= S.fear4) || (r.dir === 'LONG' && f >= 100 - S.fear4))) continue; }
       if (S.stopRuleH && agree < 4 && (stopRule[r.coin + r.dir] || 0) > T) continue;
