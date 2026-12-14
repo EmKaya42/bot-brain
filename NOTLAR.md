@@ -134,6 +134,47 @@ Dikkat:
 - Zaman Makinesi ve BTC yön filtresi farklı coin setlerinde tutarlı değil: eklenmedi.
 - Uyarı: iki dönem de kısa (2–3 ay). Kurallar canlıda izleniyor.
 
+## Araştırma turu 3 (14 Aralık 2026)
+
+Yeni: geçmiş **para akışı** verisi (OKX 1 saatlik alış/satış hacmi + açık pozisyon, Binance spot alış payı, 60 gün)
+ile canlıdaki akış kuralı ve botun kendi öğrendiği dersler ilk kez test edildi. Dört veri seti:
+A = 60 coin / 56 gün (17 Eki–12 Ara), B = 60 coin / 60 gün (bugüne kadar), C = 10 ana coin / 88 gün,
+D = 60 coin / 59 gün (15 Ağu–13 Eki, kuralların hiç görmediği bağımsız dönem).
+
+| Varyant | A | B | C | D |
+|---|---|---|---|---|
+| Mevcut kurallar | +%23.7 | +%16.2 | +%6.0 | +%1.7 |
+| İz süren stop 1.5 ATR (2 yerine) | +%32.8 | +%30.0 | −%2.9 | **−%9.3** |
+| İz süren stop 1 / 1.25 / 1.75 ATR | +21.3 / +19.8 / +23.4 | +24.8 / +17.1 / +20.9 | −1.0 / −6.6 / −3.0 | +9.2 / – / −9.9 |
+| Sadece 4/4 uyum | +%26.0 | +%12.3 | +%4.8 | **−%14.6** |
+| Korku dersi (K&A ≤15 iken SHORT 4/4 ister) | +%18.5 | +%11.6 | +%6.6 | +%1.7 |
+| Stop olan coin+yön 6 saat 4/4 ister | +%28.5 | +%9.6 | +%6.0 | +%1.7 |
+| Hedef 2.5R / 4R / 5R (3R yerine) | +17.9 / +18.2 / +6.9 | | | |
+| Kâr kilidi 0R / 0.5R (0.2R yerine) | +14.4 / +15.0 | | | |
+| Kısmi kâr +1.5R'de / %33 / %70 | +17.5 / +25.2 / +25.9 | | | |
+| Bekleme 2 / 4 saat (30 dk yerine) | +6.9 / +13.2 | | | |
+| En fazla 2 / 4 / 5 pozisyon (3 yerine) | +1.5 / +23.0 (DD %26) / +11.8 (DD %29) | | +6.4 / +8.3 / +6.2 | |
+
+Geçmiş para akışıyla (B dönemi, 58 gün):
+
+| Varyant | K/Z | maxDD |
+|---|---|---|
+| Akışa bakmadan | +%21.7 | %18.9 |
+| Akış < 0 ise girme (canlı kural) | +%15.1 | %19.9 |
+| + stop olan coin+yön 6 saat 4/4 ve akış ≥1 | **+%28.9** | %18.3 |
+| + korku dersi de (13 Ara'dan beri canlıdaki hal) | +%22.3 | %18.3 |
+| Akış ≤ −2 ise girme + stop dersi | +%25.7 | %17.0 |
+
+Sonuç:
+- **Korku dersi kaldırıldı** (`STRAT.contraFlow: false`). 13 Ara'da tek bir kayıptan öğrenilmişti; 4 testin 3'ünde getiriyi düşürdü.
+- **Stop dersi kaldı**: geçmiş para akışıyla +%15.1 → +%28.9.
+- **İz süren stop 1.5 ATR eklenmedi**: iki örtüşen 60 coin setinde çok iyi, ama ana coinlerde ve bağımsız dönemde zararlı. Tek döneme uyum (overfitting) dersi.
+- Ders hafızası: kurulum istatistikleri artık son 20 işleme bakıyor (eskiden bir kez zayıf sayılan kurulum hep öyle kalabiliyordu).
+- Haber: "satış bitti / dip görüldü" tipi başlıklar olumlu; "hackers" tek başına hack sayılmıyor; "vulnerable" −1.
+- Gözlem: 15 Ağu–13 Eki döneminde LONG +30R / SHORT −11R, 17 Eki–14 Ara döneminde SHORT +27R. Hangi yönün kazandırdığı piyasa rejimine bağlı; 10 günlük gidiş filtresi bunu yakalıyor.
+- Kontrol aralığı: durum Blob'a 45 dakikada bir (veya işlemde) yazılıyor; aradaki 15 dakikalık kontroller çalışıyor ama günlüğe yazılmıyor. Stoplar 5 dakikalık mumlarla geriye dönük kontrol edildiği için kaçmıyor.
+- Literatür: kripto trend takibinde performansın çoğu oynaklığa bağlı iz süren stoptan geliyor (arXiv 2602.11708); vadeli işlemlerde fonlama ve açık pozisyon teknik göstergelerden daha bilgilendirici olabiliyor (zenodo 19132841). İkisi de bota zaten var.
+
 ## Borsa paneli (13 Aralık 2026) · /borsa.html
 
 Ayrı panel, ayrı hafıza (`botbrain/stocks-v1.json`). Sanal para: BIST 20.000 ₺, ABD $300. Sadece alım, açığa satış yok, gerçek emir yok.
