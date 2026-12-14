@@ -20,6 +20,9 @@ for (const coin of COINS) for (const tf of Object.keys(TFMS)) data[coin + tf] = 
 const fund = {}; // funding rate history (OKX), optional
 for (const coin of COINS) { try { fund[coin] = JSON.parse(fs.readFileSync(`${dir}/${coin}_funding.json`)); } catch { fund[coin] = []; } }
 const fundAt = (coin, T) => { let v = null; for (const x of fund[coin]) { if (x.t > T) break; v = x.f; } return v; };
+// Fear & Greed history (api.alternative.me, daily), optional: FNG env = path to [{t, v}]
+const FNG = process.env.FNG ? JSON.parse(fs.readFileSync(process.env.FNG)) : [];
+const fngAt = T => { let v = null; for (const x of FNG) { if (x.t > T) break; v = x.v; } return v; };
 const fundAvg = (coin, T, n = 21) => { const xs = fund[coin].filter(x => x.t <= T).slice(-n); return xs.length >= 6 ? xs.reduce((a, x) => a + x.f, 0) / xs.length : null; };
 
 export const OLD = { v: 1, needH1: false, needH4: false, trendFilter: false, swingStop: false, stopPad: 0, stopMinAtr: 0, stopMaxAtr: 99, roomR: 0, tpR: 2, partialFrac: 0, lockR: 0, trailAtr: 0 };
@@ -94,6 +97,19 @@ Object.assign(VARIANTS, {
   nsMom10Dll2: { ...NS, mom: { bars: 60, min: 0 }, dayLoss: 0.02 },
   nsTm55Dll2: { ...NS, tm: { minP: 0.55 }, dayLoss: 0.02 },
 });
+// Research 3 (14 Dec 2026): exits and the live learned rules. B = the live rules after Research 2.
+const B = { ...NS, mom: { bars: 60, min: 0 }, dayLoss: 0.02 };
+Object.assign(VARIANTS, {
+  base: B,
+  lock0: { ...B, lockR: 0 }, lock05: { ...B, lockR: 0.5 },
+  p15: { ...B, partialR: 1.5 }, p33: { ...B, partialFrac: 0.33 }, p70: { ...B, partialFrac: 0.7 },
+  trail15: { ...B, trailAtr: 1.5 }, trail3: { ...B, trailAtr: 3 }, trail4: { ...B, trailAtr: 4 },
+  tp25: { ...B, tpR: 2.5 }, tp4: { ...B, tpR: 4 }, tp5: { ...B, tpR: 5 },
+  fear4: { ...B, fear4: 15 }, stop6: { ...B, stopRuleH: 6 }, learned: { ...B, fear4: 15, stopRuleH: 6 },
+  all4: { ...B, minAgree: 4 }, room15: { ...B, roomR: 1.5 }, room25: { ...B, roomR: 2.5 },
+  cool120: { ...B, coolMin: 120 }, cool240: { ...B, coolMin: 240 },
+  noRiskHalf: { ...B, riskHalf: false },
+});
 
 // Time Machine (lib/timemachine.js): pool of the coin's last `days` of 5m bars, rebuilt once a day.
 const tmCache = {};
@@ -113,7 +129,7 @@ function slice(coin, tf, T, n = 150) {
 
 function run(S, { from, to }) {
   let balance = C.START, peak = C.START, maxDD = 0, feeSum = 0, swaps = 0, dayKey = -1, dayStart = C.START, blocked = 0;
-  const open = [], trades = [], cooldown = {};
+  const open = [], trades = [], cooldown = {}, stopRule = {};
   const fill = (p, price, qty) => {
     const d = p.dir === 'LONG' ? 1 : -1, f = price * (1 - d * C.SLIP);
     const fees = (qty * p.entry + qty * f) * C.FEE, pnl = d * (f - p.entry) * qty - fees;
@@ -122,7 +138,8 @@ function run(S, { from, to }) {
   const close = (p, price, why, t) => {
     fill(p, price, p.qty);
     trades.push({ coin: p.coin, dir: p.dir, pnl: p.realized, R: p.rSum, why, t, openedAt: p.openedAt, sizePct: p.sizePct });
-    open.splice(open.indexOf(p), 1); cooldown[p.coin] = t + C.COOLDOWN_MIN * 6e4;
+    open.splice(open.indexOf(p), 1); cooldown[p.coin] = t + (S.coolMin ?? C.COOLDOWN_MIN) * 6e4;
+    if (S.stopRuleH && p.rSum <= -0.8) stopRule[p.coin + p.dir] = t + S.stopRuleH * 3.6e6;
   };
   const riskNow = () => {
     if (!S.riskHalf) return C.RISK;
@@ -171,6 +188,10 @@ function run(S, { from, to }) {
       if (open.length >= MAXO && !S.swap) break;
       const plan = planTrade(r.dir, r.price, slice(r.coin, '15m', T), slice(r.coin, '1H', T), S, { now: T, funding: fundAt(r.coin, T), fundingAvg: fundAvg(r.coin, T) });
       if (!plan.ok || (S.noLong && r.dir === 'LONG')) continue;
+      const agree = Math.max(r.longs, r.shorts);
+      // live learned rules, approximated without money flow: they need 4/4 charts
+      if (S.fear4 != null && agree < 4) { const f = fngAt(T); if (f != null && ((r.dir === 'SHORT' && f <= S.fear4) || (r.dir === 'LONG' && f >= 100 - S.fear4))) continue; }
+      if (S.stopRuleH && agree < 4 && (stopRule[r.coin + r.dir] || 0) > T) continue;
       if (S.mom) {
         const k4 = slice(r.coin, '4H', T, S.mom.bars + 1);
         if (k4.length < S.mom.bars + 1 || (r.dir === 'LONG' ? 1 : -1) * (k4[k4.length - 1].c / k4[0].c - 1) <= S.mom.min) continue;
