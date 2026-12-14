@@ -140,6 +140,7 @@ Object.assign(VARIANTS, {
   flm1: { ...B, flow: { min: -1 } },
   flLive: { ...B, flow: { min: 0, fear: 15, stopH: 6 } },
   flStop: { ...B, flow: { min: 0, stopH: 6 } },
+  flStopM1: { ...B, flow: { min: -1, stopH: 6 } }, flStopM1T15: { ...B, flow: { min: -1, stopH: 6 }, trailAtr: 1.5 },
   flFear: { ...B, flow: { min: 0, fear: 15 } },
   fl0t15: { ...B, flow: { min: 0 }, trailAtr: 1.5 },
   flStopT15: { ...B, flow: { min: 0, stopH: 6 }, trailAtr: 1.5 },
