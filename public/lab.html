@@ -1,0 +1,125 @@
+<!DOCTYPE html>
+<html lang="tr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#14161b">
+<link rel="icon" href="icons/icon.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
+<title>Deneme Laboratuvarı · bot-brain · sanal işlem</title>
+<style>
+:root{
+  --bg:#090a0d;--panel:#1a1d23;--line:#2a2f38;--txt:#e8eaef;--mut:#8f97a5;--dim:#5f6774;
+  --green:#3ddc97;--red:#ff5d5d;--yellow:#ffd166;--blue:#338ced;
+  --mono:"SF Mono",ui-monospace,Menlo,Consolas,"JetBrains Mono","Roboto Mono",monospace;
+  --sans:-apple-system,BlinkMacSystemFont,"SF Pro Text","Inter","Segoe UI",Roboto,Helvetica,Arial,sans-serif;
+}
+*{box-sizing:border-box;margin:0;padding:0}
+body{background:radial-gradient(1100px 700px at 15% -10%,#1f2a3c 0%,transparent 60%),var(--bg);background-attachment:fixed;font-family:var(--sans);color:var(--txt);font-size:12.5px;-webkit-font-smoothing:antialiased;min-height:100vh}
+.wrap{max-width:1300px;margin:0 auto;padding:14px}
+.top{display:flex;flex-wrap:wrap;align-items:center;gap:12px;margin-bottom:12px}
+.brand b{font-size:15px;letter-spacing:1.4px;font-weight:800;display:block}.brand small{color:var(--mut);font-size:11px}
+.spacer{flex:1}
+.btn{white-space:nowrap;font:600 12px var(--sans);color:var(--txt);background:#23272f;border:1px solid #333944;border-radius:8px;padding:7px 12px;text-decoration:none;display:inline-flex;gap:6px;align-items:center;cursor:pointer}
+.btn:hover{background:#2a2f38}
+.tag{display:inline-flex;align-items:center;gap:6px;font:700 10px var(--mono);letter-spacing:1px;padding:4px 8px;border-radius:999px;border:1px solid;white-space:nowrap;color:var(--yellow);border-color:rgba(255,209,102,.35);background:rgba(255,209,102,.07)}
+.panel{background:var(--panel);border:1px solid var(--line);border-radius:12px;overflow:hidden;margin-bottom:12px}
+.ph{display:flex;align-items:center;gap:8px;padding:10px 12px 8px;font:700 10px var(--mono);letter-spacing:1.3px;color:var(--mut);flex-wrap:wrap}
+.ph .sub{font:500 11px var(--sans);letter-spacing:0;color:var(--dim)}
+.note{padding:0 12px 12px;color:var(--mut);line-height:1.55;font-size:12px}
+.tw{overflow:auto}
+table{width:100%;border-collapse:collapse}
+th{font:700 9.5px var(--mono);letter-spacing:1px;color:var(--mut);text-align:left;padding:6px 8px;border-bottom:1px solid var(--line);white-space:nowrap}
+td{padding:8px;border-bottom:1px solid #22262d;vertical-align:top}
+td.n,th.n{text-align:right;font-family:var(--mono);white-space:nowrap}
+tr.ctrl td{background:rgba(51,140,237,.06)}
+tr.row{cursor:pointer}tr.row:hover td{background:#1f232a}
+.nm b{display:block;font-size:12.5px}.nm small{color:var(--dim);font-size:11px;line-height:1.4;display:block;max-width:420px}
+.pos{color:var(--green)}.neg{color:var(--red)}.mut{color:var(--mut)}.dim{color:var(--dim)}
+.badge{font:700 9px var(--mono);letter-spacing:.8px;padding:2px 6px;border-radius:999px;border:1px solid #3a3f49;color:var(--mut);margin-left:6px;vertical-align:1px}
+.badge.lead{color:var(--green);border-color:rgba(61,220,151,.4)}
+.det td{background:#16191e;padding:10px 14px}
+.det .cols{display:grid;grid-template-columns:1fr 1fr;gap:16px}
+@media(max-width:760px){.det .cols{grid-template-columns:1fr}.hide-s,.hide-m{display:none}.nm small{max-width:none}}
+.mini{overflow-wrap:anywhere}
+.mini{font:500 11.5px var(--mono);line-height:1.7}
+.log{font:500 11.5px var(--mono);line-height:1.7;padding:0 12px 12px;max-height:360px;overflow:auto}
+.empty{color:var(--dim);padding:14px 12px}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <div class="top">
+    <div class="brand"><b>DENEME LABORATUVARI</b><small>alternatif kurallar ayrı sanal hesaplarda, canlı botla aynı verilerle</small></div>
+    <span class="tag">SANAL</span>
+    <div class="spacer"></div>
+    <span class="mut mono" id="upd">—</span>
+    <a class="btn" href="/">← Kripto bot</a>
+  </div>
+
+  <div class="panel">
+    <div class="ph">NASIL ÇALIŞIR</div>
+    <div class="note">Her satır, kendi <b>$1.000</b> sanal hesabıyla işlem yapan bir kural setidir. Hepsi canlı botun okuduğu aynı grafikleri, para akışını ve haberleri görür ama canlı botun kararlarını değiştirmez.
+      <b>Kontrol</b> hesabı canlı botun kurallarını uygular; diğerleri ona göre ölçülür. Bir kural ancak yeterli sayıda işlemde (en az 30) kontrolü açıkça geçerse canlı bota eklenir.
+      Laboratuvar 5 dakikalık mumlarla izler (canlı bot 1 dakikalık), bu yüzden kontrol hesabı canlı bottan biraz farklı sonuç verebilir.</div>
+  </div>
+
+  <div class="panel">
+    <div class="ph">KURAL SETLERİ <span class="sub" id="since">—</span></div>
+    <div class="tw"><table>
+      <thead><tr><th>KURAL</th><th class="n hide-m">SERMAYE</th><th class="n">K/Z</th><th class="n">KONTROLE<br>GÖRE</th><th class="n">İŞLEM</th><th class="n hide-s">KAZANMA</th><th class="n hide-s">ORT R</th><th class="n hide-s">DÜŞÜŞ</th><th class="n hide-m">AÇIK</th></tr></thead>
+      <tbody id="body"><tr><td colspan="9" class="empty">yükleniyor…</td></tr></tbody>
+    </table></div>
+  </div>
+
+  <div class="panel">
+    <div class="ph">LABORATUVAR KAYDI</div>
+    <div class="log" id="log"></div>
+  </div>
+</div>
+<script>
+const $ = id => document.getElementById(id);
+const esc = s => String(s).replace(/[&<>"]/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+const sg = v => (v > 0 ? '+' : v < 0 ? '−' : '') + Math.abs(v).toFixed(2);
+const cls = v => v > 0 ? 'pos' : v < 0 ? 'neg' : 'mut';
+const usd = v => (v < 0 ? '−$' : '$') + Math.abs(v).toFixed(2);
+const fp = p => p >= 100 ? p.toFixed(2) : p >= 1 ? p.toFixed(4) : p >= 0.01 ? p.toFixed(6) : Number(p).toPrecision(4);
+const tm = t => new Date(t).toLocaleString('tr-TR', {day:'2-digit', month:'2-digit', hour:'2-digit', minute:'2-digit'});
+const NAMES = {};
+let open = new Set();
+function render(s) {
+  const L = s.lab;
+  if (!L) { $('body').innerHTML = '<tr><td colspan="9" class="empty">laboratuvar henüz başlamadı · ilk kontrolden sonra burada görünecek</td></tr>'; return; }
+  $('upd').textContent = 'son adım ' + (L.lastStep ? tm(L.lastStep) : '—');
+  $('since').textContent = 'başlangıç ' + tm(L.started) + ' · her hesap $1.000 ile başladı';
+  const best = Math.max(...L.books.filter(b => b.id !== 'ctrl').map(b => b.vsCtrl));
+  $('body').innerHTML = L.books.map(b => {
+    NAMES[b.id] = b.name;
+    const lead = b.id !== 'ctrl' && b.vsCtrl === best && best > 0 && b.trades >= 1;
+    const row = `<tr class="row ${b.id === 'ctrl' ? 'ctrl' : ''}" data-id="${b.id}">
+      <td class="nm"><b>${esc(b.name)}${b.id === 'ctrl' ? '<span class="badge">KONTROL</span>' : ''}${lead ? '<span class="badge lead">ÖNDE</span>' : ''}</b><small>${esc(b.desc)}</small></td>
+      <td class="n hide-m">${usd(b.equity)}</td>
+      <td class="n ${cls(b.pnlPct)}">${sg(b.pnlPct)}%</td>
+      <td class="n ${b.id === 'ctrl' ? 'dim' : cls(b.vsCtrl)}">${b.id === 'ctrl' ? '—' : sg(b.vsCtrl) + '%'}</td>
+      <td class="n">${b.trades}</td>
+      <td class="n hide-s">${b.win == null ? '—' : b.win + '%'}</td>
+      <td class="n hide-s ${b.avgR == null ? '' : cls(b.avgR)}">${b.avgR == null ? '—' : sg(b.avgR)}</td>
+      <td class="n hide-s neg">${b.maxDD.toFixed(1)}%</td>
+      <td class="n hide-m">${b.open.length}</td></tr>`;
+    const det = open.has(b.id) ? `<tr class="det"><td colspan="9"><div class="cols">
+      <div><div class="mut mono" style="margin-bottom:4px">AÇIK POZİSYONLAR</div>${b.open.length ? b.open.map(p => `<div class="mini">${p.coin} ${p.dir} · giriş ${fp(p.entry)} · stop ${fp(p.sl)} · hedef ${fp(p.tp)} · <span class="${cls(p.upnl)}">${usd(p.upnl)}</span>${p.partial ? ' · yarısı kârda' : ''}</div>`).join('') : '<div class="dim">yok</div>'}</div>
+      <div><div class="mut mono" style="margin-bottom:4px">SON KAPANANLAR</div>${b.closed.length ? b.closed.map(c => `<div class="mini">${tm(c.closedAt)} ${c.coin} ${c.dir} · <span class="${cls(c.R)}">${sg(c.R)}R</span> · ${esc(c.why)}</div>`).join('') : '<div class="dim">henüz yok</div>'}</div>
+    </div></td></tr>` : '';
+    return row + det;
+  }).join('');
+  for (const tr of document.querySelectorAll('tr.row')) tr.onclick = () => { const id = tr.dataset.id; open.has(id) ? open.delete(id) : open.add(id); render(s); };
+  $('log').innerHTML = L.log.length ? L.log.slice().reverse().map(l => `<div><span class="dim">${tm(l.t)}</span> <b>${esc(NAMES[l.id] || l.id)}</b> · ${esc(l.coin)} ${esc(l.msg)}</div>`).join('') : '<div class="dim">henüz işlem yok</div>';
+}
+async function load() {
+  try { const r = await fetch('/api/state?tick=0', {cache: 'no-store'}); render(await r.json()); }
+  catch (e) { $('upd').textContent = 'bağlantı hatası'; }
+}
+load(); setInterval(load, 60_000);
+</script>
+</body>
+</html>

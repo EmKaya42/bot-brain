@@ -175,6 +175,42 @@ Sonuç:
 - Kontrol aralığı: durum Blob'a 45 dakikada bir (veya işlemde) yazılıyor; aradaki 15 dakikalık kontroller çalışıyor ama günlüğe yazılmıyor. Stoplar 5 dakikalık mumlarla geriye dönük kontrol edildiği için kaçmıyor.
 - Literatür: kripto trend takibinde performansın çoğu oynaklığa bağlı iz süren stoptan geliyor (arXiv 2602.11708); vadeli işlemlerde fonlama ve açık pozisyon teknik göstergelerden daha bilgilendirici olabiliyor (zenodo 19132841). İkisi de bota zaten var.
 
+## Araştırma turu 4 (16 Aralık 2026): haber puanlama, günlük limit, deneme laboratuvarı
+
+**Günlük kayıp limiti.** Limit gün içinde bir kez aşılınca gün sonuna kadar kalıcı olsun mu? (`scripts/backtest.mjs` r4*/n4* varyantları)
+
+| Veri | Canlı kurallar | Kalıcı limit | 00:00–01:00 giriş yok | 00:00–02:00 giriş yok | %3 limit | Limit yok |
+|---|---|---|---|---|---|---|
+| 60 coin, 58 gün, ekim–aralık, geçmiş para akışı | +%28.9 | +%31.4 | **+%33.7** | +%10.0 | +%15.5 | +%10.0 |
+| 60 coin, 56 gün, ekim–aralık, geçmiş para akışı | +%35.5 | +%37.4 | **+%44.9** | +%18.3 | +%24.9 | +%23.1 |
+| 60 coin, 58 gün, ağustos–ekim | +%0.3 | **−%15.5** | +%3.0 | +%8.9 | −%8.5 | −%8.1 |
+| 10 coin, 88 gün | +%6.0 | +%6.0 | +%6.9 | +%8.7 | +%9.6 | +%9.6 |
+
+- Kalıcı limit: bir dönemde −%15.8 puan kaybettirdi → **eklenmedi**. Canlıda limit, kayıp %2'nin altına inince kalkıyor;
+  "yarına kadar işlem yok" diyen kayıt mesajı yanlıştı, düzeltildi.
+- %2 limit, %3 ve limitsizden 4 setin 3'ünde iyi → kalıyor.
+- 00:00–01:00 UTC giriş yok: 4/4 sette iyi, düşüş de azaldı; ama 00–02 aralığı 2 sette çok kötü. Tek saatin bu kadar fark
+  yaratması pozisyon sırası etkisi olabilir (3 yer dolunca hangi işlemin girdiği değişiyor) → **canlıya değil, laboratuvara**.
+
+**Haber puanlama** (`lib/news.js`), canlı raporlarda biriken 121 gerçek başlıkla yeniden yazıldı (geçmiş haber verisi olmadığı için
+backtest yapılamıyor; doğrulama başlık başlık):
+- Kelimeler kelime başından aranıyor: "issued" içindeki "sued", "airdrop" içindeki "drop", "generally" içindeki "rally" artık eşleşmiyor.
+- Başka varlığın hareketi: "dolar rallisi", "dolar ve hisseler yükseliyor" → dolar/getiri yükselişi kripto için −0.5, hisse yükselişi 0.
+  16 Aralık 13:10'da +2.45 ile 4/4 BTC SHORT'u engelleyen başlık artık −1.5.
+- Yeni olumsuzlar: slips, dips, sink, slide, weigh on, struggle, re-test lows, "down %64", flaw, breach, malware, leak, heist, bad news.
+- "recover" fon/anahtar kurtarmada ya da güvenlik açığı haberinde olumlu sayılmıyor; "recovering from plunge", "snaps losing streak" olumlu.
+- "approval" sadece düzenleyici onayında (ETF, lisans) olumlu; "tokenholder approval" artık +3 değil.
+- Kriptoyla ilgisi olmayan etiketsiz haber (Anthropic hissesi, Nvidia çipleri, spor bahisleri) piyasa puanına girmiyor.
+- Aynı olay iki kaynaktan (CertiK $9.6B) ya da canlı blogdan iki kez gelirse bir kez sayılıyor (ortalama puan).
+
+**Deneme laboratuvarı** (`lib/lab.js`, `/lab.html`): 9 kural seti, her biri kendi $1.000 sanal hesabıyla, canlı botla aynı
+grafik / para akışı / haber verisiyle her kontrolde yan yana işlem yapıyor. Canlı botun kararlarını değiştirmez.
+- Kontrol (canlı kurallar), gece yarısı arası, eski korku dersi, kalıcı limit, limit yok, haber filtresi yok, 5 pozisyon,
+  1.5 ATR iz süren stop, para akışı ≥1 şartı.
+- Laboratuvar 5 dakikalık mumla izler; öğrenilen kurallardan sadece "stop sonrası 6 saat" ve "2 stoptan sonra yarım risk" uygulanır.
+- Canlıya alma ölçütü: en az 30 işlem, kontrolden en az +%3 iyi, ortalama R ve düşüş kontrolden kötü değil, ve geçmiş veri
+  testleriyle çelişmiyor. Haftalık gözden geçirme yapılır.
+
 ## Borsa paneli (13 Aralık 2026) · /borsa.html
 
 Ayrı panel, ayrı hafıza (`botbrain/stocks-v1.json`). Sanal para: BIST 20.000 ₺, ABD $300. Sadece alım, açığa satış yok, gerçek emir yok.

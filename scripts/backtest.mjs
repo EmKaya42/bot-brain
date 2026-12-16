@@ -148,6 +148,15 @@ Object.assign(VARIANTS, {
   t15: { ...B, trailAtr: 1.5 }, t125: { ...B, trailAtr: 1.25 }, t1: { ...B, trailAtr: 1 }, t175: { ...B, trailAtr: 1.75 },
   t15stop: { ...B, trailAtr: 1.5, stopRuleH: 6 }, t175stop: { ...B, trailAtr: 1.75, stopRuleH: 6 }, t125stop: { ...B, trailAtr: 1.25, stopRuleH: 6 }, t2stop: { ...B, stopRuleH: 6 }, t15all4: { ...B, trailAtr: 1.5, minAgree: 4 },
 });
+// Research 4 (16 Dec 2026): sticky daily loss limit and the first hours after 00:00 UTC (live losses right after the limit lifted)
+const L3 = { ...B, flow: { min: 0, stopH: 6 } };   // the live rules after Research 3 (needs *_flow.json)
+const L3nf = { ...B, stopRuleH: 6 };               // the same without past money flow
+Object.assign(VARIANTS, {
+  r4: L3, r4sticky: { ...L3, daySticky: true }, r4h01: { ...L3, blockHours: [0, 1] }, r4h0: { ...L3, blockHours: [0] },
+  r4dl3: { ...L3, dayLoss: 0.03 }, r4dl3s: { ...L3, dayLoss: 0.03, daySticky: true }, r4nodl: { ...L3, dayLoss: 0 },
+  n4: L3nf, n4sticky: { ...L3nf, daySticky: true }, n4h01: { ...L3nf, blockHours: [0, 1] }, n4h0: { ...L3nf, blockHours: [0] },
+  n4dl3: { ...L3nf, dayLoss: 0.03 }, n4dl3s: { ...L3nf, dayLoss: 0.03, daySticky: true }, n4nodl: { ...L3nf, dayLoss: 0 },
+});
 
 // Time Machine (lib/timemachine.js): pool of the coin's last `days` of 5m bars, rebuilt once a day.
 const tmCache = {};
@@ -166,7 +175,7 @@ function slice(coin, tf, T, n = 150) {
 }
 
 function run(S, { from, to }) {
-  let balance = C.START, peak = C.START, maxDD = 0, feeSum = 0, swaps = 0, dayKey = -1, dayStart = C.START, blocked = 0;
+  let balance = C.START, peak = C.START, maxDD = 0, feeSum = 0, swaps = 0, dayKey = -1, dayStart = C.START, blocked = 0, dayHit = false;
   const open = [], trades = [], cooldown = {}, stopRule = {};
   const fill = (p, price, qty) => {
     const d = p.dir === 'LONG' ? 1 : -1, f = price * (1 - d * C.SLIP);
@@ -215,8 +224,10 @@ function run(S, { from, to }) {
     peak = Math.max(peak, equity); maxDD = Math.max(maxDD, (peak - equity) / peak * 100);
     // daily loss limit (UTC day): no new entries once the day's loss reaches S.dayLoss of the day's starting equity
     const dk = Math.floor(T / 864e5);
-    if (dk !== dayKey) { dayKey = dk; dayStart = equity; }
-    const dayStop = S.dayLoss && equity - dayStart <= -S.dayLoss * dayStart;
+    if (dk !== dayKey) { dayKey = dk; dayStart = equity; dayHit = false; }
+    let dayStop = S.dayLoss && equity - dayStart <= -S.dayLoss * dayStart;
+    if (dayStop) dayHit = true;
+    if (S.daySticky && dayHit) dayStop = true;  // once hit, no new entries until the next UTC day
     const btc = S.btcTf ? rows.find(x => x.coin === 'BTC')?.charts[S.btcTf]?.vote : null;
     const cands = rows.filter(r => r.dir && !open.some(p => p.coin === r.coin) && (cooldown[r.coin] || 0) <= T)
       .sort((a, b) => Math.max(b.longs, b.shorts) - Math.max(a.longs, a.shorts));
