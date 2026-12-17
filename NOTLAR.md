@@ -256,3 +256,16 @@ Eski kuralda BIST'te hiçbir hisse seçilmiyordu (yükseliş trendinde + para gi
 - Göreceli güç = son 6 ay getirisi − endeksin 6 ay getirisi (momentum etkisi).
 - Endeks filtresi kapalı: daha derin düşüşler bekleniyor (~%33).
 - Bilanço seçimde kullanılmıyor (geçmiş bilanço verisi olmadığı için test edilemedi), sadece gösteriliyor.
+
+### Risk ×2 / ×3 testi (17 Ara 2026)
+Kullanıcı daha hızlı kâr istedi. İşlem başına risk 1% → 2% / 3% geçmiş veride (günlük limit de ×2/×3):
+
+| veri | %1 K/Z (düşüş) | %2 K/Z (düşüş) | %3 K/Z (düşüş) |
+|---|---|---|---|
+| d3 (Eki–Ara) | 28.89 (18.3) | 43.18 (33.7) | 60.04 (46.6) |
+| dall | 35.54 (18.3) | 75.12 (33.7) | 115.94 (46.6) |
+| d4 (Ağu–Eki, zayıf) | 0.31 (13.8) | −1.63 (27.2) | −7.61 (39.6) |
+| d90 | 5.98 (15.9) | 9.4 (29.7) | 10.02 (41.5) |
+
+Kenar aynı kalıyor, sadece kâr ve düşüş birlikte büyüyor; zayıf dönemde daha çok kaybettiriyor ve
+d3'ün ilk yarısında %3 risk −%28 gördü. Canlı risk %1'de kaldı; x2 ve x3 laboratuvarda ayrı defter olarak izleniyor.

@@ -155,6 +155,8 @@ Object.assign(VARIANTS, {
   r4: L3, r4sticky: { ...L3, daySticky: true }, r4h01: { ...L3, blockHours: [0, 1] }, r4h0: { ...L3, blockHours: [0] },
   r4dl3: { ...L3, dayLoss: 0.03 }, r4dl3s: { ...L3, dayLoss: 0.03, daySticky: true }, r4nodl: { ...L3, dayLoss: 0 },
   n4: L3nf, n4sticky: { ...L3nf, daySticky: true }, n4h01: { ...L3nf, blockHours: [0, 1] }, n4h0: { ...L3nf, blockHours: [0] },
+  r4x2: { ...L3, risk: 0.02, dayLoss: 0.04 }, r4x3: { ...L3, risk: 0.03, dayLoss: 0.06 },
+  n4x2: { ...L3nf, risk: 0.02, dayLoss: 0.04 }, n4x3: { ...L3nf, risk: 0.03, dayLoss: 0.06 },
   n4dl3: { ...L3nf, dayLoss: 0.03 }, n4dl3s: { ...L3nf, dayLoss: 0.03, daySticky: true }, n4nodl: { ...L3nf, dayLoss: 0 },
 });
 
@@ -189,9 +191,10 @@ function run(S, { from, to }) {
     const sh = S.stopRuleH || S.flow?.stopH; if (sh && p.rSum <= -0.8) stopRule[p.coin + p.dir] = t + sh * 3.6e6;
   };
   const riskNow = () => {
-    if (!S.riskHalf) return C.RISK;
+    const R0 = S.risk ?? C.RISK;
+    if (!S.riskHalf) return R0;
     const last = trades.slice(-2);
-    return last.length === 2 && last.every(t => t.R <= -0.8) ? C.RISK / 2 : C.RISK;
+    return last.length === 2 && last.every(t => t.R <= -0.8) ? R0 / 2 : R0;
   };
   for (let T = from; T <= to; T += TFMS['15m']) {
     // 1. walk 5m candles since the last check
