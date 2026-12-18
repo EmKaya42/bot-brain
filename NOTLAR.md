@@ -313,8 +313,8 @@ Sayfa sadece analiz içindir; emir gönderilmez. Veriler `/api/turev` adresinden
   - Kripto: OKX sürekli vadelilerinin fonlaması ve açık pozisyonu, tarihli vadelilerin yıllık bazı.
 - **Sınır:** VİOP ve BIST varant kotasyonlarına ücretsiz canlı erişim yok, bu yüzden o satırlar "teorik" etiketiyle gösteriliyor. TCMB faizi `TCMB_RATE` sabitinde duruyor; her PPK kararında güncellenmeli (sonraki karar 21 Ocak 2027).
 
-## Takip: kontrol boşluğu (18 Ara 2026)
-- 18:10 → 19:10 UTC arasında zamanlayıcı turu gelmedi (normalde 15 dk'da bir). Hata kaydı yok; 19:10'da kendiliğinden devam etti.
-- Yedek tetikleyici eklenmedi: Blob'a sadece zamanlayıcı yazıyor, ikinci bir yazıcı hafızayı ikiye bölebilir (bkz. lib/store.js).
-- api/cron.js artık her teslimatta bir log satırı yazıyor (`[cron] run …` / `[cron] skip stale …`). Boşluk tekrar ederse son 1 saatin loglarından turun hiç gelmediği mi, geç gelip atlandığı mı görülecek.
-- Kalıcı çözüm gerekirse: Upstash Redis (ücretsiz) bağlanınca her örnek kontrol yapabilir ve panel açıkken de tur döner — kullanıcının Vercel'de entegrasyonu onaylaması gerekir.
+## Takip: "kontrol boşluğu" yanlış alarmdı (18 Ara 2026)
+- 18:10 → 19:10 UTC arasında /api/state'teki lastTick ilerlemedi; zamanlayıcı durdu sanıldı.
+- Gerçek neden: Blob ücretsiz planı (ayda 2.000 yazma) yüzünden durum sadece işlemde ya da en fazla 45 dakikada bir kaydediliyor (lib/engine.js PERSIST_MS). Aradaki turlar çalışıyor ama kaydedilmiyor; okunan lastTick 60 dakikaya kadar eski görünebilir.
+- api/cron.js'e eklenen log bunu doğruladı: 20:11, 20:26, 20:41, 20:56'da `[cron] run … 613s late · checked` (Hobby planın 15 dk sapması içinde ~10 dk gecikme normal), okunan lastTick ise 20:25'te kaldı.
+- Kural: lastTick 65 dakikadan eski değilse sorun yok. Daha eskiyse son 1 saatin `[cron]` loglarına bak. Yedek tetikleyici eklenmez (Blob'a sadece zamanlayıcı yazar).
