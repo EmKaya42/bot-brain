@@ -92,7 +92,9 @@ body[data-tab=varant] .chip.on{background:linear-gradient(135deg,#ffe08a,#ffb37a
 .kpi em{display:block;font:500 10.5px var(--mono);color:var(--mut);font-style:normal;margin-top:3px}
 .grid{display:grid;grid-template-columns:minmax(0,1.55fr) minmax(0,1fr);gap:12px;margin-bottom:12px}
 .grid3{display:grid;grid-template-columns:repeat(auto-fit,minmax(300px,1fr));gap:12px;margin-bottom:12px}
-@media(max-width:1050px){.grid{grid-template-columns:1fr}}
+@media(max-width:1050px){.grid{grid-template-columns:minmax(0,1fr)}}
+@media(max-width:600px){.wrap{padding:12px 10px 30px}.chain .hv{display:none}.tabs{width:100%}.tab{flex:1;padding:9px 10px}.tab small{font-size:8.5px}
+  .kpi b{font-size:17px}.panel{border-radius:14px}td,th{padding:6px 6px}.calc{gap:10px}.fcards{grid-template-columns:repeat(2,minmax(0,1fr))}.fc .p{font-size:15px}}
 .panel{background:var(--glass);border:1px solid var(--line);border-radius:16px;overflow:hidden;margin-bottom:12px;backdrop-filter:blur(16px);box-shadow:0 10px 40px rgba(0,0,0,.25)}
 .grid .panel,.grid3 .panel{margin-bottom:0}
 .ph{display:flex;align-items:center;gap:8px;padding:12px 14px 9px;font:700 10px var(--mono);letter-spacing:1.3px;color:var(--mut);flex-wrap:wrap}
@@ -320,7 +322,7 @@ function chainTable(d, cols) {
     const ci = c?.itm ? 'itmC' : '', pi = p?.itm ? 'itmP' : '';
     rows += `<tr class="${atm ? 'atm' : ''}" style="animation-delay:${Math.min(i * 12, 400)}ms">
       <td class="${ci}">${c ? `<i class="oib c" style="width:${(c.oi || 0) / maxOi * 60}%"></i>${big(c.oi)}` : '–'}</td>
-      ${cols.vol ? `<td class="${ci}">${cell(c, o => big(o.vol))}</td>` : ''}
+      ${cols.vol ? `<td class="${ci} hv">${cell(c, o => big(o.vol))}</td>` : ''}
       <td class="${ci}">${cell(c, o => o.iv ? nf(o.iv * 100, 1) : '–')}</td>
       <td class="${ci}">${cell(c, o => nf(o.delta, 2))}</td>
       <td class="${ci} pos" style="font-weight:700">${cell(c, o => smart(o.mid ?? o.mark))}</td>
@@ -328,13 +330,13 @@ function chainTable(d, cols) {
       <td class="${pi} neg" style="font-weight:700">${cell(p, o => smart(o.mid ?? o.mark))}</td>
       <td class="${pi}">${cell(p, o => nf(o.delta, 2))}</td>
       <td class="${pi}">${cell(p, o => o.iv ? nf(o.iv * 100, 1) : '–')}</td>
-      ${cols.vol ? `<td class="${pi}">${cell(p, o => big(o.vol))}</td>` : ''}
+      ${cols.vol ? `<td class="${pi} hv">${cell(p, o => big(o.vol))}</td>` : ''}
       <td class="${pi}" style="text-align:left">${p ? `<i class="oib p" style="width:${(p.oi || 0) / maxOi * 60}%"></i>${big(p.oi)}` : '–'}</td></tr>`;
   });
   return `<div class="tw" id="chainw"><table class="chain"><thead><tr>
-    <th class="cside">AÇIK POZ.</th>${cols.vol ? '<th class="cside">HACİM</th>' : ''}<th class="cside">IV %</th><th class="cside">DELTA</th><th class="cside">CALL ${cols.px}</th>
+    <th class="cside">AÇIK POZ.</th>${cols.vol ? '<th class="cside hv">HACİM</th>' : ''}<th class="cside">IV %</th><th class="cside">DELTA</th><th class="cside">CALL ${cols.px}</th>
     <th class="k">KULLANIM</th>
-    <th class="pside">PUT ${cols.px}</th><th class="pside">DELTA</th><th class="pside">IV %</th>${cols.vol ? '<th class="pside">HACİM</th>' : ''}<th class="pside l">AÇIK POZ.</th></tr></thead><tbody>${rows}</tbody></table></div>`;
+    <th class="pside">PUT ${cols.px}</th><th class="pside">DELTA</th><th class="pside">IV %</th>${cols.vol ? '<th class="pside hv">HACİM</th>' : ''}<th class="pside l">AÇIK POZ.</th></tr></thead><tbody>${rows}</tbody></table></div>`;
 }
 function sentimentBars(d) {
   const tot = (d.callOi || 0) + (d.putOi || 0) || 1, totV = (d.callVol || 0) + (d.putVol || 0);

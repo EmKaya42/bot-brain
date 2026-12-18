@@ -278,6 +278,47 @@ tr.chg td{animation:rowFlash 1.6s var(--ease)}@keyframes rowFlash{0%{background:
 @media (max-width:1760px){.brand small{display:none}}
 @media (max-width:1460px){.toolbar .btn .lt{display:none}}
 @media (max-width:1640px) and (min-width:901px){.toolbar>.brand,.toolbar>.brand+.vsep{display:none}.kpi{min-width:62px;padding:6px 9px}.toolbar{gap:10px}}
+
+/* ===== clarity + phone fixes ===== */
+.summary{display:none}
+.legend2{display:flex;flex-wrap:wrap;gap:4px 14px;padding:0 12px 8px;font-size:10.5px;color:var(--mut)}.tapnote{display:none}
+@media (max-width:900px){.tapnote{display:inline;color:var(--purple)}}
+.legend2 .v{min-width:0;padding:1px 5px;font-size:8.5px}
+.more{display:none}
+tr.whyrow td{white-space:normal;font:500 11px/1.45 var(--sans);color:#cfd5de;background:rgba(167,139,250,.08);border-color:rgba(167,139,250,.25);animation:enter .35s var(--ease) both}
+.pcard .t{flex-wrap:wrap;row-gap:6px}
+.prg{font:600 10px var(--mono);margin-top:3px;color:var(--mut)}.prg b{font-weight:800}
+.kpi #kD{font-size:15px}
+@media (max-width:900px){
+  .summary{display:block;position:relative;z-index:1;margin:8px 8px 0;padding:12px 14px;border-radius:16px;background:var(--glass);border:1px solid var(--gl2);backdrop-filter:blur(16px);font-size:13px;line-height:1.55;color:#d6dbe3;animation:enter .6s var(--ease) both}
+  .summary b{color:#fff}.summary .g{color:var(--green)}.summary .r{color:var(--red)}
+  .summary h3{font:700 10px var(--mono);letter-spacing:1.3px;color:var(--mut);margin-bottom:4px}
+  .toolbar .btn{flex-direction:column;gap:1px;padding:6px 8px;min-width:52px;font-size:13px}
+  .toolbar .btn::after{content:attr(data-s);font:600 9px var(--sans);color:var(--mut)}
+  .toolbar .btn.tgl.on::after{color:var(--green)}
+  .kpis{display:grid;grid-template-columns:repeat(4,1fr)}
+  .kpi{min-width:0}.kpi b,.kpi #kD{font-size:15px}
+  /* order on phones: summary, positions, equity + result, log, news, matrix, agents */
+  .pos{order:1}.bottom{order:2}.log{order:3}.news{order:4}.mx{order:5}.side{order:6}
+  .side .rule{display:none}.agent{padding:7px 9px}
+  .ph{flex-wrap:wrap;row-gap:2px}.ph .r{margin-left:0;width:100%;white-space:normal}
+  #mxCount{display:none}
+  .tablewrap{overflow-x:hidden;padding:0 6px 6px}
+  table{table-layout:auto}
+  .mxc tr.extra{display:none}
+  .more{display:block;margin:0 10px 12px;padding:11px;border-radius:12px;border:1px solid var(--gl2);background:rgba(255,255,255,.05);color:var(--txt);font:700 12px var(--sans);cursor:pointer}
+  .pcard .t b{font-size:16px}.pcard .t .u{font-size:15px}
+  .pcard .why{display:none}.pcard.open .why{display:block}
+  .pcard{cursor:pointer}
+}
+@media (max-width:560px){
+  .tfc,#tfHead{display:none}
+  .bar5{display:inline-flex!important}
+  .col-news{display:none}
+  td{padding:8px 6px}
+  .bd{font-size:9px;padding:4px 6px}
+  .legend2 span:nth-child(4){display:none}
+}
 @media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
 </style>
 </head>
@@ -288,11 +329,11 @@ tr.chg td{animation:rowFlash 1.6s var(--ease)}@keyframes rowFlash{0%{background:
     <div class="wtitle">Bot Brain <span>· 7/24 · grafik + para akışı + haber · sanal işlem</span></div></div>
 
   <div class="toolbar">
-    <a class="btn" href="/borsa.html" title="BIST ve ABD borsa paneli" style="text-decoration:none">₺$<span class="lt"> BORSA PANELİ</span></a>
-    <a class="btn" href="/turev.html" title="Opsiyon, varant ve vadeli işlemler paneli" style="text-decoration:none">Δ<span class="lt"> TÜREV</span></a>
-    <a class="btn labb" href="/lab.html" title="Alternatif kuralların sanal hesaplarda denendiği laboratuvar" style="text-decoration:none">⚗<span class="lt"> LAB</span></a>
-    <button class="btn" id="checkBtn" title="Şimdi kontrol et">⟳<span class="lt"> Şimdi kontrol et</span></button>
-    <button class="btn tgl" id="wakeBtn" title="Ekranı açık tut">☀<span class="lt"> EKRAN AÇIK</span></button>
+    <a class="btn" data-s="Borsa" href="/borsa.html" title="BIST ve ABD borsa paneli" style="text-decoration:none">₺$<span class="lt"> BORSA PANELİ</span></a>
+    <a class="btn" data-s="Türev" href="/turev.html" title="Opsiyon, varant ve vadeli işlemler paneli" style="text-decoration:none">Δ<span class="lt"> TÜREV</span></a>
+    <a class="btn labb" data-s="Lab" href="/lab.html" title="Alternatif kuralların sanal hesaplarda denendiği laboratuvar" style="text-decoration:none">⚗<span class="lt"> LAB</span></a>
+    <button class="btn" data-s="Yenile" id="checkBtn" title="Şimdi kontrol et">⟳<span class="lt"> Şimdi kontrol et</span></button>
+    <button class="btn tgl" data-s="Ekran" id="wakeBtn" title="Ekranı açık tut">☀<span class="lt"> EKRAN AÇIK</span></button>
     <div class="vsep"></div>
     <div class="brand"><b>BOT BRAIN</b><small>sanal işlem · OKX vadeli + Binance spot · 7/24</small></div>
     <div class="vsep"></div>
@@ -305,12 +346,14 @@ tr.chg td{animation:rowFlash 1.6s var(--ease)}@keyframes rowFlash{0%{background:
     <div class="spacer"></div>
     <div class="bal"><small>SERMAYE</small><div class="n" id="equity">$—</div><div class="d" id="eqDelta">—</div></div>
     <div class="kpis">
+      <div class="kpi"><small>BUGÜN</small><b id="kD">—</b></div>
       <div class="kpi"><small>İŞLEM</small><b id="kT">0</b></div>
       <div class="kpi w"><small>KAZANÇ</small><b id="kW">0</b></div>
       <div class="kpi l"><small>KAYIP</small><b id="kL">0</b></div>
     </div>
   </div>
 
+  <div class="summary" id="summary"></div>
   <div class="main">
     <aside class="side">
       <div class="lbl"><span>AJANLAR · 9</span><span id="agentsOn">AÇIK</span></div>
@@ -341,10 +384,12 @@ tr.chg td{animation:rowFlash 1.6s var(--ease)}@keyframes rowFlash{0%{background:
         <div class="pipe"><span style="color:var(--orange)">GRAFİK</span>→<span style="color:var(--purple)">UYUM ≥3/4</span>→<span style="color:var(--teal)">PARA AKIŞI</span>→<span style="color:var(--red)">HABER</span>→<span style="color:var(--purple)">RİSK</span>→<span style="color:var(--green)">İŞLEM</span>→<span style="color:var(--orange)">KAYIT</span></div>
         <div class="banner" id="banner"></div>
         <div class="scannote" id="scanNote"></div>
+        <div class="legend2"><span><span class="v L">LONG</span> yükseliş bekliyor</span><span><span class="v S">SHORT</span> düşüş bekliyor</span><span><b>UYUM</b> 4 grafikten kaçı aynı yönde</span><span><b>HABER</b> haberlerin puanı</span><span class="tapnote">satıra dokun → nedenini gör</span></div>
         <div class="tablewrap"><table>
-          <thead><tr><th>COIN</th><th class="col-price">FİYAT</th><th id="tfHead" colspan="4">5m · 15m · 1H · 4H</th><th>UYUM</th><th>HABER</th><th>KARAR</th><th class="col-why">NEDEN</th></tr></thead>
+          <thead><tr><th>COIN</th><th class="col-price">FİYAT</th><th id="tfHead" colspan="4">5m · 15m · 1H · 4H</th><th>UYUM</th><th class="col-news">HABER</th><th>KARAR</th><th class="col-why">NEDEN</th></tr></thead>
           <tbody id="mxBody"><tr><td colspan="10" class="empty">ilk kontrol bekleniyor…</td></tr></tbody>
         </table></div>
+        <button class="more" id="mxMore"></button>
       </div>
       <div class="bottom">
         <div class="panel eq"><div class="ph">SERMAYE <span class="pill">her kapanışta</span><span class="r" id="eqInfo">—</span></div><div class="cw"><canvas id="curve"></canvas></div></div>
@@ -415,6 +460,10 @@ function render() {
   $('equity').style.color = d > 0 ? 'var(--green)' : d < 0 ? 'var(--red)' : '';
   $('kT').textContent = s.stats.trades; $('kW').textContent = s.stats.wins; $('kL').textContent = s.stats.losses;
   for (const k of ['kT', 'kW', 'kL']) bump($(k), $(k).textContent);
+  const dayPnl = s.day && s.day.eq ? eq - s.day.eq : null;
+  $('kD').textContent = dayPnl == null ? '—' : (dayPnl >= 0 ? '+' : '−') + '$' + Math.abs(dayPnl).toFixed(2);
+  $('kD').style.color = dayPnl > 0 ? 'var(--green)' : dayPnl < 0 ? 'var(--red)' : '';
+  renderSummary(s, eq, dayPnl);
   document.body.classList.toggle('up', d > 0); document.body.classList.toggle('down', d < 0);
   if (s.fng) $('fngTag').textContent = `K&A ${s.fng.value} · ${FNG[s.fng.label] || s.fng.label}`;
   // agents
@@ -452,18 +501,21 @@ function render() {
   $('mxBody').innerHTML = s.matrix.map((r, i) => {
     const dirc = r.longs > r.shorts ? 'L' : r.shorts > r.longs ? 'S' : '';
     const cells = tfs.map(tf => { const c = r.charts[tf] || {}; const k = (c.vote || 'NEUTRAL')[0];
-      return `<td><span class="v ${k}" title="${esc(tf + ': puan ' + c.score + ' · ' + (c.notes || []).join(', '))}">${k === 'L' ? 'LONG' : k === 'S' ? 'SHORT' : '—'}<small>${tf} · RSI ${c.rsi ?? '—'}</small></span></td>`; }).join('');
+      return `<td class="tfc"><span class="v ${k}" title="${esc(tf + ': puan ' + c.score + ' · ' + (c.notes || []).join(', '))}">${k === 'L' ? 'LONG' : k === 'S' ? 'SHORT' : '—'}<small>${tf} · RSI ${c.rsi ?? '—'}</small></span></td>`; }).join('');
     const bars = tfs.map(tf => `<i class="${(r.charts[tf]?.vote || 'N')[0]}"></i>`).join('');
     const sig = (r.decision || 'WATCH') + Math.max(r.longs, r.shorts), cls = firstRender || !(r.coin in prevRows) ? 'rin' : prevRows[r.coin] !== sig ? 'chg' : '';
     nextRows[r.coin] = sig;
-    return `<tr class="${cls}"><td class="coin"><b>${r.coin}</b><small>${r.flowText ? 'akış ' + sg(r.flow, 0) : 'USDT-SWAP'}</small></td>
+    return `<tr class="${cls} ${i >= 12 ? 'extra' : ''}" data-why="${esc(r.reason || '')}"><td class="coin"><b>${r.coin}</b><small>${r.flowText ? 'akış ' + sg(r.flow, 0) : 'USDT-SWAP'}</small></td>
       <td class="col-price" id="px-${r.coin}">${fp(LIVE[r.coin] || r.price)}</td>${cells}
       <td><span class="agree ${dirc}">${Math.max(r.longs, r.shorts)}/${tfs.length}${dirc ? (dirc === 'L' ? '▲' : '▼') : ''}</span><span class="bar5">${bars}</span></td>
-      <td class="num ${r.news > 0.5 ? 'pos' : r.news < -0.5 ? 'neg' : ''}">${sg(r.news, 1)}</td>
+      <td class="num col-news ${r.news > 0.5 ? 'pos' : r.news < -0.5 ? 'neg' : ''}">${sg(r.news, 1)}</td>
       <td><span class="bd ${r.decision || 'WATCH'}">${DEC[r.decision || 'WATCH'] || r.decision}</span></td>
       <td class="why col-why" title="${esc(r.reason)}">${esc(r.reason || '')}</td></tr>`;
   }).join('') || '<tr><td colspan="10" class="empty">henüz grafik verisi yok</td></tr>';
   prevRows = nextRows;
+  const tw = $('mxBody').closest('table'), extra = Math.max(0, s.matrix.length - 12);
+  tw.classList.toggle('mxc', !mxAll); $('mxMore').style.display = extra ? '' : 'none';
+  $('mxMore').textContent = mxAll ? 'Daha az göster' : `Tüm ${s.matrix.length} coini göster (+${extra})`;
   $('mxBody').querySelectorAll('tr.rin').forEach((tr, i) => tr.style.animationDelay = Math.min(i * 25, 500) + 'ms');
   // positions
   $('posInfo').textContent = `${nOpen}/${s.config.maxOpen}`;
@@ -475,6 +527,7 @@ function render() {
       <div><small>BOYUT</small><b>%${p.sizePct}</b></div><div><small>K/Z %</small><b class="num ${p.upnlPct >= 0 ? 'pos' : 'neg'}" id="pp-${p.id}">${sg(p.upnlPct || 0)}%</b></div>
       <div><small>AÇILIŞ</small><b>${hms(p.openedAt)}</b></div><div><small>GRAFİKLER</small><b>${esc(p.votes.replace(/:(.)/g, ':$1'))}</b></div></div>
     <div class="rng" id="pr-${p.id}" style="--e:${rngPct(p, p.entry)}%;--m:${rngPct(p, p.mark)}%"><i class="e"></i><i class="m"></i></div><div class="rngl"><span>STOP</span><span>GİRİŞ → FİYAT</span><span>HEDEF</span></div>
+    <div class="prg" id="pg-${p.id}">${progText(p, p.mark)}</div>
     <div class="why">${esc(p.reason)}</div></div>`).join('') || `<div class="empty">açık pozisyon yok<br>${tfs.length} grafikten ${s.config.minAgree}’ünün aynı yönü göstermesi bekleniyor</div>`;
   prevPos = new Set(s.positions.map(p => p.id));
   // news
@@ -509,6 +562,34 @@ function render() {
 }
 // where a price sits between the stop (0%) and the target (100%)
 const rngPct = (p, px) => Math.max(0, Math.min(100, (px - p.sl) / (p.tp - p.sl) * 100)).toFixed(1);
+// plain-language position status: how far along the way to the target (or to the stop)
+function progText(p, px) {
+  const d = p.dir === 'LONG' ? 1 : -1, move = d * (px - p.entry);
+  if (move >= 0) { const k = Math.min(100, move / (d * (p.tp - p.entry)) * 100); return `<b class="num pos">Hedefe giden yolun %${k.toFixed(0)}'i</b> tamamlandı`; }
+  const room = d * (p.entry - p.sl);
+  if (room <= 0) return '<b class="num pos">Stop kârda: bu işlem artık zararla kapanamaz</b>';
+  const k = Math.min(100, -move / room * 100); return `<b class="num neg">Stopa giden yolun %${k.toFixed(0)}'i</b> · henüz stop olmadı`;
+}
+let mxAll = false;
+$('mxMore').onclick = () => { mxAll = !mxAll; render(); };
+$('mxBody').addEventListener('click', e => {
+  const tr = e.target.closest('tr[data-why]'); if (!tr || innerWidth > 900) return;
+  const nx = tr.nextElementSibling; if (nx && nx.classList.contains('whyrow')) { nx.remove(); return; }
+  const r = document.createElement('tr'); r.className = 'whyrow'; r.innerHTML = `<td colspan="10">${tr.dataset.why || 'bu coin için not yok'}</td>`; tr.after(r);
+});
+$('posList').addEventListener('click', e => { const c = e.target.closest('.pcard'); if (c) c.classList.toggle('open'); });
+function renderSummary(s, eq, dayPnl) {
+  const d = eq - s.startBalance, tot = s.stats.wins + s.stats.losses, open = s.positions;
+  const up = open.reduce((a, p) => a + (p.upnl || 0), 0);
+  const last = [...s.log].reverse().find(l => l.type === 'ENTER' || l.type === 'EXIT');
+  const money = v => `<span class="${v >= 0 ? 'g' : 'r'}">${v >= 0 ? '+' : '−'}$${Math.abs(v).toFixed(2)}</span>`;
+  $('summary').innerHTML = `<h3>KISA ÖZET</h3>
+    Sanal <b>$${s.startBalance.toLocaleString('en-US')}</b> ile başlayan hesap şu an <b>$${eq.toFixed(2)}</b> (${money(d)}).
+    ${dayPnl != null ? `Bugün ${money(dayPnl)}.` : ''}
+    <b>${open.length}</b> açık pozisyon var${open.length ? `, şu anki toplam K/Z ${money(up)}` : ''}.
+    ${tot ? `Kapanan ${tot} işlemin <b>${s.stats.wins}</b>'i kazandı, <b>${s.stats.losses}</b>'i kaybetti.` : ''}
+    ${last ? `<br><span style="color:var(--mut)">Son hareket ${hms(last.t)}: ${esc(last.coin || '')} ${last.type === 'ENTER' ? 'pozisyon açıldı' : 'pozisyon (kısmen) kapandı'}.</span>` : ''}`;
+}
 const liveCoins = s => [...new Set([...s.matrix.map(r => r.coin), ...s.positions.map(p => p.coin)])];
 
 /* live prices: OKX public websocket, straight from the browser (does not touch the bot) */
@@ -549,6 +630,7 @@ function paintLive() {
     if (a) { a.textContent = (u >= 0 ? '+' : '−') + usd(Math.abs(u)).replace('−', ''); a.className = 'u num ' + (u >= 0 ? 'pos' : 'neg'); }
     if (b) b.textContent = fp(px);
     const rg = $('pr-' + p.id); if (rg) rg.style.setProperty('--m', rngPct(p, px) + '%');
+    const pg = $('pg-' + p.id); if (pg) pg.innerHTML = progText(p, px);
     if (c) { c.textContent = sg(pc) + '%'; c.className = 'num ' + (pc >= 0 ? 'pos' : 'neg'); }
   }
   const eq = S.balance + up, d = eq - S.startBalance, eqEl = $('equity'), prevEq = +eqEl.dataset.v || 0;
