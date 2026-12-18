@@ -297,3 +297,18 @@ Kullanıcının isteğiyle ana botta aynı anda açık pozisyon sınırı 3'ten 
 - **Geçmiş test (60 coin, 56 gün):** 3 pozisyon +%23.7 kazandırmıştı. 5 pozisyon +%11.8 kazandırdı, maksimum düşüş %29 oldu. 88 günlük 10 coin testinde iki seçenek yakındı: 3 pozisyon +%6.0, 5 pozisyon +%6.2.
 - **Kontrol yöntemi:** Risk yine işlem başına %1, günlük %2 kayıp limiti de aynı. Laboratuvara eski kuralla çalışan `max3` defteri eklendi. Kontrol defteri artık 5 pozisyonla çalışıyor.
 - **Geri dönüş şartı:** 30 işlemden sonra max3 kontrolden ≥3 puan önde olursa sınır 3'e geri döner.
+
+## Türev paneli (18 Ara 2026) · /turev.html
+
+Sayfa sadece analiz içindir; emir gönderilmez. Veriler `/api/turev` adresinden gelir, hesaplamalar `lib/derivs.js` içinde.
+
+- **Opsiyon**
+  - ABD: Yahoo opsiyon zinciri (oturum çerezi ve crumb gerekir). Greekler, oynaklık gülümsemesi, açık pozisyon dağılımı, put/call oranı, max pain ve olağandışı işlemler gösterilir.
+  - Kripto: OKX'ten BTC ve ETH; işaret IV'si ve vade yapısı.
+  - BIST: teorik Black-Scholes fiyatı. Oynaklık için 20 ve 60 günlük tarihsel oynaklığın büyüğü, faiz olarak TCMB'nin %36'sı kullanılır.
+- **Varant:** BIST varantları teorik fiyatlanır: dönüşüm oranı, kaldıraç, başa baş noktası ve günlük erime. Yanında kaydırıcılı bir hesaplayıcı ve kâr/zarar grafiği var.
+- **Vadeli**
+  - VİOP: teorik değer, taşıma maliyetiyle hesaplanır (XU030, USDTRY, EURTRY, gram altın).
+  - Dünya vadelileri: Yahoo'dan; endeksler için spota göre baz da gösterilir.
+  - Kripto: OKX sürekli vadelilerinin fonlaması ve açık pozisyonu, tarihli vadelilerin yıllık bazı.
+- **Sınır:** VİOP ve BIST varant kotasyonlarına ücretsiz canlı erişim yok, bu yüzden o satırlar "teorik" etiketiyle gösteriliyor. TCMB faizi `TCMB_RATE` sabitinde duruyor; her PPK kararında güncellenmeli (sonraki karar 21 Ocak 2027).
