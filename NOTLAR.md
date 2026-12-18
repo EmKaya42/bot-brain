@@ -288,3 +288,12 @@ satışı/likidite avı; Ağu–Eki'de iyi bitti). Tutarlı bir kenar yok → ca
 sadece giriş satırında gösteriyor. Laboratuvara iki hesap eklendi: "Balina vetosu" (ters yönde net ≥%40 ise giriş yok)
 ve "Balina şartı" (aynı yönde net ≥%20 şart). Binance'te işlem görmeyen coinlerde ölçüm yok.
 Zincir üstü borsa giriş/çıkışları (exchange inflow/outflow) ücretsiz ve anahtarsız bir kaynaktan alınamadı.
+
+## Canlı değişiklik: en fazla 5 pozisyon (18 Ara 2026)
+
+Kullanıcının isteğiyle ana botta aynı anda açık pozisyon sınırı 3'ten 5'e çıktı.
+
+- **Canlı laboratuvar:** max5 6 işlemde kontrolden +2.84 puan öndeydi. Bu, 30 işlemlik terfi şartının altında.
+- **Geçmiş test (60 coin, 56 gün):** 3 pozisyon +%23.7 kazandırmıştı. 5 pozisyon +%11.8 kazandırdı, maksimum düşüş %29 oldu. 88 günlük 10 coin testinde iki seçenek yakındı: 3 pozisyon +%6.0, 5 pozisyon +%6.2.
+- **Kontrol yöntemi:** Risk yine işlem başına %1, günlük %2 kayıp limiti de aynı. Laboratuvara eski kuralla çalışan `max3` defteri eklendi. Kontrol defteri artık 5 pozisyonla çalışıyor.
+- **Geri dönüş şartı:** 30 işlemden sonra max3 kontrolden ≥3 puan önde olursa sınır 3'e geri döner.
