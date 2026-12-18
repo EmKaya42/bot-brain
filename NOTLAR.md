@@ -318,3 +318,14 @@ Sayfa sadece analiz içindir; emir gönderilmez. Veriler `/api/turev` adresinden
 - Gerçek neden: Blob ücretsiz planı (ayda 2.000 yazma) yüzünden durum sadece işlemde ya da en fazla 45 dakikada bir kaydediliyor (lib/engine.js PERSIST_MS). Aradaki turlar çalışıyor ama kaydedilmiyor; okunan lastTick 60 dakikaya kadar eski görünebilir.
 - api/cron.js'e eklenen log bunu doğruladı: 20:11, 20:26, 20:41, 20:56'da `[cron] run … 613s late · checked` (Hobby planın 15 dk sapması içinde ~10 dk gecikme normal), okunan lastTick ise 20:25'te kaldı.
 - Kural: lastTick 65 dakikadan eski değilse sorun yok. Daha eskiyse son 1 saatin `[cron]` loglarına bak. Yedek tetikleyici eklenmez (Blob'a sadece zamanlayıcı yazar).
+
+## Haber puanlama düzeltmeleri (18 Ara 2026)
+Canlıda yanlış puanlanan başlıklar düzeltildi (eski → yeni):
+- "EU adopts … Russia sanctions package targeting crypto firms" +1.5 → −1.5 ('adopts' yaptırımda olumlu sayılmaz, 'sanction' −1.5)
+- "SEC staff says … DeFi lending … don't require registration" / "The SEC Just Blessed DeFi Lending" 0 → +1.5 (düzenleyici izin: no-action, kayıt gerekmez, "blessed")
+- "Mercado Bitcoin Reopens Crypto Withdrawals Six Weeks After Hack" −3 → +1 (çekimler yeniden açıldı: hack geride kaldı)
+- "… Devastating Attack on Bitcoin's Cryptography" 0 → −1.5 ('attack' −1.5)
+- "Bitcoin's year: More pain, less gain" +1 → −1 ('less gain' olumlu değil, 'pain' −1)
+- "Nobody is leaving bitcoin futures even at bear market depths" −1.5 → 0 ("even at …" sonrası kötü kelime taviz cümlesi)
+- "… unrealized gains tax" +1 → 0 ('gains tax' olumlu değil); 'falling' −1 eklendi.
+Kontrol: 139 kayıtlı + 186 güncel başlıkta sadece bu 13 başlığın puanı değişti. Nvidia gibi kriptoyla ilgisiz haberler zaten piyasa puanına girmiyordu (crypto=false).
