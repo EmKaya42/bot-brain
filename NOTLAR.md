@@ -312,3 +312,9 @@ Sayfa sadece analiz içindir; emir gönderilmez. Veriler `/api/turev` adresinden
   - Dünya vadelileri: Yahoo'dan; endeksler için spota göre baz da gösterilir.
   - Kripto: OKX sürekli vadelilerinin fonlaması ve açık pozisyonu, tarihli vadelilerin yıllık bazı.
 - **Sınır:** VİOP ve BIST varant kotasyonlarına ücretsiz canlı erişim yok, bu yüzden o satırlar "teorik" etiketiyle gösteriliyor. TCMB faizi `TCMB_RATE` sabitinde duruyor; her PPK kararında güncellenmeli (sonraki karar 21 Ocak 2027).
+
+## Takip: kontrol boşluğu (18 Ara 2026)
+- 18:10 → 19:10 UTC arasında zamanlayıcı turu gelmedi (normalde 15 dk'da bir). Hata kaydı yok; 19:10'da kendiliğinden devam etti.
+- Yedek tetikleyici eklenmedi: Blob'a sadece zamanlayıcı yazıyor, ikinci bir yazıcı hafızayı ikiye bölebilir (bkz. lib/store.js).
+- api/cron.js artık her teslimatta bir log satırı yazıyor (`[cron] run …` / `[cron] skip stale …`). Boşluk tekrar ederse son 1 saatin loglarından turun hiç gelmediği mi, geç gelip atlandığı mı görülecek.
+- Kalıcı çözüm gerekirse: Upstash Redis (ücretsiz) bağlanınca her örnek kontrol yapabilir ve panel açıkken de tur döner — kullanıcının Vercel'de entegrasyonu onaylaması gerekir.
