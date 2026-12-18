@@ -269,3 +269,22 @@ Kullanıcı daha hızlı kâr istedi. İşlem başına risk 1% → 2% / 3% geçm
 
 Kenar aynı kalıyor, sadece kâr ve düşüş birlikte büyüyor; zayıf dönemde daha çok kaybettiriyor ve
 d3'ün ilk yarısında %3 risk −%28 gördü. Canlı risk %1'de kaldı; x2 ve x3 laboratuvarda ayrı defter olarak izleniyor.
+
+## Araştırma turu 5: balina akışı (18 Ara 2026)
+Soru: büyük oyuncular (balinalar) aynı yöne para sokarken girilen işlemler daha mı iyi?
+Ölçüm: girişten önceki 30 dakikada Binance spot işlemleri (aggTrades). Eşik üstü işlemlerin alış/satış farkı:
+net = (balina alış − balina satış) / toplam balina hacmi. Yöne göre işaretlendi (SHORT'ta ters).
+Veri: backtest işlemleri, Ekim–Aralık (232 işlem, Binance'te olan coinler) ve Ağustos–Ekim (236 işlem).
+
+| eşik / kesim | Eki–Ara uyumlu ortR | Eki–Ara ters ortR | Ağu–Eki uyumlu ortR | Ağu–Eki ters ortR |
+|---|---|---|---|---|
+| $10k ±0.4 | +0.055 (40) | +0.062 (19) | +0.108 (56) | −0.328 (26) |
+| $25k ±0.2 | −0.129 (33) | +0.141 (19) | +0.085 (52) | −0.154 (21) |
+| $100k ±0.2 | −0.457 (18) | −0.024 (5) | +0.454 (17) | −0.224 (5) |
+| tüm işlemler (taker) ±0.2 | +0.106 (77) | −0.161 (15) | −0.141 (59) | −0.020 (11) |
+
+Sonuç: iki dönemde ters yönde sonuç veriyor (Eki–Ara'da büyük balina alımı sonrası LONG'lar kötü bitti: muhtemelen tepe
+satışı/likidite avı; Ağu–Eki'de iyi bitti). Tutarlı bir kenar yok → canlı kural yapılmadı. Canlı bot balina akışını
+sadece giriş satırında gösteriyor. Laboratuvara iki hesap eklendi: "Balina vetosu" (ters yönde net ≥%40 ise giriş yok)
+ve "Balina şartı" (aynı yönde net ≥%20 şart). Binance'te işlem görmeyen coinlerde ölçüm yok.
+Zincir üstü borsa giriş/çıkışları (exchange inflow/outflow) ücretsiz ve anahtarsız bir kaynaktan alınamadı.
