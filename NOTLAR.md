@@ -331,6 +331,9 @@ Canlıda yanlış puanlanan başlıklar düzeltildi (eski → yeni):
 - "Texas adopts new power grid fees for Bitcoin miners" +1.5 → 0 ('adopts' sadece bitcoin/kripto/stablecoin benimsenince olumlu)
 Kontrol: 139 kayıtlı + 186 güncel başlıkta sadece bu 13 başlığın puanı değişti. Nvidia gibi kriptoyla ilgisiz haberler zaten piyasa puanına girmiyordu (crypto=false).
 
+Not (19 Ara): "Army sergeant … Polymarket … convicted of wire fraud" haberi −3.8 görünüyor ama
+crypto:false ve coin yok, bu yüzden piyasa puanına hiç girmiyor (market 0). Düzeltme gerekmez.
+
 ## Yayın: GitHub bağlantısı (19 Ara 2026)
 
 Vercel projesi GitHub reposuna (EmKaya42/bot-brain, main) bağlandı. main'e gönderilen
