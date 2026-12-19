@@ -107,7 +107,7 @@ function render(s) {
       <td class="n hide-s neg">${b.maxDD.toFixed(1)}%</td>
       <td class="n hide-m">${b.open.length}</td></tr>`;
     const det = open.has(b.id) ? `<tr class="det"><td colspan="9"><div class="cols">
-      <div><div class="mut mono" style="margin-bottom:4px">AÇIK POZİSYONLAR</div>${b.open.length ? b.open.map(p => `<div class="mini">${p.coin} ${p.dir} · giriş ${fp(p.entry)} · stop ${fp(p.sl)} · hedef ${fp(p.tp)} · <span class="${cls(p.upnl)}">${usd(p.upnl)}</span>${p.partial ? ' · yarısı kârda' : ''}</div>`).join('') : '<div class="dim">yok</div>'}</div>
+      <div><div class="mut mono" style="margin-bottom:4px">AÇIK POZİSYONLAR${b.id === 'lev' ? ` · toplam ${b.lev}x${b.guard ? ' · düşüş koruması açık' : ''}` : ''}</div>${b.open.length ? b.open.map(p => `<div class="mini">${p.coin} ${p.dir} · giriş ${fp(p.entry)} · stop ${fp(p.sl)} · hedef ${fp(p.tp)} · <span class="${cls(p.upnl)}">${usd(p.upnl)}</span>${p.partial ? ' · yarısı kârda' : ''}${p.tier ? ` · ${p.tier} · ${p.lev}x` : ''}</div>`).join('') : '<div class="dim">yok</div>'}</div>
       <div><div class="mut mono" style="margin-bottom:4px">SON KAPANANLAR</div>${b.closed.length ? b.closed.map(c => `<div class="mini">${tm(c.closedAt)} ${c.coin} ${c.dir} · <span class="${cls(c.R)}">${sg(c.R)}R</span> · ${esc(c.why)}</div>`).join('') : '<div class="dim">henüz yok</div>'}</div>
     </div></td></tr>` : '';
     return row + det;

@@ -339,3 +339,17 @@ crypto:false ve coin yok, bu yüzden piyasa puanına hiç girmiyor (market 0). D
 Vercel projesi GitHub reposuna (EmKaya42/bot-brain, main) bağlandı. main'e gönderilen
 her commit kendiliğinden production'a yayınlanır; elle yayın başlatmak gerekmez.
 Yayın sonrası kontrol: list_deployments ile commit SHA'sının READY olduğuna bak.
+
+## Laboratuvar: kaldıraçlı defter `lev` (19 Ara 2026)
+
+Kullanıcı istedi: emin olunan sinyallerde kaldıracı yükselt, güzel kâr gelince takip edip çık.
+- **Kademeler:** çok emin (4/4 grafik + para akışı ≥3, balinalar ters yönde değil): risk %3, tek pozisyon en fazla 5x.
+  Emin (4/4 + akış ≥2): risk %2, en fazla 4x. Diğerleri: %1, 3x (ana bot gibi).
+- **Çıkış:** +1R'de yarısı kapanır ve stop +0.5R'ye çekilir. Ardından 1.5 ATR iz süren stop, +2R'de tamamı kapanır.
+  Ana botta hedef 3R, stop kilidi +0.2R, iz 2 ATR.
+- **Risk sınırları:** Defterin toplam büyüklüğü en fazla sermayenin 8 katı. Günlük kayıp limiti %4.
+  Defter zirvesinden %15 düşerse düşüş %8'in altına inene kadar bütün işlemler ×1 risk ve 3x ile açılır.
+- **Takip:** x2, x3 ve lev defterlerinin en büyük düşüşü izlenir. lev ≥30 işlemde ctrl ve x2'yi geçmeden ana bota alınmaz.
+  En büyük düşüşü %25'i aşarsa kademeler küçültülür.
+- **Sahte veri testi:** kademeler doğru büyüklükte açıldı (30$/20$/10$ risk). 4/4 + akış 3 ama balina ters
+  olan işlem "emin"e düştü. +2R'de tamamı kapandı (+1.47R, ücretler dahil). Düşüş koruması ve 8x tavanı çalıştı.
