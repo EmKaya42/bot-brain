@@ -328,4 +328,5 @@ Canlıda yanlış puanlanan başlıklar düzeltildi (eski → yeni):
 - "Bitcoin's year: More pain, less gain" +1 → −1 ('less gain' olumlu değil, 'pain' −1)
 - "Nobody is leaving bitcoin futures even at bear market depths" −1.5 → 0 ("even at …" sonrası kötü kelime taviz cümlesi)
 - "… unrealized gains tax" +1 → 0 ('gains tax' olumlu değil); 'falling' −1 eklendi.
+- "Texas adopts new power grid fees for Bitcoin miners" +1.5 → 0 ('adopts' sadece bitcoin/kripto/stablecoin benimsenince olumlu)
 Kontrol: 139 kayıtlı + 186 güncel başlıkta sadece bu 13 başlığın puanı değişti. Nvidia gibi kriptoyla ilgisiz haberler zaten piyasa puanına girmiyordu (crypto=false).
