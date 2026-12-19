@@ -330,3 +330,9 @@ Canlıda yanlış puanlanan başlıklar düzeltildi (eski → yeni):
 - "… unrealized gains tax" +1 → 0 ('gains tax' olumlu değil); 'falling' −1 eklendi.
 - "Texas adopts new power grid fees for Bitcoin miners" +1.5 → 0 ('adopts' sadece bitcoin/kripto/stablecoin benimsenince olumlu)
 Kontrol: 139 kayıtlı + 186 güncel başlıkta sadece bu 13 başlığın puanı değişti. Nvidia gibi kriptoyla ilgisiz haberler zaten piyasa puanına girmiyordu (crypto=false).
+
+## Yayın: GitHub bağlantısı (19 Ara 2026)
+
+Vercel projesi GitHub reposuna (EmKaya42/bot-brain, main) bağlandı. main'e gönderilen
+her commit kendiliğinden production'a yayınlanır; elle yayın başlatmak gerekmez.
+Yayın sonrası kontrol: list_deployments ile commit SHA'sının READY olduğuna bak.
