@@ -5,8 +5,8 @@ START_USD = 15.0                 # paper balance at start / after reset
 # Scout: which fresh coins are worth a closer look
 SCOUT_MIN_AGE_S = 45             # younger: not enough trades to judge (and snipers are still dumping)
 SCOUT_MAX_AGE_S = 25 * 60        # older: the launch wave is over
-SCOUT_MIN_MCAP = 5_500           # just above the launch value (~28 SOL)
-SCOUT_MAX_MCAP = 45_000          # well before graduation (~85 SOL real reserves)
+SCOUT_MIN_MCAP_SOL = 34          # in SOL, so it holds whatever SOL costs: launch is ~28 SOL, so it already climbed
+SCOUT_MAX_MCAP_SOL = 220         # graduation (~85 SOL real reserves) is ~410 SOL: leave room to run
 SCOUT_TOP_N = 3                  # candidates checked in depth per tick (each costs 2–3 API calls)
 SCOUT_RECHECK_S = 4 * 60         # a coin that did not pass is looked at again after this long
 

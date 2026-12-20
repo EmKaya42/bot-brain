@@ -2,7 +2,7 @@
 from . import config as C
 
 
-def scan(coins: list, now: float, seen: dict) -> tuple[list, dict]:
+def scan(coins: list, now: float, seen: dict, sol_usd: float) -> tuple[list, dict]:
     """Returns (candidates best first, counts of why the rest were dropped)."""
     drop: dict[str, int] = {}
     out = []
@@ -24,13 +24,13 @@ def scan(coins: list, now: float, seen: dict) -> tuple[list, dict]:
             no('çok yeni'); continue
         if age > C.SCOUT_MAX_AGE_S:
             no('çok eski'); continue
-        m = c.get('mcap_usd')
-        if not m or m < C.SCOUT_MIN_MCAP:
+        m = (c.get('mcap_usd') or 0) / sol_usd          # market cap in SOL
+        if m < C.SCOUT_MIN_MCAP_SOL:
             no('piyasa değeri düşük'); continue
-        if m > C.SCOUT_MAX_MCAP:
+        if m > C.SCOUT_MAX_MCAP_SOL:
             no('piyasa değeri yüksek'); continue
         # prefer coins that already climbed off the launch price but are far from graduation, a few minutes old
-        score = min(m / 15_000, 1) * 50 + (1 - abs(age - 300) / C.SCOUT_MAX_AGE_S) * 30 + (c.get('socials') or 0) * 7
-        out.append({**c, 'age': age, 'scout': round(score, 1)})
+        score = min(m / 80, 1) * 50 + (1 - abs(age - 300) / C.SCOUT_MAX_AGE_S) * 30 + (c.get('socials') or 0) * 7
+        out.append({**c, 'age': age, 'mcap_sol': round(m, 1), 'scout': round(score, 1)})
     out.sort(key=lambda c: -c['scout'])
     return out, drop

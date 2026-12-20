@@ -180,26 +180,33 @@ class LiveSource(Source):
         return self._gt_new_pools(sol)
 
     def _gt_new_pools(self, sol):
-        out = []
-        r = self._get('geckoterminal', f'{GT}/networks/solana/new_pools?page=1&include=base_token,dex', ttl=20)
-        toks = {t.get('id'): t.get('attributes', {}) for t in (r or {}).get('included', []) if t.get('type') == 'token'}
-        for p in (r or {}).get('data', []):
-            rel = p.get('relationships', {})
-            if (rel.get('dex', {}).get('data') or {}).get('id') not in ('pump-fun', 'pumpfun'):
-                continue
-            a = p.get('attributes', {})
-            tid = (rel.get('base_token', {}).get('data') or {}).get('id') or ''
-            mint = tid.replace('solana_', '')
-            px_sol = _num(a.get('base_token_price_native_currency'))
-            cs = curve.state_from_price(px_sol) or {}
-            mcap = (curve.mcap_sol(cs['v_sol'], cs['v_tok']) * sol) if cs and sol else (
-                _num(a.get('market_cap_usd')) or _num(a.get('fdv_usd')))
-            out.append({'mint': mint, 'name': (a.get('name') or '').split(' / ')[0][:40],
-                        'symbol': (toks.get(tid, {}).get('symbol') or '')[:16],
-                        'creator': None, 'created': _ts(a.get('pool_created_at')), 'mcap_usd': mcap,
-                        'v_sol': cs.get('v_sol'), 'v_tok': cs.get('v_tok'), 'real_sol': cs.get('real_sol'),
-                        'complete': False, 'socials': None, 'pool': a.get('address'),
-                        'price_usd': _num(a.get('base_token_price_usd')), 'src': 'geckoterminal'})
+        """Newest pump.fun pools (a minute or two of launches per page) plus the busiest pump.fun pools of the day,
+        so the Scout also sees coins that are 5–25 minutes old and still trading."""
+        urls = [f'{GT}/networks/solana/new_pools?page={n}&include=base_token,dex' for n in (1, 2, 3)] + \
+               [f'{GT}/networks/solana/dexes/pump-fun/pools?page=1&sort=h24_tx_count_desc&include=base_token,dex']
+        out, seen = [], set()
+        for r in parallel(lambda u: self._get('geckoterminal', u, ttl=25), urls, workers=4):
+            toks = {t.get('id'): t.get('attributes', {}) for t in (r or {}).get('included', []) if t.get('type') == 'token'}
+            for p in (r or {}).get('data', []):
+                rel = p.get('relationships', {})
+                if (rel.get('dex', {}).get('data') or {}).get('id') not in ('pump-fun', 'pumpfun'):
+                    continue
+                a = p.get('attributes', {})
+                tid = (rel.get('base_token', {}).get('data') or {}).get('id') or ''
+                mint = tid.replace('solana_', '')
+                if not mint or mint in seen:
+                    continue
+                seen.add(mint)
+                px_sol = _num(a.get('base_token_price_native_currency'))
+                cs = curve.state_from_price(px_sol) or {}
+                mcap = (curve.mcap_sol(cs['v_sol'], cs['v_tok']) * sol) if cs and sol else (
+                    _num(a.get('market_cap_usd')) or _num(a.get('fdv_usd')))
+                out.append({'mint': mint, 'name': (a.get('name') or '').split(' / ')[0][:40],
+                            'symbol': (toks.get(tid, {}).get('symbol') or '')[:16],
+                            'creator': None, 'created': _ts(a.get('pool_created_at')), 'mcap_usd': mcap,
+                            'v_sol': cs.get('v_sol'), 'v_tok': cs.get('v_tok'), 'real_sol': cs.get('real_sol'),
+                            'complete': False, 'socials': None, 'pool': a.get('address'),
+                            'price_usd': _num(a.get('base_token_price_usd')), 'src': 'geckoterminal'})
         return out
 
     def coin(self, mint):

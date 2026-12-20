@@ -97,7 +97,7 @@ def tick(st: dict | None, src, now: float | None = None) -> tuple[dict, dict]:
 
     # ---- Scout
     coins = src.new_coins()
-    cands, drop = scout.scan(coins, now, st['seen'])
+    cands, drop = scout.scan(coins, now, st['seen'], sol)
     view['scout'] = {'listed': len(coins), 'passed': len(cands), 'dropped': drop}
     stop = risk.blocked(st, s0['equity'])
     view['blocked'] = stop

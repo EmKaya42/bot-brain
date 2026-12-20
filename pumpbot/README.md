@@ -48,7 +48,7 @@ Bir kaynak çökerse tur devam eder; hata panelde görünür.
 
 ## Veri kaynakları (Aralık 2026 denemesi)
 Vercel sunucusundan denendi: pump.fun'un herkese açık API'si artık yalnızca `coins/currently-live` (canlı yayın yapan, çoğu eski coinler) veriyor; yeni coin listesi, işlemler, mumlar ve geliştirici geçmişi 404 dönüyor. Genel Solana RPC'leri bulut adreslerini reddediyor. Bu yüzden:
-- Scout: GeckoTerminal `new_pools` (dex = pump-fun). Eğri rezervleri fiyattan hesaplanır (`curve.state_from_price`, k sabit).
+- Scout: GeckoTerminal `new_pools` (ilk 3 sayfa) + günün en çok işlem gören pump.fun havuzları. Piyasa değeri sınırları SOL cinsinden (34–220 SOL), SOL fiyatı ne olursa olsun geçerli. Eğri rezervleri fiyattan hesaplanır (`curve.state_from_price`, k sabit).
 - Tape ve K-line: GeckoTerminal havuz işlemleri; 1 dakikalık mumlar işlemlerden üretilir.
 - Coin ayrıntısı ve sosyal hesaplar: DexScreener.
 - Check: geliştirici cüzdanı, açılış anındaki ilk alımdan tahmin edilir; sahip dağılımı işlemlerden hesaplanır (cüzdanlar arası transferler görünmez). Geliştiricinin önceki coinleri okunamıyor.

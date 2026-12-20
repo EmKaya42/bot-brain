@@ -20,10 +20,10 @@ def test_scout_filters_and_ranks():
     young = make_coin('young', NOW - 10, sol_bought=15)
     old = make_coin('old', NOW - 3600, sol_bought=15)
     tiny = make_coin('tiny', NOW - 300, sol_bought=0)
-    cands, drop = scout.scan([good, young, old, tiny], NOW, {})
+    cands, drop = scout.scan([good, young, old, tiny], NOW, {}, 150.0)
     assert [c['mint'] for c in cands] == ['good']
     assert drop == {'çok yeni': 1, 'çok eski': 1, 'piyasa değeri düşük': 1}
-    assert scout.scan([good], NOW, {'good': NOW})[0] == []
+    assert scout.scan([good], NOW, {'good': NOW}, 150.0)[0] == []
 
 
 def test_tape_strong_vs_weak_and_dev_sell():

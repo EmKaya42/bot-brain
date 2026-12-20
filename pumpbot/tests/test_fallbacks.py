@@ -40,5 +40,5 @@ def test_guess_creator_and_estimated_holders():
 
 def test_scout_rechecks_after_interval():
     c = {'mint': 'x', 'created': NOW - 300, 'mcap_usd': 12_000, 'socials': None}
-    assert scout.scan([c], NOW, {'x': NOW - 30})[0] == []
-    assert len(scout.scan([c], NOW, {'x': NOW - C.SCOUT_RECHECK_S - 1})[0]) == 1
+    assert scout.scan([c], NOW, {'x': NOW - 30}, 150.0)[0] == []
+    assert len(scout.scan([c], NOW, {'x': NOW - C.SCOUT_RECHECK_S - 1}, 150.0)[0]) == 1
