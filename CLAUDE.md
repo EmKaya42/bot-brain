@@ -15,7 +15,7 @@ Claude Code bu dosyayı her oturumun başında kendiliğinden okur. Ayrıntılı
 
 ## Yapı
 - `lib/engine.js` her kontrolde: veri okur, açık pozisyonları yönetir, yeni girişlere karar verir, laboratuvarı çalıştırır.
-- `lib/strategy.js` pozisyon açma/yönetme (stop, +1R yarı kapama, iz süren stop) · `lib/config.js` ayarlar (RISK 0.01, MAX_LEV 3, MAX_OPEN 5, MIN_AGREE 3).
+- `lib/strategy.js` pozisyon açma/yönetme (stop, +1R yarı kapama, iz süren stop) · `lib/config.js` ayarlar (ana bot RISK 0.02 + günlük limit DAY_LOSS 0.04 (20 Ara, kullanıcı isteği) · laboratuvar tabanı LAB_RISK 0.01 · MAX_LEV 3, MAX_OPEN 5, MIN_AGREE 3).
 - Son 10 kapanan işlemin toplamı eksiyken en fazla 3 pozisyon (`EQ_FILTER`, Araştırma 6). Kâr al ve +1R yarı kapatma limit emir ücretiyle (`MAKER_FEE` %0.02).
 - `lib/lab.js` deneme defterleri (ctrl, x2, x3, lev, lev30, pyr, max3/max5, balina, akış…). Her biri ayrı 1.000 $ ile aynı sinyalleri işler.
 - `scripts/backtest.mjs` geçmiş veri testi. Veri setleri scratchpad'de (`bt/d3, dall, d4, d5, d90`); kaybolduysa `bt/fetch*.mjs` ile yeniden indirilir.
@@ -31,7 +31,7 @@ Claude Code bu dosyayı her oturumun başında kendiliğinden okur. Ayrıntılı
 - `https://bot-brain-ruby.vercel.app/api/state?tick=0` (Vercel MCP `web_fetch_vercel_url` ile). JSON'da durum `text` alanının içinde.
 
 ## Laboratuvardan ana bota terfi
-- En az 30 kapanmış işlem. max3, ctrl'yi ≥3 puan geçerse 3 pozisyona dönülür · x2, ctrl'yi geçerse ana risk %2 olur · lev, ctrl ve x2'yi geçmeli.
+- En az 30 kapanmış işlem. max3, ctrl'yi ≥3 puan geçerse 3 pozisyona dönülür · ana risk 20 Ara'da kullanıcı isteğiyle %2 yapıldı; ana bot zirveden %20 düşerse %1'e dönmeyi kullanıcıya öner · lev, ctrl ve x2'yi geçmeli.
 - lev maxDD > %25 → kademeleri küçült · lev30 zirveden %50 düşerse 30x→20x.
 
 ## Bilinenler (kısa)

@@ -482,7 +482,7 @@ function render() {
   if (s.learn) {
     const Lr = s.learn, nr = Lr.rules.length + Lr.weak.length + (Lr.contraFlow ? 1 : 0);
     $('s-learn').textContent = `${Lr.lessons.length} ders · ${nr} kural`;
-    $('s-learn2').textContent = `${Lr.reviewed} işlem${Lr.riskMult < 1 ? ' · risk %0.5' : ''}`;
+    $('s-learn2').textContent = `${Lr.reviewed} işlem${Lr.riskMult < 1 ? ' · risk %' + +(s.config.risk * Lr.riskMult * 100).toFixed(1) : ''}`;
     $('r-learn').textContent = Lr.lessons[0] ? Lr.lessons[0].text : 'hatalardan ders çıkarır';
     $('ag-learn').title = Lr.lessons.map(l => hms(l.t) + ' · ' + l.text).join('\n');
   }

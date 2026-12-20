@@ -423,3 +423,10 @@ kullanıcının isteğiyle aynen sürüyor, kademe sonuçları takipte.
   (eq10+ekle, sadece maker farkıyla d3'te +23 → +54). Karar için en az 5 sette aynı yön ve sınırsız testte işlem başına R'nin iyileşmesi gerekir.
 - **Sıradaki araştırma (7):** piyasa rejimi filtresi. Yatay/sakin dönemde (BTC ve coinlerin verimlilik oranı düşük, oynaklık düşük) işlem
   sayısını veya riski azaltmak. d5 ve d4'ü kurtarıp d3'ü bozmayan, az parametreli bir kural aranacak.
+
+
+## Ana risk %2 (20 Aralık 2026)
+- Kullanıcı istedi ("riski %2'ye çıkar"). x2 defteri o sırada ~20 işlemde ctrl'nin 4,6 puan önündeydi (30 işlem kuralı dolmadan).
+- Ana bot: işlem başı %2 risk (`RISK 0.02`), günlük kayıp limiti %4 (`DAY_LOSS`), x2 defteriyle aynı kurallar. Üst üste 2 tam stopta risk yarıya (%1) iner.
+- Laboratuvar defterleri `LAB_RISK 0.01` tabanında kaldı (ctrl %1, x2 %2, x3 %3), karşılaştırma bozulmadı.
+- Beklenen: kâr ve düşüşler yaklaşık 2 kat. Geçmiş testlerde x2'nin en büyük düşüşü ~%30–50. Ana bot zirveden %20 düşerse %1'e dönmeyi kullanıcıya öner.
