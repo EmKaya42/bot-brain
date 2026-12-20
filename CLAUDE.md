@@ -38,9 +38,11 @@ Claude Code bu dosyayı her oturumun başında kendiliğinden okur. Ayrıntılı
 - Strateji trendli ve oynak piyasada kazanıyor, yatay ve sakin piyasada kaybediyor (Haz–Ağu 2026 testinde −%25).
 - "Çok emin" (4/4 + akış ≥3) işlemler Ekim–Aralık testinde en kötü grup çıktı; büyütmek kazandırmadı.
 - Kazanana ekleme iyi dönemde kârı, kötü dönemde zararı büyütüyor.
+- Kısa vadeli (1–3 gün) yatay ölçüsü işe yaramıyor; BTC 20 günlük verimlilik oranı <0.2 iken işlemlerin kazanç payı ~0 (Araştırma 7).
 
 ## Bekleyen işler
-- Araştırma 7: piyasa rejimi filtresi (yatay/sakin dönemde daha az işlem veya risk).
+- Araştırma 7 bitti (20 Ara): laboratuvarda `rej` defteri (BTC 20 günlük verimlilik <0.2 → risk yarıya). 30 işlemde ctrl ile karşılaştır.
+- Araştırma 8 adayı: limitle giriş (geri çekilmede alım) veya "çok emin" grubunun neden kötü olduğu.
 - "çok emin" pozisyonlar birlikte düşmeye devam ederse: aynı yönde en fazla 2 "çok emin" kuralını laboratuvarda dene.
 - Ücret: kâr al ve yarı kapatma artık limit emir ücretiyle (20 Ara). Limitle giriş (geri çekilmede alım) henüz denenmedi.
 - 21 Ocak 2027 TCMB kararından sonra `lib/derivs.js` içindeki TCMB_RATE'i güncelle.

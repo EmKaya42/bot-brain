@@ -430,3 +430,25 @@ kullanıcının isteğiyle aynen sürüyor, kademe sonuçları takipte.
 - Ana bot: işlem başı %2 risk (`RISK 0.02`), günlük kayıp limiti %4 (`DAY_LOSS`), x2 defteriyle aynı kurallar. Üst üste 2 tam stopta risk yarıya (%1) iner.
 - Laboratuvar defterleri `LAB_RISK 0.01` tabanında kaldı (ctrl %1, x2 %2, x3 %3), karşılaştırma bozulmadı.
 - Beklenen: kâr ve düşüşler yaklaşık 2 kat. Geçmiş testlerde x2'nin en büyük düşüşü ~%30–50. Ana bot zirveden %20 düşerse %1'e dönmeyi kullanıcıya öner.
+
+
+## Araştırma 7: piyasa rejimi filtresi (20 Aralık 2026)
+Soru: strateji yatay piyasada kaybediyor (Haz–Ağu −%25). Yatayı önceden fark edip daha az işlem veya risk almak işe yarar mı?
+Ölçü: verimlilik oranı (ER) = |son kapanış − ilk kapanış| / mumlar arası hareketlerin toplamı. 0'a yakın = yatay, 1'e yakın = temiz trend.
+Not: backtest'in 1x riski artık `LAB_RISK` (%1); canlı bot %2'ye çıktıktan sonra testler aksi halde %2 ile koşuyordu.
+
+1) Etiket testi (kural değişmeden, yatayda açılan işlemlerin ort. R'si), BTC ve medyan coin, 1H 24/72 mum ve 4H 42/120 mum:
+- 1H (1–3 gün) ölçüleri tutarsız: d5'te "yatay" anlarda açılan işlemler kârlı, kayıp "trend" anlarında. d4'te tersi. Kullanılamaz.
+- 4H 120 mum (BTC 20 gün), ER < 0.2: yatay/diğer ort. R: d3 −0.01/+0.25 · dall +0.02/+0.22 · d4 +0.05/+0.03 · d5 −0.07/(hepsi yatay) · d90 +0.03/+0.21. Yatayda kazanç payı ~0, trendde pozitif.
+2) Kural testi (K/Z % · maxDD), canlı kurallar (eq10 + maker) ile:
+| | d3 | dall | d4 | d5 | d90 |
+|---|---|---|---|---|---|
+| canlı | 35.2 · 20.6 | 37.9 · 18.9 | 5.7 · 22.0 | −28.3 · 33.9 | 4.5 · 19.6 |
+| yatayda risk ½ (ER<0.2) | 41.4 · 11.8 | 37.0 · 13.6 | 1.1 · 23.6 | −11.3 · 17.0 | 6.7 · 10.6 |
+| ER<0.15 | 50.7 · 12.3 | 51.7 · 13.6 | −2.6 · 28.4 | −8.2 · 14.2 | 11.1 · 11.6 |
+| ER<0.25 | 29.3 · 12.0 | 28.9 · 14.3 | −0.9 · 24.3 | −11.3 · 17.0 | 7.3 · 10.2 |
+| yatayda en fazla 3 poz. | 28.4 · 17.7 | 34.5 · 17.7 | −6.1 · 25.0 | −19.9 · 28.4 | 15.2 · 15.8 |
+- Risk yarıya: 0.15–0.25 arası benzer (düz bölge, aşırı uydurma değil). Düşüş 5 setin 4'ünde azaldı; d4 (Ağu–Eki) biraz kötü.
+- Pozisyon sınırı yarım riskten kötü.
+Karar: laboratuvara **rej** defteri ("Yatay piyasada yarım risk", ER<0.2 → risk ×0.5). 30 işlemden sonra ctrl ile karşılaştır; ana bota sadece kurala göre.
+Canlı: motor BTC'nin 4H ER'sini hesaplıyor (cache.BTC['4H'].er); 20 Ara 15:00 civarında 0.162 = yatay.

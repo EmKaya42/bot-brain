@@ -218,7 +218,7 @@ function slice(coin, tf, T, n = 150) {
 }
 
 function run(S, { from, to }) {
-  let balance = C.START, peak = C.START, maxDD = 0, feeSum = 0, swaps = 0, dayKey = -1, dayStart = C.START, blocked = 0, dayHit = false;
+  let balance = C.START, peak = C.START, maxDD = 0, feeSum = 0, swaps = 0, dayKey = -1, dayStart = C.START, blocked = 0, dayHit = false, regimeBars = 0;
   const open = [], trades = [], cooldown = {}, stopRule = {};
   // maker = a resting limit order (take-profit, partial): maker fee, no slippage. Entry fee is p.feeIn (taker unless a limit entry).
   const fill = (p, price, qty, maker = false) => {
@@ -228,12 +228,12 @@ function run(S, { from, to }) {
   };
   const close = (p, price, why, t, maker = false) => {
     fill(p, price, p.qty, maker);
-    trades.push({ coin: p.coin, dir: p.dir, pnl: p.realized, R: p.rSum, why, t, openedAt: p.openedAt, sizePct: p.sizePct, agree: p.agree, flow: p.flow, riskX: p.riskX, added: !!p.added });
+    trades.push({ coin: p.coin, dir: p.dir, pnl: p.realized, R: p.rSum, why, t, openedAt: p.openedAt, sizePct: p.sizePct, agree: p.agree, flow: p.flow, riskX: p.riskX, added: !!p.added, choppy: !!p.choppy });
     open.splice(open.indexOf(p), 1); cooldown[p.coin] = t + (S.coolMin ?? C.COOLDOWN_MIN) * 6e4;
     const sh = S.stopRuleH || S.flow?.stopH; if (sh && p.rSum <= -0.8) stopRule[p.coin + p.dir] = t + sh * 3.6e6;
   };
   const riskNow = () => {
-    const R0 = S.risk ?? C.RISK;
+    const R0 = S.risk ?? C.LAB_RISK ?? C.RISK;  // 1x base = the lab's 1% (the live bot runs 2% since 20 Dec: variants with risk 0.02)
     if (!S.riskHalf) return R0;
     const last = trades.slice(-2);
     return last.length === 2 && last.every(t => t.R <= -0.8) ? R0 / 2 : R0;
@@ -286,8 +286,22 @@ function run(S, { from, to }) {
     // trades sum below 0R, at most `open` positions (trading the bot's own equity curve); S.maxDir: at most this many in one direction.
     const maxBase = S.maxOpen || MAXO;
     const maxNow = S.eqFilter && trades.length >= S.eqFilter.n && trades.slice(-S.eqFilter.n).reduce((a, x) => a + x.R, 0) < 0 ? Math.min(maxBase, S.eqFilter.open) : maxBase;
+    // Research 7: market regime. S.regime = { n, er, open, risk, med }: efficiency ratio (|net move| / sum of |moves|) of BTC's
+    // last n 1H closes (med: median over all coins). Below `er` the market counts as choppy: at most `open` positions and/or risk x `risk`.
+    let choppy = false;
+    if (S.regime) {
+      const erOf = coin => { const k = slice(coin, S.regime.tf || '1H', T, S.regime.n + 1); if (k.length < S.regime.n + 1) return null;
+        let path = 0; for (let i = 1; i < k.length; i++) path += Math.abs(k[i].c - k[i - 1].c); return path ? Math.abs(k[k.length - 1].c - k[0].c) / path : null; };
+      let er;
+      if (S.regime.med) { const v = COINS.map(erOf).filter(x => x != null).sort((a, b) => a - b); er = v.length ? v[v.length >> 1] : null; }
+      else er = erOf(COINS.includes('BTC') ? 'BTC' : COINS[0]);
+      choppy = er != null && er < S.regime.er;
+      if (choppy) regimeBars++;
+    }
+    const maxReg = choppy && S.regime.open ? Math.min(maxNow, S.regime.open) : maxNow;
     for (const r of cands) {
       if (dayStop) { blocked++; break; }
+      if (choppy && (S.regime.skip || open.length >= maxReg)) break;
       if (btc && r.coin !== 'BTC' && btc === (r.dir === 'LONG' ? 'SHORT' : 'LONG')) continue;
       if (open.length >= maxNow && !S.swap) break;
       if (S.maxDir && open.filter(p => p.dir === r.dir).length >= S.maxDir) continue;
@@ -327,8 +341,8 @@ function run(S, { from, to }) {
         const fl = flow ?? -9;
         if (agree >= 4 && fl >= 3) [riskX, maxLev] = S.tier.top; else if (agree >= 4 && fl >= 2) [riskX, maxLev] = S.tier.mid;
       }
-      const p = newPosition({ coin: r.coin, dir: r.dir, price: r.price, stopDist: plan.stopDist, equity, risk: riskNow() * riskX, now: T, S, maxLev });
-      Object.assign(p, { agree, flow, riskX });
+      const p = newPosition({ coin: r.coin, dir: r.dir, price: r.price, stopDist: plan.stopDist, equity, risk: riskNow() * riskX * (choppy && S.regime.risk ? S.regime.risk : 1), now: T, S, maxLev });
+      Object.assign(p, { agree, flow, riskX, choppy });
       if (S.pyrHot && maxNow < maxBase) p.noPyr = true;   // add to winners only while the equity filter is off (the bot is 'hot')
       if (S.maxSizePct && p.notional > equity * S.maxSizePct / 100) {
         const k = equity * S.maxSizePct / 100 / p.notional; p.qty *= k; p.qty0 = p.qty; p.notional *= k;
@@ -347,10 +361,42 @@ function run(S, { from, to }) {
     pnlPct: +((balance - C.START) / C.START * 100).toFixed(2), maxDD: +maxDD.toFixed(1),
     pf: gl ? +(gw / gl).toFixed(2) : null, avgR: trades.length ? +(sumR / trades.length).toFixed(3) : 0,
     longR: +longs.reduce((a, t) => a + t.R, 0).toFixed(1), shortR: +shorts.reduce((a, t) => a + t.R, 0).toFixed(1),
-    fees: +feeSum.toFixed(1), swaps, blocked,
+    fees: +feeSum.toFixed(1), swaps, blocked, regimeBars,
+    chopR: +trades.filter(t => t.choppy).reduce((a, t) => a + t.R, 0).toFixed(1), chopN: trades.filter(t => t.choppy).length,
     swapR: +trades.filter(t => t.why === 'zayıf pozisyon değiştirildi').reduce((a, t) => a + t.R, 0).toFixed(1),
     list: trades,
   };
+}
+
+// Research 7 (20 Dec 2026): market regime filter. t* = tag only (no rule change), to see how trades opened in a choppy market did.
+{
+  const EQ = { eqFilter: { n: 10, open: 3 }, makerExit: true };
+  const R7 = { ...R6, ...EQ }, R7nf = { ...R6nf, ...EQ };
+  const V = {};
+  for (const [pre, base] of [['r7', R7], ['n7', R7nf]]) {
+    V[pre] = base;
+    for (const n of [24, 72, 168]) for (const er of [0.1, 0.2]) {
+      V[`${pre}t${n}e${er * 10}`] = { ...base, regime: { n, er } };
+      V[`${pre}m${n}e${er * 10}`] = { ...base, regime: { n, er, med: true } };
+    }
+    for (const n of [42, 120]) for (const er of [0.1, 0.2]) {
+      V[`${pre}T${n}e${er * 10}`] = { ...base, regime: { tf: '4H', n, er } };
+      V[`${pre}M${n}e${er * 10}`] = { ...base, regime: { tf: '4H', n, er, med: true } };
+    }
+    for (const er of [0.15, 0.2, 0.25]) {
+      const e = Math.round(er * 100);
+      V[`${pre}H${e}`] = { ...base, regime: { tf: '4H', n: 120, er, risk: 0.5 } };
+      V[`${pre}O${e}`] = { ...base, regime: { tf: '4H', n: 120, er, open: 3 } };
+      V[`${pre}HO${e}`] = { ...base, regime: { tf: '4H', n: 120, er, risk: 0.5, open: 3 } };
+    }
+    for (const n of [24, 72]) for (const er of [0.1, 0.2]) {
+      V[`${pre}o${n}e${er * 10}`] = { ...base, regime: { n, er, open: 2 } };
+      V[`${pre}h${n}e${er * 10}`] = { ...base, regime: { n, er, risk: 0.5 } };
+      V[`${pre}z${n}e${er * 10}`] = { ...base, regime: { n, er, skip: true } };
+      V[`${pre}mo${n}e${er * 10}`] = { ...base, regime: { n, er, open: 2, med: true } };
+    }
+  }
+  Object.assign(VARIANTS, V);
 }
 
 const all = data[(COINS.includes('BTC') ? 'BTC' : COINS[0]) + '15m'];
@@ -364,6 +410,6 @@ console.log('variant'.padEnd(13), 'işlem kazanç%  K/Z%   maxDD   PF   ortR   l
 for (const n of names) {
   const S = VARIANTS[n];
   const r = run(S, { from: start, to }), a = run(S, { from: start, to: half }), b = run(S, { from: half, to });
-  console.log(n.padEnd(13), String(r.trades).padStart(5), String(r.win).padStart(6), String(r.pnlPct).padStart(7), String(r.maxDD).padStart(6), String(r.pf).padStart(6), String(r.avgR).padStart(7), String(r.longR).padStart(6), String(r.shortR).padStart(6), String(r.fees).padStart(6), `${r.swaps}(${r.swapR})`.padStart(9), '|', String(a.pnlPct).padStart(9), String(b.pnlPct).padStart(10));
+  console.log(n.padEnd(13), String(r.trades).padStart(5), String(r.win).padStart(6), String(r.pnlPct).padStart(7), String(r.maxDD).padStart(6), String(r.pf).padStart(6), String(r.avgR).padStart(7), String(r.longR).padStart(6), String(r.shortR).padStart(6), String(r.fees).padStart(6), `${r.swaps}(${r.swapR})`.padStart(9), '|', String(a.pnlPct).padStart(9), String(b.pnlPct).padStart(10), S.regime ? `| yatay ${r.chopN} işlem ${r.chopR}R (ort ${r.chopN ? (r.chopR / r.chopN).toFixed(2) : '-'}) · diğer ${r.trades - r.chopN} işlem ${+(r.avgR * r.trades - r.chopR).toFixed(1)}R` : '');
   if (process.env.DUMP === n) fs.writeFileSync(`${dir}/../trades_${dir.replace(/\/$/, "").split("/").pop()}_${n}.json`, JSON.stringify(r.list, null, 1));
 }
