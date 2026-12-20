@@ -1,0 +1,55 @@
+from pumpbot.pipeline import tick, new_state
+from .fake import FakeSource, make_coin, buys, move
+
+NOW = 1_800_000_000.0
+
+
+def market():
+    src = FakeSource()
+    good = make_coin('good', NOW - 300, 15)
+    bad = make_coin('bad', NOW - 300, 15, creator='SERIAL')
+    src.coins = {'good': good, 'bad': bad}
+    flow = buys(NOW, 14) + buys(NOW, 3, sol=2, start=40) + buys(NOW, 2, sol=0.2, start=60, buy=False)
+    src.trs = {'good': flow, 'bad': flow}
+    src.hist = {'DEV': [{'mint': 'good'}], 'SERIAL': [{'mint': f'm{i}'} for i in range(20)]}
+    return src
+
+
+def test_full_cycle_buy_take_profit_trail_out():
+    src = market()
+    st, view = tick(None, src, NOW)
+    by = {c['mint']: c for c in view['cands']}
+    assert by['good']['brain']['action'] == 'BUY' and by['bad']['brain']['action'] == 'PASS'
+    assert len(st['positions']) == 1 and st['positions'][0]['mint'] == 'good'
+    assert 14.9 < st['cash'] + st['positions'][0]['cost'] < 15.01
+
+    move(src.coins['good'], 30)                          # +~2x: take half off
+    st, _ = tick(st, src, NOW + 60)
+    p = st['positions'][0]
+    assert p['tp1'] and p['got'] > p['cost'] * 0.6
+    assert any(e['k'] == 'KISMİ' for e in st['log'])
+
+    move(src.coins['good'], -25)                          # dump: trailing stop closes the rest
+    st, view = tick(st, src, NOW + 120)
+    assert not st['positions'] and st['closed'][0]['why'] == 'iz süren stop'
+    s = view['stats']
+    assert s['trades'] == 1 and s['wins'] == 1 and s['win_rate'] == 100 and s['multiple'] > 1
+    assert 'good' in st['seen'] and 'bad' in st['seen']   # not studied again
+
+
+def test_hard_stop_loss_and_state_roundtrip():
+    import json
+    src = market()
+    st, _ = tick(None, src, NOW)
+    st = json.loads(json.dumps(st))                        # the panel stores it as JSON
+    move(src.coins['good'], -6)
+    st, view = tick(st, src, NOW + 30)
+    assert not st['positions'] and 'zarar durdur' in st['closed'][0]['why']
+    assert view['stats']['win_rate'] == 0 and view['stats']['multiple'] < 1
+
+
+def test_no_sol_price_is_harmless():
+    class Dead(FakeSource):
+        def sol_usd(self): return None
+    st, view = tick(new_state(NOW), Dead(), NOW)
+    assert view['errors'][0] == 'SOL fiyatı alınamadı' and st['cash'] == 15

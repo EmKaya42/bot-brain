@@ -1,0 +1,47 @@
+# pumpbot: pump.fun sanal işlem botu
+
+**Sadece sanal.** Cüzdan, özel anahtar veya API anahtarı yok; hiçbir işlem imzalanmaz veya gönderilmez.
+
+## Boru hattı (`pipeline.tick`)
+1. **Exit** (`exit.py`): önce açık pozisyonlar yönetilir. İki kontrol arasındaki 1 dk K-line mum mum yürünür.
+   - Zarar durdur −%18.
+   - İlk 2 dk'da alıcılar çekiliyorsa erken stop −%10.
+   - +%60'ta yarısı satılır ve stop başa başa çekilir; kalan kısım zirveden −%25 iz süren stopla kapanır.
+   - 10 dk'da +%15'in altındaysa süre dolar; en uzun tutma 45 dk.
+   - Geliştirici satarsa pozisyon hemen kapanır.
+2. **Scout** (`scout.py`): pump.fun'daki son 50 coin. Seçilenler: 45 sn–25 dk yaşında, piyasa değeri 5,5K–45K $ arasında, eğriden mezun olmamış.
+3. **Check** (`check.py`) geliştirici cüzdanına ve arza bakar:
+   - Önceki coinleri ve mezun olanları; 10'dan fazla önceki coin varsa red.
+   - İlk 3 sn'deki keskin nişancıları.
+   - Geliştiricinin elindeki payı ve satıp satmadığını.
+   - İlk 10 cüzdanın payını (Solana RPC).
+   - Sonuç 0–100 arası rug riski puanı.
+4. **Tape** (`tape.py`): son 5 dk'nın akışı.
+   - Alış/satış sayısı, alışın SOL payı, farklı alıcı sayısı, net SOL.
+   - Büyük (≥1 SOL) alışlar.
+   - 3 dk K-line momentumu ve hacim artışı.
+5. **Beyin** (`brain.py`): puan = 0,6 × tape + 0,4 × (100 − risk). Kapılar: rug riski, geliştirici satışı, zayıf alım, düşen fiyat. Her karar Türkçe gerekçeyle kaydedilir. Dış sinyal, Telegram veya model çağrısı yok.
+6. **Risk** (`risk.py`):
+   - İşlem başı özsermayenin %12'si (güven yüksekse %18), en az 1 $.
+   - En fazla 3 açık pozisyon.
+   - Günde −%35 olunca yeni giriş yok.
+7. **Route** (`route.py`): alım-satım fiyatı pump.fun bağlanma eğrisinden kesin hesapla bulunur. Mezun coinde Jupiter teklifi, o da yoksa son fiyat + kayma kullanılır. Hesaba katılan masraflar:
+   - Ücret %1 + %1.
+   - İşlem başı 0,01 $ ağ ücreti.
+   - %1,5 gecikme payı.
+
+## Veri (`sources.py`)
+| Veri | Kaynak |
+|---|---|
+| Yeni coin, işlem, mum, geliştirici geçmişi | pump.fun frontend API |
+| Yedek | GeckoTerminal |
+| Cüzdan dağılımı | Solana RPC `getTokenLargestAccounts` |
+| Mezun coin fiyatı | Jupiter quote |
+| SOL fiyatı | Jupiter, yedekte Binance ve CoinGecko |
+
+Bir kaynak çökerse tur devam eder; hata panelde görünür.
+
+## Çalıştırma
+- Panel: `/pump.html`. Sayfa açıkken 12 sn'de bir `POST /api/pump {state}` gönderir; durum tarayıcıda (localStorage) saklanır.
+- Kaynak kontrolü: `GET /api/pump?probe=1`.
+- Testler: `python3 -m pytest -q pumpbot/tests` (sahte piyasa, ağ gerekmez).

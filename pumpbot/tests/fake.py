@@ -1,0 +1,41 @@
+"""A scripted market for tests: one or more coins on the bonding curve whose reserves we move by hand."""
+from pumpbot import curve
+from pumpbot.sources import Source
+
+SOL = 150.0
+
+
+def make_coin(mint, created, sol_bought=0.0, creator='DEV', socials=2):
+    v_sol, v_tok = curve.INIT_V_SOL, curve.INIT_V_TOK
+    c = {'mint': mint, 'name': mint.upper(), 'symbol': mint.upper(), 'creator': creator, 'created': created,
+         'v_sol': v_sol, 'v_tok': v_tok, 'real_sol': 0, 'complete': False, 'socials': socials, 'pool': None, 'src': 'pump.fun'}
+    move(c, sol_bought)
+    return c
+
+
+def move(c, sol):
+    """push sol (SOL, negative = sell pressure) through the curve and refresh the market cap"""
+    lam = int(sol * curve.LAMPORTS)
+    k = c['v_sol'] * c['v_tok']
+    c['v_sol'] += lam
+    c['v_tok'] = k // c['v_sol']
+    c['real_sol'] = max(0, (c['real_sol'] or 0) + lam)
+    c['mcap_usd'] = curve.mcap_sol(c['v_sol'], c['v_tok']) * SOL
+
+
+def buys(now, n, sol=0.5, start=0, users=None, buy=True):
+    return [{'t': now - 200 + i * 10, 'buy': buy, 'sol': sol, 'tokens': sol * 3e7, 'user': (users or f'U{start + i}'), 'sig': f's{start + i}'}
+            for i in range(n)]
+
+
+class FakeSource(Source):
+    def __init__(self):
+        self.coins, self.trs, self.ks, self.hist, self.holders = {}, {}, {}, {}, {}
+
+    def sol_usd(self): return SOL
+    def new_coins(self): return [dict(c) for c in self.coins.values()]
+    def coin(self, mint): return dict(self.coins[mint]) if mint in self.coins else None
+    def trades(self, coin): return self.trs.get(coin['mint'], [])
+    def candles(self, coin, sol_usd): return self.ks.get(coin['mint'], [])
+    def creator_coins(self, creator): return self.hist.get(creator, [])
+    def top_holders(self, mint): return self.holders.get(mint, [{'address': 'curve', 'amount': 7e8}] + [{'address': f'h{i}', 'amount': 1e7} for i in range(10)])

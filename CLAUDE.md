@@ -4,7 +4,7 @@ Claude Code bu dosyayı her oturumun başında kendiliğinden okur. Ayrıntılı
 
 ## Ne bu
 - Sanal parayla (paper) çalışan kripto vadeli işlem botu. **Gerçek emir yok, hiçbir zaman.** Başlangıç bakiyesi 1.000 $.
-- Arayüz Türkçe: https://bot-brain-ruby.vercel.app · `/` ana panel · `/lab.html` deneme laboratuvarı · `/borsa.html` hisse paneli · `/turev.html` opsiyon/vadeli paneli.
+- Arayüz Türkçe: https://bot-brain-ruby.vercel.app · `/` ana panel · `/lab.html` deneme laboratuvarı · `/borsa.html` hisse paneli · `/turev.html` opsiyon/vadeli paneli · `/pump.html` pump.fun meme coin botu (sanal 15 $, Python `pumpbot/` + `api/pump.py`, durum tarayıcıda, sadece panel açıkken çalışır; ayrıntı `pumpbot/README.md`).
 - Kullanıcı Samsung S25 Ultra'dan bakıyor: sayfalar telefonda düzgün görünmeli.
 
 ## Kullanıcının kuralları

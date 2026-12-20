@@ -1,0 +1,36 @@
+"""Scout: lists freshly launched pump.fun coins and keeps the ones worth a closer look."""
+from . import config as C
+
+
+def scan(coins: list, now: float, seen: dict) -> tuple[list, dict]:
+    """Returns (candidates best first, counts of why the rest were dropped)."""
+    drop: dict[str, int] = {}
+    out = []
+
+    def no(why):
+        drop[why] = drop.get(why, 0) + 1
+
+    for c in coins:
+        if not c.get('mint'):
+            continue
+        if c['mint'] in seen:
+            no('daha önce incelendi'); continue
+        if c.get('complete'):
+            no('eğriden mezun olmuş'); continue
+        age = now - c['created'] if c.get('created') else None
+        if age is None:
+            no('yaş bilinmiyor'); continue
+        if age < C.SCOUT_MIN_AGE_S:
+            no('çok yeni'); continue
+        if age > C.SCOUT_MAX_AGE_S:
+            no('çok eski'); continue
+        m = c.get('mcap_usd')
+        if not m or m < C.SCOUT_MIN_MCAP:
+            no('piyasa değeri düşük'); continue
+        if m > C.SCOUT_MAX_MCAP:
+            no('piyasa değeri yüksek'); continue
+        # prefer coins that already climbed off the launch price but are far from graduation, a few minutes old
+        score = min(m / 15_000, 1) * 50 + (1 - abs(age - 300) / C.SCOUT_MAX_AGE_S) * 30 + c.get('socials', 0) * 7
+        out.append({**c, 'age': age, 'scout': round(score, 1)})
+    out.sort(key=lambda c: -c['scout'])
+    return out, drop

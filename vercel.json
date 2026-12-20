@@ -24,6 +24,10 @@
           "type": "schedule/v1beta"
         }
       ]
+    },
+    "api/pump.py": {
+      "maxDuration": 60,
+      "excludeFiles": "{pumpbot/tests/**,node_modules/**,public/**,scripts/**,lib/**,api/*.js,**/__pycache__/**}"
     }
   },
   "schedules": {

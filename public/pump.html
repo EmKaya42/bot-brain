@@ -1,0 +1,221 @@
+<!DOCTYPE html>
+<html lang="tr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#14161b">
+<link rel="icon" href="icons/icon.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
+<title>Pump.fun bot · bot-brain · sanal işlem</title>
+<style>
+:root{
+  --bg:#090a0d;--panel:#1a1d23;--line:#2a2f38;--txt:#e8eaef;--mut:#8f97a5;--dim:#5f6774;
+  --green:#3ddc97;--red:#ff5d5d;--yellow:#ffd166;--blue:#338ced;
+  --mono:"SF Mono",ui-monospace,Menlo,Consolas,"JetBrains Mono","Roboto Mono",monospace;
+  --sans:-apple-system,BlinkMacSystemFont,"SF Pro Text","Inter","Segoe UI",Roboto,Helvetica,Arial,sans-serif;
+}
+*{box-sizing:border-box;margin:0;padding:0}
+body{background:radial-gradient(1100px 700px at 15% -10%,#1f2a3c 0%,transparent 60%),var(--bg);background-attachment:fixed;font-family:var(--sans);color:var(--txt);font-size:12.5px;-webkit-font-smoothing:antialiased;min-height:100vh}
+.wrap{max-width:1300px;margin:0 auto;padding:14px}
+.top{display:flex;flex-wrap:wrap;align-items:center;gap:12px;margin-bottom:12px}
+.brand b{font-size:15px;letter-spacing:1.4px;font-weight:800;display:block}.brand small{color:var(--mut);font-size:11px}
+.spacer{flex:1}
+.btn{white-space:nowrap;font:600 12px var(--sans);color:var(--txt);background:#23272f;border:1px solid #333944;border-radius:8px;padding:7px 12px;text-decoration:none;display:inline-flex;gap:6px;align-items:center;cursor:pointer}
+.btn:hover{background:#2a2f38}
+.tag{display:inline-flex;align-items:center;gap:6px;font:700 10px var(--mono);letter-spacing:1px;padding:4px 8px;border-radius:999px;border:1px solid;white-space:nowrap;color:var(--yellow);border-color:rgba(255,209,102,.35);background:rgba(255,209,102,.07)}
+.panel{background:var(--panel);border:1px solid var(--line);border-radius:12px;overflow:hidden;margin-bottom:12px}
+.ph{display:flex;align-items:center;gap:8px;padding:10px 12px 8px;font:700 10px var(--mono);letter-spacing:1.3px;color:var(--mut);flex-wrap:wrap}
+.ph .sub{font:500 11px var(--sans);letter-spacing:0;color:var(--dim)}
+.note{padding:0 12px 12px;color:var(--mut);line-height:1.55;font-size:12px}
+.tw{overflow:auto}
+table{width:100%;border-collapse:collapse}
+th{font:700 9.5px var(--mono);letter-spacing:1px;color:var(--mut);text-align:left;padding:6px 8px;border-bottom:1px solid var(--line);white-space:nowrap}
+td{padding:8px;border-bottom:1px solid #22262d;vertical-align:top}
+td.n,th.n{text-align:right;font-family:var(--mono);white-space:nowrap}
+tr.ctrl td{background:rgba(51,140,237,.06)}
+tr.row{cursor:pointer}tr.row:hover td{background:#1f232a}
+.nm b{display:block;font-size:12.5px}.nm small{color:var(--dim);font-size:11px;line-height:1.4;display:block;max-width:420px}
+.pos{color:var(--green)}.neg{color:var(--red)}.mut{color:var(--mut)}.dim{color:var(--dim)}
+.badge{font:700 9px var(--mono);letter-spacing:.8px;padding:2px 6px;border-radius:999px;border:1px solid #3a3f49;color:var(--mut);margin-left:6px;vertical-align:1px}
+.badge.lead{color:var(--green);border-color:rgba(61,220,151,.4)}
+.det td{background:#16191e;padding:10px 14px}
+.det .cols{display:grid;grid-template-columns:1fr 1fr;gap:16px}
+@media(max-width:760px){.det .cols{grid-template-columns:1fr}.hide-s,.hide-m{display:none}.nm small{max-width:none}}
+.mini{overflow-wrap:anywhere}
+.mini{font:500 11.5px var(--mono);line-height:1.7}
+.log{font:500 11.5px var(--mono);line-height:1.7;padding:0 12px 12px;max-height:360px;overflow:auto}
+.empty{color:var(--dim);padding:14px 12px}
+
+.cards{display:grid;grid-template-columns:repeat(auto-fit,minmax(118px,1fr));gap:8px;padding:0 12px 12px}
+.card{background:#14171c;border:1px solid var(--line);border-radius:10px;padding:9px 10px}
+.card small{display:block;font:700 9px var(--mono);letter-spacing:1px;color:var(--mut);margin-bottom:4px}
+.card b{font:700 16px var(--mono)}
+.pipe{display:flex;flex-wrap:wrap;gap:6px;padding:0 12px 12px;align-items:stretch}
+.mod{flex:1 1 130px;background:#14171c;border:1px solid var(--line);border-radius:10px;padding:8px 9px;position:relative}
+.mod b{font:800 11px var(--mono);letter-spacing:1.2px;display:block;color:var(--blue)}
+.mod small{color:var(--dim);font-size:10.5px;display:block;margin-bottom:4px}
+.mod span{font:500 11.5px var(--mono);line-height:1.5;display:block;overflow-wrap:anywhere}
+.mod.on{border-color:rgba(61,220,151,.45)}.mod.warn{border-color:rgba(255,209,102,.45)}
+.ctl{display:flex;flex-wrap:wrap;gap:8px;padding:0 12px 12px}
+.btn.go{background:rgba(61,220,151,.12);border-color:rgba(61,220,151,.45);color:var(--green)}
+.btn.stop{background:rgba(255,93,93,.1);border-color:rgba(255,93,93,.45);color:var(--red)}
+.th{font:500 11.5px var(--sans);line-height:1.55;color:var(--mut)}
+.th div{margin-top:3px}
+.err{font:500 11px var(--mono);color:var(--yellow);padding:0 12px 10px;line-height:1.6;overflow-wrap:anywhere}
+svg.eq{display:block;width:100%;height:70px}
+a.lk{color:var(--txt);text-decoration:none;border-bottom:1px dotted #555}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <div class="top">
+    <div class="brand"><b>PUMP.FUN BOT</b><small>Scout → Check → Tape → Beyin → Risk → Route → Exit · sanal 15 $ ile</small></div>
+    <span class="tag">SANAL</span>
+    <div class="spacer"></div>
+    <span class="mut mono" id="upd">—</span>
+    <a class="btn" href="/lab.html">⚗ Lab</a>
+    <a class="btn" href="/">← Kripto bot</a>
+  </div>
+
+  <div class="panel">
+    <div class="ph">KONTROL <span class="sub" id="runinfo">durdu</span></div>
+    <div class="ctl">
+      <button class="btn go" id="run">▶ Başlat</button>
+      <button class="btn" id="once">Bir tur</button>
+      <button class="btn" id="exp">Dışa aktar</button>
+      <button class="btn stop" id="reset">Sıfırla</button>
+    </div>
+    <div class="note">Bot sadece bu sayfa açıkken çalışır: her 12 saniyede bir tur atar ve durumunu bu cihazda saklar. Gerçek emir yoktur; Route alım-satımı pump.fun eğrisinden (mezun coinlerde Jupiter teklifinden) ücretler, ağ ücreti ve gecikme payıyla hesaplar. Cüzdan veya anahtar kullanılmaz. Meme coinlerin çoğu sıfıra gider: buradaki sonuçlar gerçek parayla tekrarlanabilir demek değildir.</div>
+    <div class="err" id="errs"></div>
+  </div>
+
+  <div class="panel">
+    <div class="ph">SONUÇ <span class="sub" id="since"></span></div>
+    <div class="cards" id="cards"></div>
+    <svg class="eq" id="eq" viewBox="0 0 300 70" preserveAspectRatio="none"></svg>
+  </div>
+
+  <div class="panel">
+    <div class="ph">BORU HATTI <span class="sub">son turda her modül ne yaptı</span></div>
+    <div class="pipe" id="pipe"></div>
+  </div>
+
+  <div class="panel">
+    <div class="ph">AÇIK POZİSYONLAR</div>
+    <div id="open"></div>
+  </div>
+
+  <div class="panel">
+    <div class="ph">SON TURDA İNCELENEN COINLER <span class="sub">Check + Tape + Beyin kararı</span></div>
+    <div id="cands"></div>
+  </div>
+
+  <div class="panel">
+    <div class="ph">KAPANAN İŞLEMLER</div>
+    <div class="tw" id="closed"></div>
+  </div>
+
+  <div class="panel">
+    <div class="ph">KAYIT</div>
+    <div class="log" id="log"></div>
+  </div>
+</div>
+<script>
+const KEY = 'pumpbot:v1', HKEY = 'pumpbot:eq', VKEY = 'pumpbot:view', EVERY = 12000;
+const $ = id => document.getElementById(id);
+const esc = s => String(s ?? '').replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+const usd = (x, d = 2) => x == null ? '—' : (x < 0 ? '−$' : '$') + Math.abs(x).toFixed(d);
+const cls = x => x > 0 ? 'pos' : x < 0 ? 'neg' : '';
+const pct = x => x == null ? '—' : (x >= 0 ? '+' : '−') + Math.abs(x * 100).toFixed(0) + '%';
+const hm = t => t ? new Date(t * 1000).toLocaleTimeString('tr-TR', { hour: '2-digit', minute: '2-digit', second: '2-digit' }) : '—';
+const dur = s => s < 90 ? Math.round(s) + ' sn' : s < 5400 ? Math.round(s / 60) + ' dk' : (s / 3600).toFixed(1) + ' sa';
+const k$ = x => x == null ? '—' : '$' + (x / 1000).toFixed(1) + 'K';
+let state = JSON.parse(localStorage.getItem(KEY) || 'null'), view = JSON.parse(localStorage.getItem(VKEY) || 'null');
+let hist = JSON.parse(localStorage.getItem(HKEY) || '[]'), running = false, busy = false, timer = null;
+
+async function step() {
+  if (busy) return; busy = true; $('runinfo').textContent = 'tur çalışıyor…';
+  try {
+    const r = await fetch('/api/pump', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ state }) });
+    const d = await r.json();
+    if (d.state) { state = d.state; localStorage.setItem(KEY, JSON.stringify(state)); }
+    view = d.view || view; localStorage.setItem(VKEY, JSON.stringify(view));
+    if (view?.stats) { hist.push([view.t, view.stats.equity]); hist = hist.slice(-600); localStorage.setItem(HKEY, JSON.stringify(hist)); }
+  } catch (e) { view = { ...(view || {}), errors: ['bağlantı hatası: ' + e.message] }; }
+  busy = false; render();
+  if (running) timer = setTimeout(step, EVERY);
+}
+
+function render() {
+  $('runinfo').textContent = running ? `çalışıyor · her ${EVERY / 1000} sn` : 'durdu';
+  $('run').textContent = running ? '■ Durdur' : '▶ Başlat'; $('run').className = 'btn ' + (running ? 'stop' : 'go');
+  $('upd').textContent = view?.t ? `son tur ${hm(view.t)}${view.ms ? ' · ' + (view.ms / 1000).toFixed(1) + ' sn' : ''}${view.sol_usd ? ' · SOL $' + view.sol_usd.toFixed(2) : ''}` : '—';
+  $('errs').innerHTML = (view?.errors || []).length ? 'Veri sorunları: ' + view.errors.map(esc).join(' · ') : '';
+  const st = state, s = view?.stats;
+  $('since').textContent = st ? `başlangıç ${new Date(st.started * 1000).toLocaleString('tr-TR')} · ${st.ticks} tur` : 'henüz başlamadı';
+  const cards = st ? [
+    ['NAKİT', usd(st.cash)], ['ÖZSERMAYE', s ? usd(s.equity) : usd(st.cash)], ['TOPLAM ÇARPAN', s ? '×' + s.multiple.toFixed(2) : '×1.00', s ? cls(s.multiple - 1) : ''],
+    ['K/Z', s ? usd(s.pnl) : '$0.00', s ? cls(s.pnl) : ''], ['KAZANMA ORANI', s?.win_rate == null ? '—' : '%' + s.win_rate.toFixed(0)],
+    ['İŞLEM', s ? `${s.trades} (${s.wins} kâr)` : '0'], ['EN İYİ', s?.best == null ? '—' : '×' + s.best.toFixed(2), s?.best == null ? '' : cls(s.best - 1)],
+    ['EN KÖTÜ', s?.worst == null ? '—' : '×' + s.worst.toFixed(2), s?.worst == null ? '' : cls(s.worst - 1)], ['MAKS. DÜŞÜŞ', s ? '%' + s.max_dd : '—']] : [['NAKİT', '$15.00']];
+  $('cards').innerHTML = cards.map(([a, b, c]) => `<div class="card"><small>${a}</small><b class="${c || ''}">${b}</b></div>`).join('');
+  drawEq();
+
+  const v = view || {}, sc = v.scout || {}, cs = v.cands || [];
+  const nBuy = cs.filter(c => c.brain.action === 'BUY').length, nRej = cs.filter(c => !c.check.ok).length, nTape = cs.filter(c => c.tape.ok).length;
+  const lastAl = st?.log?.filter(e => e.k === 'AL').slice(-1)[0], lastSat = st?.log?.filter(e => e.k === 'SAT' || e.k === 'KISMİ').slice(-1)[0];
+  const drops = Object.entries(sc.dropped || {}).sort((a, b) => b[1] - a[1]).slice(0, 3).map(([k, n]) => `${n} ${k}`).join(', ');
+  const mods = [
+    ['SCOUT', 'yeni coinleri tarar', sc.listed != null ? `${sc.listed} coin listelendi → ${sc.passed} filtreyi geçti${drops ? ` (${drops})` : ''}` : '—', sc.passed],
+    ['CHECK', 'geliştirici + arz', cs.length ? `${cs.length} incelendi · ${nRej} riskli` : '—', cs.length],
+    ['TAPE', 'alım baskısı', cs.length ? `${nTape}/${cs.length} coinde güçlü alım` : '—', nTape],
+    ['BEYİN', 'puanlar, karar verir', cs.length ? `${nBuy} AL · ${cs.length - nBuy} PAS` : '—', nBuy],
+    ['RISK', 'büyüklük + limitler', v.blocked ? v.blocked : `serbest · işlem başı %12–18`, !v.blocked],
+    ['ROUTE', 'sanal alım-satım', lastAl ? `${hm(lastAl.t)} ${esc(lastAl.msg.split(' · ').slice(0, 3).join(' · '))}` : 'henüz işlem yok', !!lastAl],
+    ['EXIT', 'stop + kâr al', `${st?.positions?.length || 0} açık${lastSat ? ` · son: ${esc(lastSat.msg.split(' · ').slice(0, 2).join(' · '))}` : ''}`, (st?.positions?.length || 0) > 0]];
+  $('pipe').innerHTML = mods.map(([n, d, t, on]) => `<div class="mod ${on ? 'on' : ''}"><b>${n}</b><small>${d}</small><span>${t}</span></div>`).join('');
+
+  const P = st?.positions || [];
+  $('open').innerHTML = P.length ? P.map(p => {
+    const r = p.last_px / p.entry - 1, age = (view?.t || Date.now() / 1000) - p.opened;
+    return `<div class="note mini"><b><a class="lk" href="https://pump.fun/coin/${esc(p.mint)}" target="_blank" rel="noopener">${esc(p.symbol)}</a></b> · ${usd(p.cost)} yatırıldı · <span class="${cls(r)}">${pct(r)}</span> · zirve ${pct(p.peak / p.entry - 1)}${p.tp1 ? ' · yarısı kârla satıldı' : ''} · ${dur(age)} · ${esc(p.venue)}
+      <div class="th">${(p.thoughts || []).map(t => `<div>${esc(t)}</div>`).join('')}</div></div>`;
+  }).join('') : '<div class="empty">açık pozisyon yok</div>';
+
+  $('cands').innerHTML = cs.length ? cs.map(c => `<div class="note mini"><b><a class="lk" href="https://pump.fun/coin/${esc(c.mint)}" target="_blank" rel="noopener">${esc(c.symbol)}</a></b> · ${k$(c.mcap)} · ${dur(c.age)} · tape ${c.tape.score} · risk ${c.check.risk}/100 ·
+      <b class="${c.brain.action === 'BUY' ? 'pos' : 'mut'}">${c.brain.action === 'BUY' ? 'AL' : 'PAS'}</b>
+      <div class="th">${c.brain.thoughts.map(t => `<div>${esc(t)}</div>`).join('')}</div></div>`).join('')
+    : `<div class="empty">${v.blocked ? 'yeni giriş kapalı: ' + esc(v.blocked) : 'bu turda incelenecek yeni coin yok'}</div>`;
+
+  const C = st?.closed || [];
+  $('closed').innerHTML = C.length ? `<table><tr><th>COIN</th><th class="n">GİRİŞ</th><th class="n">ÇARPAN</th><th class="n">K/Z</th><th>NEDEN</th><th class="n hide-s">SÜRE</th></tr>${C.slice(0, 60).map(c =>
+      `<tr><td>${esc(c.symbol)}</td><td class="n">${usd(c.cost)}</td><td class="n ${cls(c.mult - 1)}">×${c.mult.toFixed(2)}</td><td class="n ${cls(c.pnl)}">${usd(c.pnl)}</td><td class="mut">${esc(c.why)}</td><td class="n hide-s">${dur(c.hold_s)}</td></tr>`).join('')}</table>`
+    : '<div class="empty">henüz kapanan işlem yok</div>';
+  $('log').innerHTML = (st?.log || []).slice().reverse().slice(0, 120).map(e => `<div><span class="dim">${hm(e.t)}</span> <b class="${e.k === 'AL' ? 'pos' : e.k === 'SAT' ? '' : 'mut'}">${e.k}</b> ${esc(e.msg)}</div>`).join('') || '<div class="empty">kayıt yok</div>';
+}
+
+function drawEq() {
+  const h = hist.filter(x => x[1] != null);
+  if (h.length < 2) { $('eq').innerHTML = ''; return; }
+  const ys = h.map(x => x[1]), lo = Math.min(...ys, 15), hi = Math.max(...ys, 15), sp = hi - lo || 1;
+  const pts = h.map((x, i) => `${(i / (h.length - 1) * 300).toFixed(1)},${(66 - (x[1] - lo) / sp * 62).toFixed(1)}`).join(' ');
+  const base = (66 - (15 - lo) / sp * 62).toFixed(1), last = ys[ys.length - 1];
+  $('eq').innerHTML = `<line x1="0" x2="300" y1="${base}" y2="${base}" stroke="#3a3f49" stroke-dasharray="3 3" vector-effect="non-scaling-stroke"/>
+    <polyline fill="none" stroke="${last >= 15 ? '#3ddc97' : '#ff5d5d'}" stroke-width="1.6" vector-effect="non-scaling-stroke" points="${pts}"/>`;
+}
+
+$('run').onclick = () => { running = !running; clearTimeout(timer); if (running) step(); else render(); };
+$('once').onclick = () => step();
+$('reset').onclick = () => {
+  if (!confirm('Sanal hesap 15 $ ile baştan başlasın mı? Tüm işlem geçmişi silinir.')) return;
+  state = null; view = null; hist = []; [KEY, VKEY, HKEY].forEach(k => localStorage.removeItem(k)); render();
+};
+$('exp').onclick = () => {
+  const blob = new Blob([JSON.stringify({ state, view, hist }, null, 1)], { type: 'application/json' });
+  const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = `pumpbot-${new Date().toISOString().slice(0, 16)}.json`; a.click();
+};
+document.addEventListener('visibilitychange', () => { if (running && document.visibilityState === 'visible' && !busy) { clearTimeout(timer); step(); } });
+render();
+</script>
+</body>
+</html>

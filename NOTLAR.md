@@ -480,3 +480,10 @@ Karar: tek dönem, kanıt zayıf → laboratuvara **binInv** defteri ("Binance a
 | 1.5 ATR | 42.8 · 0.126 | 45.2 · 0.125 | 8.0 · 0.051 | −20.2 · −0.028 | −1.7 · 0.044 |
 | 2.5 ATR | 20.6 · 0.086 | 25.4 · 0.098 | 10.4 · 0.046 | −22.8 · −0.046 | −1.0 · 0.049 |
 - 5 setin 4'ünde daha iyi, d90'da kötü. Ana bota eklendi: `MAIN_S: { trailAtr: 1.5 }` (sadece ana bot; laboratuvar tabanı STRAT 2 ATR kalıyor, ctrl ve t15 karşılaştırması sürüyor).
+
+## Pump.fun sanal botu (20 Aralık 2026, kullanıcı isteği)
+- 6 modül (Scout, Tape, Check, Risk, Route, Exit) + Beyin, Python (`pumpbot/`, `api/pump.py`), panel `/pump.html`. Ayrıntı: `pumpbot/README.md`.
+- Kurallar gereği sanal: Route gerçek emir göndermez; fiyat bağlanma eğrisi matematiği veya Jupiter teklifiyle hesaplanır.
+- Grok/AI tarzı karar kural tabanlı; model çağrısı (xAI anahtarı) eklenmedi.
+- Durum tarayıcıda. Sebebi: Blob ücretsiz planı ayda 2.000 yazma; her 12 sn'lik tur yazsa ana botun deposu kilitlenir. Bot sadece panel açıkken çalışır; 15 dk'lık cron pump.fun için çok yavaş.
+- Testler: 11 test, sahte piyasa (`pumpbot/tests`).
