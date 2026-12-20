@@ -478,7 +478,7 @@ function render() {
   $('s-conf').textContent = `${cands} coin`;
   $('r-risk').textContent = s.config.strat ? `%${s.config.risk * 100} risk · stop son dip/tepe ötesi · 1R’de yarısı kâr · iz süren stop · hedef ${s.config.strat.tpR}R` : `%${s.config.risk * 100} risk · kâr al 2R · 1R’de başa baş`;
   $('s-risk').textContent = 'sermayenin %' + (nOpen * s.config.risk * 100).toFixed(0);
-  $('s-open').textContent = nOpen; $('s-max').textContent = s.config.maxOpen; $('s-fees').textContent = usd(s.stats.feesPaid || 0);
+  $('s-open').textContent = nOpen; $('s-max').textContent = s.maxNow ?? s.config.maxOpen; $('s-fees').textContent = usd(s.stats.feesPaid || 0);
   if (s.learn) {
     const Lr = s.learn, nr = Lr.rules.length + Lr.weak.length + (Lr.contraFlow ? 1 : 0);
     $('s-learn').textContent = `${Lr.lessons.length} ders · ${nr} kural`;
@@ -518,7 +518,7 @@ function render() {
   $('mxMore').textContent = mxAll ? 'Daha az göster' : `Tüm ${s.matrix.length} coini göster (+${extra})`;
   $('mxBody').querySelectorAll('tr.rin').forEach((tr, i) => tr.style.animationDelay = Math.min(i * 25, 500) + 'ms');
   // positions
-  $('posInfo').textContent = `${nOpen}/${s.config.maxOpen}`;
+  $('posInfo').textContent = `${nOpen}/${s.maxNow ?? s.config.maxOpen}`;
   $('posList').innerHTML = s.positions.map(p => `<div class="pcard ${p.dir} ${prevPos.has(p.id) ? '' : 'pin'}">
     <div class="t"><b>${p.coin}</b><span class="bd ${p.dir}">${p.dir}</span><span class="pill">${p.lev}x</span>
       ${p.partial ? '<span class="pill">YARISI KÂRDA KAPANDI</span>' : ''}<span class="u num ${p.upnl >= 0 ? 'pos' : 'neg'}" id="pu-${p.id}">${p.upnl >= 0 ? '+' : '−'}${usd(Math.abs(p.upnl)).replace('−', '')}</span></div>

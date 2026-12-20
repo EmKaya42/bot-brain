@@ -363,3 +363,63 @@ Kullanıcı isteği: emin olunan işlemlere 30x gibi gerçek kaldıraç, diğerl
 - Beklenti: 30x'te tek likidasyon bakiyenin ~%10'u; 2R kâr ~%17. Bu coinlerde günlük %3 hareket olağan, likidasyon sık olabilir. Fonlama ücreti hesaba katılmıyor (pozisyonlar kısa süreli).
 - Test (yerel): 30x pozisyon %3 düşüşte likide oldu (−$103.82), 1% stoplu 30x pozisyon 2R'de +$41.05 kapandı, düşüş koruması 10x'e indirdi, teminat sınırı 4 × $100'de durdu.
 - Karar: 30 işlemden sonra ctrl, x3 ve lev ile karşılaştırılır. Defter zirveden %50 düşerse kademeler küçültülür (30x→20x).
+
+## Araştırma 6 (20 Ara 2026): kazanana ekleme, pozisyon sayısı, "çok emin" kademesi, ücretler
+Kullanıcı sordu: "bir günde nasıl kâra geçirirsin, yeni neler eklenebilir". `scripts/backtest.mjs` r6/n6, x/y varyantları.
+Veri (5 set): d3 ve dall (60 coin, 17 Eki–14/12 Ara, geçmiş para akışıyla; ikisi neredeyse aynı dönem), d4 (60 coin, 16 Ağu–13 Eki),
+**d5 (60 coin, 18 Haz–15 Ağu, yeni ve bağımsız)**, d90 (10 ana coin, 15 Eyl–12 Ara). Hepsi bugünkü canlı kurallarla (5 pozisyon).
+
+K/Z % (en büyük düşüş %):
+
+| Varyant | d3 | dall | d4 | d5 | d90 |
+|---|---|---|---|---|---|
+| Canlı kurallar (5 pozisyon) | +34.0 (25.5) | +31.4 (25.4) | −28.6 (40.9) | −25.1 (38.0) | +6.2 (23.0) |
+| 3 pozisyon | +28.9 (18.3) | +35.5 (18.3) | +0.3 (13.8) | −19.8 (28.7) | +6.0 (15.9) |
+| 4 pozisyon | +33.1 (21.9) | +34.7 (21.8) | −8.1 (23.3) | −39.0 (39.8) | +8.3 (19.7) |
+| **son 10 işlem eksiyken en fazla 3 (eq10)** | +31.9 (21.4) | +34.6 (19.4) | +3.8 (22.3) | −22.4 (32.9) | +3.3 (19.9) |
+| **eq10 + kâr alma limit emirle** | +35.2 (20.6) | +37.9 (18.9) | +5.7 (22.0) | −28.3 (33.9) | +4.5 (19.6) |
+| kâr alma limit emirle (maker %0.02) | +37.1 (25.2) | +34.3 (25.2) | −27.0 (40.0) | −22.8 (37.3) | +7.5 (22.7) |
+| +1R'de yarı kapatma yok | +44.2 (31.4) | +40.9 (31.4) | −24.3 (38.6) | −27.0 (38.7) | +9.2 (23.6) |
+| +1R'de %50 ekle, stop +0.2R | +59.3 (36.3) | +49.6 (36.7) | −18.4 (38.4) | −34.2 (42.8) | +8.8 (24.9) |
+| +1R'de %50 ekle, stop +0.33R | +43.6 (32.1) | +38.0 (32.4) | +0.7 (29.5) | −34.6 (44.0) | +7.5 (24.8) |
+| eq10 + %50 ekle (stop +0.2R) | +48.2 (27.9) | +54.1 (28.4) | +37.2 (22.3) | −38.5 (44.6) | +16.4 (21.0) |
+| eq10 + %50 ekle, sadece filtre kapalıyken | +23.1 (27.8) | +18.8 (25.8) | +6.9 (24.0) | −35.3 (42.2) | +5.8 (21.4) |
+| kademeli risk (lev gibi ×3/×2, 5x/4x) | +15.0 (47.5) | +15.6 (44.8) | – | – | – |
+| sadece "çok emin" ×3 | +16.1 (42.7) | +13.8 (42.4) | – | – | – |
+| kademe + lev çıkışları (2R, 1.5 ATR) | +58.6 (43.8) | +55.8 (43.2) | – | – | – |
+| risk ×3 | +69.6 (62.9) | +67.1 (62.0) | – | – | – |
+| sinyal dönünce çıkış 4/4 isterse | +41.6 (20.2) | +29.8 (20.9) | −26.4 (41.0) | – | +4.1 (19.2) |
+
+Pozisyon sınırı ve günlük limit kapalı test (her sinyal alınır, sadece çıkış değişir; işlem başına ortalama R, aynı işlemler):
+
+| | canlı çıkış | yarı kapatma yok | %30 ekle | %50 ekle | %100 ekle |
+|---|---|---|---|---|---|
+| d90 | 0.105 | 0.133 | 0.146 | 0.155 | 0.177 |
+| d3 | 0.098 | 0.128 | 0.144 | – | 0.188 (stop 0R) |
+| d4 | 0.059 | 0.094 | 0.112 | 0.130 (stop 0R) | 0.155 |
+| d5 | −0.068 | −0.080 | – | −0.096 | – |
+
+**"Çok emin" kademesi:** Ekim–Aralık backtest işlemlerinde 4/4 + para akışı ≥3 olan işlemler ortalama −0.11R / −0.15R,
+kazanç %42 / %40 (43'er işlem) ile **en kötü grup** çıktı. En iyileri akış +1 (+0.20R, 180 işlem) ve +2 (+0.14R).
+Çok güçlü akış muhtemelen geç kalınmış, kalabalık giriş. Canlıda (12–20 Ara, 50 işlem) akışı kesin hesaplanabilen
+7 "emin" işlem +0.64R; kesin "çok emin" işlem yok, yani canlı veri henüz karar verdirmiyor. `lev` ve `lev30` defterleri
+kullanıcının isteğiyle aynen sürüyor, kademe sonuçları takipte.
+
+**Piyasa rejimi:** d5'te BTC −1.9%, yıllık oynaklık %34, verimlilik oranı 0.011 (yatay, testere); d3'te −42.6%, %63, 0.187
+(güçlü trend). Strateji trendli ve oynak piyasada kazanıyor, yatay ve sakin piyasada kaybediyor: aynı kurallar d5'te −%25.
+
+**Kararlar:**
+- **Canlı: son 10 kapanan işlemin toplamı 0R'nin altındayken en fazla 3 açık pozisyon** (`EQ_FILTER`). 5 setin 5'inde en büyük düşüşü
+  azalttı, getiri 3'ünde daha iyi, 2'sinde biraz kötü. Kullanıcının istediği 5 pozisyon işler iyi giderken kalıyor.
+- **Canlı: 3R kâr al ve +1R yarı kapatma limit emir sayılıyor** (OKX maker %0.02, kayma yok). Giriş, stop, sinyal ve haber çıkışları
+  piyasa emri (%0.05 + %0.03 kayma). Gerçek bir hesapta bu iki emir zaten bekleyen limit emir olarak girilir; strateji değil, hesap düzeltmesi.
+  Bot şimdiye kadar 70 işlemde $47.8 ücret ödedi; kârın neredeyse tamamı ücrete gidiyordu.
+- **Laboratuvar: "Kazanana ekle" (`pyr`)**, kullanıcının fikri: +1R'de yarı kapatmak yerine %50 ekler. Ağu–Ara'da iyi, Haz–Ağu'da kaybı
+  büyütüyor (trend kenarına kaldıraç gibi). Bu yüzden canlıya değil.
+- Laboratuvar defterleri (max5 hariç) eq10 kuralını kullanıyor; max5 artık "filtresiz 5 pozisyon".
+- **Fonlama toplama** (vadeli kısa + spot uzun) kurulmadı: OKX'te 556 sözleşmenin çoğunda fonlama ~0 veya negatif, yüksek olanlar sığ coinler.
+  Akademik çalışma (MDPI 2026): büyük fonlama farklarının sadece %40'ı maliyetten sonra kârlı; BTC'de yıllık ~%4.
+- **Ders:** pozisyon sınırlı testlerde küçük bir değişiklik (sadece ücret) yol bağımlılığı yüzünden 30 puana kadar fark yaratabiliyor
+  (eq10+ekle, sadece maker farkıyla d3'te +23 → +54). Karar için en az 5 sette aynı yön ve sınırsız testte işlem başına R'nin iyileşmesi gerekir.
+- **Sıradaki araştırma (7):** piyasa rejimi filtresi. Yatay/sakin dönemde (BTC ve coinlerin verimlilik oranı düşük, oynaklık düşük) işlem
+  sayısını veya riski azaltmak. d5 ve d4'ü kurtarıp d3'ü bozmayan, az parametreli bir kural aranacak.

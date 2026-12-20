@@ -15,6 +15,7 @@ const COINS = process.env.COINS ? process.env.COINS.split(',')
   : [...new Set(fs.readdirSync(dir).filter(f => f.endsWith('_5m.json')).map(f => f.split('_')[0]))]
     .filter(c => Object.values(FILE).every(tf => fs.existsSync(`${dir}/${c}_${tf}.json`)));
 const MAXO = +process.env.MAXOPEN || C.MAX_OPEN;
+const MAKER = 0.0002; // OKX regular maker fee
 const data = {};
 for (const coin of COINS) for (const tf of Object.keys(TFMS)) data[coin + tf] = JSON.parse(fs.readFileSync(`${dir}/${coin}_${FILE[tf]}.json`));
 const fund = {}; // funding rate history (OKX), optional
@@ -160,6 +161,46 @@ Object.assign(VARIANTS, {
   n4dl3: { ...L3nf, dayLoss: 0.03 }, n4dl3s: { ...L3nf, dayLoss: 0.03, daySticky: true }, n4nodl: { ...L3nf, dayLoss: 0 },
 });
 
+// Research 6 (20 Dec 2026): add to winners (pyramid), signal-flip exits, conviction tiers, maker fees on take-profits.
+// R6 = the live rules today (L3 + 5 positions via MAXOPEN env); R6nf = the same without past money flow.
+const R6 = L3, R6nf = L3nf;
+const LEVX = { tpR: 2, lockR: 0.5, trailAtr: 1.5 };
+Object.assign(VARIANTS, {
+  r6: R6, n6: R6nf,
+  r6pyr50: { ...R6, pyr: 0.5, lockR: 0.5 }, r6pyr100: { ...R6, pyr: 1, lockR: 0.5 }, r6pyr50l2: { ...R6, pyr: 0.5 },
+  n6pyr50: { ...R6nf, pyr: 0.5, lockR: 0.5 }, n6pyr100: { ...R6nf, pyr: 1, lockR: 0.5 }, n6pyr50l2: { ...R6nf, pyr: 0.5 },
+  r6flip4: { ...R6, flipMin: 4 }, r6noflip: { ...R6, noFlip: true }, r6flipBe: { ...R6, flipKeepBe: true },
+  n6flip4: { ...R6nf, flipMin: 4 }, n6noflip: { ...R6nf, noFlip: true }, n6flipBe: { ...R6nf, flipKeepBe: true },
+  r6maker: { ...R6, makerExit: true }, n6maker: { ...R6nf, makerExit: true },
+  r6tier: { ...R6, tier: { top: [3, 5], mid: [2, 4] } }, r6tierLev: { ...R6, ...LEVX, tier: { top: [3, 5], mid: [2, 4] } },
+  r6levx: { ...R6, ...LEVX }, r6x3: { ...R6, risk: 0.03, dayLoss: 0.06 },
+  r6tierTop: { ...R6, tier: { top: [3, 5], mid: [1, 3] } },
+  r6m3: { ...R6, maxOpen: 3 }, r6m4: { ...R6, maxOpen: 4 }, r6eq10: { ...R6, eqFilter: { n: 10, open: 3 } }, r6eq20: { ...R6, eqFilter: { n: 20, open: 3 } },
+  r6dir3: { ...R6, maxDir: 3 }, r6eq10m: { ...R6, eqFilter: { n: 10, open: 3 }, makerExit: true },
+  n6m3: { ...R6nf, maxOpen: 3 }, n6m4: { ...R6nf, maxOpen: 4 }, n6eq10: { ...R6nf, eqFilter: { n: 10, open: 3 } }, n6eq20: { ...R6nf, eqFilter: { n: 20, open: 3 } },
+  n6dir3: { ...R6nf, maxDir: 3 }, n6eq10m: { ...R6nf, eqFilter: { n: 10, open: 3 }, makerExit: true },
+  // pyramid details: no partial at all (keep 100%), add 30%, add 50% with the stop at the combined break-even (+1/3R)
+  r6nopart: { ...R6, partialFrac: 0 }, r6pyr30l2: { ...R6, pyr: 0.3 }, r6pyr50be: { ...R6, pyr: 0.5, lockR: 1 / 3 },
+  n6nopart: { ...R6nf, partialFrac: 0 }, n6pyr30l2: { ...R6nf, pyr: 0.3 }, n6pyr50be: { ...R6nf, pyr: 0.5, lockR: 1 / 3 },
+  // combinations: equity-curve filter (5 → 3 positions while the last 10 trades are below 0R) + add to winners
+  r6c1: { ...R6, eqFilter: { n: 10, open: 3 }, pyr: 0.5 }, r6c2: { ...R6, eqFilter: { n: 10, open: 3 }, partialFrac: 0 },
+  r6c3: { ...R6, eqFilter: { n: 10, open: 3 }, pyr: 0.5, lockR: 1 / 3 }, r6c1m: { ...R6, eqFilter: { n: 10, open: 3 }, pyr: 0.5, makerExit: true },
+  n6c1: { ...R6nf, eqFilter: { n: 10, open: 3 }, pyr: 0.5 }, n6c2: { ...R6nf, eqFilter: { n: 10, open: 3 }, partialFrac: 0 },
+  n6c3: { ...R6nf, eqFilter: { n: 10, open: 3 }, pyr: 0.5, lockR: 1 / 3 }, n6c1m: { ...R6nf, eqFilter: { n: 10, open: 3 }, pyr: 0.5, makerExit: true },
+  r6c1h: { ...R6, eqFilter: { n: 10, open: 3 }, pyr: 0.5, pyrHot: true }, n6c1h: { ...R6nf, eqFilter: { n: 10, open: 3 }, pyr: 0.5, pyrHot: true },
+  r6c1hm: { ...R6, eqFilter: { n: 10, open: 3 }, pyr: 0.5, pyrHot: true, makerExit: true }, n6c1hm: { ...R6nf, eqFilter: { n: 10, open: 3 }, pyr: 0.5, pyrHot: true, makerExit: true },
+  r6eq10m2: { ...R6, eqFilter: { n: 10, open: 3 }, makerExit: true },
+});
+// Clean exit test: no position cap, no daily limit, no half risk, so every variant takes the same trades and only the exit
+// differs (no path noise). Compare avgR. x = without money flow, y = with past money flow. Names: xb (live exits),
+// xnp (no partial), x{add}_{lock} e.g. x50_20 = add 50% at +1R, stop to +0.20R.
+for (const [pre, base] of [['x', R6nf], ['y', R6]]) {
+  const B0 = { ...base, maxOpen: 99, dayLoss: 0, riskHalf: false };
+  VARIANTS[pre + 'b'] = B0; VARIANTS[pre + 'np'] = { ...B0, partialFrac: 0 };
+  for (const a of [30, 50, 70, 100]) for (const l of [0, 10, 20, 33, 50]) VARIANTS[`${pre}${a}_${l}`] = { ...B0, pyr: a / 100, lockR: l / 100 };
+  for (const l of [0, 10, 33, 50]) VARIANTS[`${pre}np_${l}`] = { ...B0, partialFrac: 0, lockR: l / 100 };
+}
+
 // Time Machine (lib/timemachine.js): pool of the coin's last `days` of 5m bars, rebuilt once a day.
 const tmCache = {};
 function tmCheck(coin, dir, T, stopPct, { days = 10, ...o } = {}) {
@@ -179,14 +220,15 @@ function slice(coin, tf, T, n = 150) {
 function run(S, { from, to }) {
   let balance = C.START, peak = C.START, maxDD = 0, feeSum = 0, swaps = 0, dayKey = -1, dayStart = C.START, blocked = 0, dayHit = false;
   const open = [], trades = [], cooldown = {}, stopRule = {};
-  const fill = (p, price, qty) => {
-    const d = p.dir === 'LONG' ? 1 : -1, f = price * (1 - d * C.SLIP);
-    const fees = (qty * p.entry + qty * f) * C.FEE, pnl = d * (f - p.entry) * qty - fees;
+  // maker = a resting limit order (take-profit, partial): maker fee, no slippage. Entry fee is p.feeIn (taker unless a limit entry).
+  const fill = (p, price, qty, maker = false) => {
+    const d = p.dir === 'LONG' ? 1 : -1, f = maker ? price : price * (1 - d * C.SLIP);
+    const fees = qty * p.entry * (p.feeIn ?? C.FEE) + qty * f * (maker ? MAKER : C.FEE), pnl = d * (f - p.entry) * qty - fees;
     p.realized += pnl; p.rSum += d * (f - p.entry) * qty / (p.qty0 * p.r); p.qty -= qty; balance += pnl; feeSum += fees;
   };
-  const close = (p, price, why, t) => {
-    fill(p, price, p.qty);
-    trades.push({ coin: p.coin, dir: p.dir, pnl: p.realized, R: p.rSum, why, t, openedAt: p.openedAt, sizePct: p.sizePct });
+  const close = (p, price, why, t, maker = false) => {
+    fill(p, price, p.qty, maker);
+    trades.push({ coin: p.coin, dir: p.dir, pnl: p.realized, R: p.rSum, why, t, openedAt: p.openedAt, sizePct: p.sizePct, agree: p.agree, flow: p.flow, riskX: p.riskX, added: !!p.added });
     open.splice(open.indexOf(p), 1); cooldown[p.coin] = t + (S.coolMin ?? C.COOLDOWN_MIN) * 6e4;
     const sh = S.stopRuleH || S.flow?.stopH; if (sh && p.rSum <= -0.8) stopRule[p.coin + p.dir] = t + sh * 3.6e6;
   };
@@ -205,8 +247,14 @@ function run(S, { from, to }) {
         if (c.t + 3e5 > T) break;
         let done = false;
         for (const a of stepPosition(p, c, p.atrS, S)) {
-          if (a.type === 'partial') fill(p, a.price, p.qty0 * a.frac);
-          if (a.type === 'close') { close(p, a.price, a.why, c.t + 3e5); done = true; }
+          if (a.type === 'partial') fill(p, a.price, p.qty0 * a.frac, !!S.makerExit);
+          if (a.type === 'add') {
+            // pyramid: buy more at +1R (market order), entry becomes the average price
+            const d = p.dir === 'LONG' ? 1 : -1, px = a.price * (1 + d * C.SLIP), q = p.qty0 * a.frac;
+            // averaged entry: entry * qty stays the total bought, so fill() charges the entry-side fee of both parts on close
+            p.entry = (p.entry * p.qty + px * q) / (p.qty + q); p.qty += q; p.added = true;
+          }
+          if (a.type === 'close') { const tp = a.why.startsWith('kâr al'); close(p, a.price, a.why, c.t + 3e5, tp && !!S.makerExit); done = true; }
         }
         if (done) break;
         p.lastCheck = c.t + 3e5;
@@ -221,7 +269,7 @@ function run(S, { from, to }) {
     for (const p of [...open]) {
       const r = rows.find(x => x.coin === p.coin);
       if (!r) continue;
-      if ((p.dir === 'LONG' ? r.shorts : r.longs) >= C.MIN_AGREE) close(p, r.price, 'sinyal döndü', T);
+      if (!S.noFlip && (p.dir === 'LONG' ? r.shorts : r.longs) >= (S.flipMin || C.MIN_AGREE) && !(S.flipKeepBe && p.be)) close(p, r.price, 'sinyal döndü', T);
     }
     const equity = balance + open.reduce((a, p) => { const r = rows.find(x => x.coin === p.coin); if (!r) return a; return a + (p.dir === 'LONG' ? 1 : -1) * (r.price - p.entry) * p.qty; }, 0);
     peak = Math.max(peak, equity); maxDD = Math.max(maxDD, (peak - equity) / peak * 100);
@@ -234,10 +282,15 @@ function run(S, { from, to }) {
     const btc = S.btcTf ? rows.find(x => x.coin === 'BTC')?.charts[S.btcTf]?.vote : null;
     const cands = rows.filter(r => r.dir && !open.some(p => p.coin === r.coin) && (cooldown[r.coin] || 0) <= T)
       .sort((a, b) => Math.max(b.longs, b.shorts) - Math.max(a.longs, a.shorts));
+    // Research 6: how many positions may be open. S.maxOpen overrides MAXOPEN; S.eqFilter = { n, open }: when the last n closed
+    // trades sum below 0R, at most `open` positions (trading the bot's own equity curve); S.maxDir: at most this many in one direction.
+    const maxBase = S.maxOpen || MAXO;
+    const maxNow = S.eqFilter && trades.length >= S.eqFilter.n && trades.slice(-S.eqFilter.n).reduce((a, x) => a + x.R, 0) < 0 ? Math.min(maxBase, S.eqFilter.open) : maxBase;
     for (const r of cands) {
       if (dayStop) { blocked++; break; }
       if (btc && r.coin !== 'BTC' && btc === (r.dir === 'LONG' ? 'SHORT' : 'LONG')) continue;
-      if (open.length >= MAXO && !S.swap) break;
+      if (open.length >= maxNow && !S.swap) break;
+      if (S.maxDir && open.filter(p => p.dir === r.dir).length >= S.maxDir) continue;
       const plan = planTrade(r.dir, r.price, slice(r.coin, '15m', T), slice(r.coin, '1H', T), S, { now: T, funding: fundAt(r.coin, T), fundingAvg: fundAvg(r.coin, T) });
       if (!plan.ok || (S.noLong && r.dir === 'LONG')) continue;
       const agree = Math.max(r.longs, r.shorts);
@@ -258,7 +311,7 @@ function run(S, { from, to }) {
         if (k4.length < S.mom.bars + 1 || (r.dir === 'LONG' ? 1 : -1) * (k4[k4.length - 1].c / k4[0].c - 1) <= S.mom.min) continue;
       }
       if (S.tm && tmCheck(r.coin, r.dir, T, plan.stopDist / r.price, S.tm).pT < S.tm.minP) continue;
-      if (open.length >= MAXO) {
+      if (open.length >= maxBase) {
         // live rule (learn.js isStale): replace a position 2h+ old, not at +1R, not in profit, whose own signal faded to <= 1 chart
         const q = Math.max(r.longs, r.shorts); // money flow is not known for the past, so the score is the chart count
         const stale = open.map(p => ({ p, row: rows.find(x => x.coin === p.coin) }))
@@ -268,7 +321,15 @@ function run(S, { from, to }) {
         if (!stale || q < S.swap) continue;
         close(stale.p, stale.row.price, 'zayıf pozisyon değiştirildi', T); swaps++;
       }
-      const p = newPosition({ coin: r.coin, dir: r.dir, price: r.price, stopDist: plan.stopDist, equity, risk: riskNow(), now: T, S });
+      // conviction tiers (lab 'lev' book): bigger risk and leverage cap on 4/4 charts with strong money flow
+      let riskX = 1, maxLev = C.MAX_LEV;
+      if (S.tier) {
+        const fl = flow ?? -9;
+        if (agree >= 4 && fl >= 3) [riskX, maxLev] = S.tier.top; else if (agree >= 4 && fl >= 2) [riskX, maxLev] = S.tier.mid;
+      }
+      const p = newPosition({ coin: r.coin, dir: r.dir, price: r.price, stopDist: plan.stopDist, equity, risk: riskNow() * riskX, now: T, S, maxLev });
+      Object.assign(p, { agree, flow, riskX });
+      if (S.pyrHot && maxNow < maxBase) p.noPyr = true;   // add to winners only while the equity filter is off (the bot is 'hot')
       if (S.maxSizePct && p.notional > equity * S.maxSizePct / 100) {
         const k = equity * S.maxSizePct / 100 / p.notional; p.qty *= k; p.qty0 = p.qty; p.notional *= k;
       }
@@ -304,5 +365,5 @@ for (const n of names) {
   const S = VARIANTS[n];
   const r = run(S, { from: start, to }), a = run(S, { from: start, to: half }), b = run(S, { from: half, to });
   console.log(n.padEnd(13), String(r.trades).padStart(5), String(r.win).padStart(6), String(r.pnlPct).padStart(7), String(r.maxDD).padStart(6), String(r.pf).padStart(6), String(r.avgR).padStart(7), String(r.longR).padStart(6), String(r.shortR).padStart(6), String(r.fees).padStart(6), `${r.swaps}(${r.swapR})`.padStart(9), '|', String(a.pnlPct).padStart(9), String(b.pnlPct).padStart(10));
-  if (process.env.DUMP === n) fs.writeFileSync(`${dir}/../trades_${n}.json`, JSON.stringify(r.list, null, 1));
+  if (process.env.DUMP === n) fs.writeFileSync(`${dir}/../trades_${dir.replace(/\/$/, "").split("/").pop()}_${n}.json`, JSON.stringify(r.list, null, 1));
 }
