@@ -13,8 +13,8 @@ def scan(coins: list, now: float, seen: dict) -> tuple[list, dict]:
     for c in coins:
         if not c.get('mint'):
             continue
-        if c['mint'] in seen:
-            no('daha önce incelendi'); continue
+        if now - seen.get(c['mint'], -1e9) < C.SCOUT_RECHECK_S:
+            no('az önce incelendi'); continue
         if c.get('complete'):
             no('eğriden mezun olmuş'); continue
         age = now - c['created'] if c.get('created') else None
@@ -30,7 +30,7 @@ def scan(coins: list, now: float, seen: dict) -> tuple[list, dict]:
         if m > C.SCOUT_MAX_MCAP:
             no('piyasa değeri yüksek'); continue
         # prefer coins that already climbed off the launch price but are far from graduation, a few minutes old
-        score = min(m / 15_000, 1) * 50 + (1 - abs(age - 300) / C.SCOUT_MAX_AGE_S) * 30 + c.get('socials', 0) * 7
+        score = min(m / 15_000, 1) * 50 + (1 - abs(age - 300) / C.SCOUT_MAX_AGE_S) * 30 + (c.get('socials') or 0) * 7
         out.append({**c, 'age': age, 'scout': round(score, 1)})
     out.sort(key=lambda c: -c['scout'])
     return out, drop

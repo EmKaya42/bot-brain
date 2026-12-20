@@ -85,7 +85,7 @@ a.lk{color:var(--txt);text-decoration:none;border-bottom:1px dotted #555}
       <button class="btn" id="exp">Dışa aktar</button>
       <button class="btn stop" id="reset">Sıfırla</button>
     </div>
-    <div class="note">Bot sadece bu sayfa açıkken çalışır: her 12 saniyede bir tur atar ve durumunu bu cihazda saklar. Gerçek emir yoktur; Route alım-satımı pump.fun eğrisinden (mezun coinlerde Jupiter teklifinden) ücretler, ağ ücreti ve gecikme payıyla hesaplar. Cüzdan veya anahtar kullanılmaz. Meme coinlerin çoğu sıfıra gider: buradaki sonuçlar gerçek parayla tekrarlanabilir demek değildir.</div>
+    <div class="note">Bot sadece bu sayfa açıkken çalışır: her 20 saniyede bir tur atar ve durumunu bu cihazda saklar. Gerçek emir yoktur; Route alım-satımı pump.fun eğrisinden (mezun coinlerde Jupiter teklifinden) ücretler, ağ ücreti ve gecikme payıyla hesaplar. Cüzdan veya anahtar kullanılmaz. Meme coinlerin çoğu sıfıra gider: buradaki sonuçlar gerçek parayla tekrarlanabilir demek değildir.</div>
     <div class="err" id="errs"></div>
   </div>
 
@@ -121,7 +121,7 @@ a.lk{color:var(--txt);text-decoration:none;border-bottom:1px dotted #555}
   </div>
 </div>
 <script>
-const KEY = 'pumpbot:v1', HKEY = 'pumpbot:eq', VKEY = 'pumpbot:view', EVERY = 12000;
+const KEY = 'pumpbot:v1', HKEY = 'pumpbot:eq', VKEY = 'pumpbot:view', EVERY = 20000;
 const $ = id => document.getElementById(id);
 const esc = s => String(s ?? '').replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
 const usd = (x, d = 2) => x == null ? '—' : (x < 0 ? '−$' : '$') + Math.abs(x).toFixed(d);

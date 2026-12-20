@@ -93,7 +93,7 @@ def tick(st: dict | None, src, now: float | None = None) -> tuple[dict, dict]:
         st['day'] = {'d': day, 'eq': s0['equity']}
     st['peak'] = max(st['peak'], s0['equity'])
     st['max_dd'] = max(st['max_dd'], (st['peak'] - s0['equity']) / st['peak'])
-    st['seen'] = {m: t for m, t in st['seen'].items() if t > now - 3 * 3600}
+    st['seen'] = {m: t for m, t in st['seen'].items() if t > now - C.SCOUT_MAX_AGE_S - 600}
 
     # ---- Scout
     coins = src.new_coins()
@@ -111,6 +111,9 @@ def tick(st: dict | None, src, now: float | None = None) -> tuple[dict, dict]:
             full = src.coin(c['mint']) if c.get('src') != 'pump.fun' else None
             c2 = {**c, **{k: v for k, v in (full or {}).items() if v is not None}}
             trs, ks = src.trades(c2), src.candles(c2, sol)
+            if not c2.get('creator'):
+                c2['creator'] = check_mod.guess_creator(c2, trs)
+                c2['creator_guess'] = bool(c2['creator'])
             return c2, trs, ks, src.creator_coins(c2.get('creator')), src.top_holders(c2['mint'])
         for c, trs, ks, hist, hold in parallel(study, top):
             tp = tape_mod.analyze(trs, ks, now, c.get('creator'))

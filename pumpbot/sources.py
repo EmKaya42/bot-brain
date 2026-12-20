@@ -5,7 +5,12 @@ Every getter returns plain dicts (JSON-safe) or None/[] when a source fails, so 
 
 Normalised shapes
   coin:    {mint, name, symbol, creator, created (unix s), mcap_usd, v_sol, v_tok, real_sol (raw ints or None),
-            complete, socials (0–3), pool (GeckoTerminal pool address or None), src}
+            complete, socials (0–3, None = unknown), pool (GeckoTerminal pool address or None), price_usd, src}
+
+What answers from a cloud server (probed Dec 2026): pump.fun's public API only serves `coins/currently-live`
+(livestreams, mostly old coins), so the list, trades and K-line come from GeckoTerminal, coin details and socials from
+DexScreener, prices and quotes from Jupiter. Public Solana RPCs refuse cloud IPs. The pump.fun calls stay first in line
+and park themselves for 15 minutes after a "not here" answer, so they cost nothing while down.
   trade:   {t (unix s), buy (bool), sol (float SOL), tokens (float whole tokens), user, sig}
   candle:  {t, o, h, l, c, v}  price in USD per whole token, 1-minute candles, oldest first
 """
@@ -79,6 +84,21 @@ class Source:
     def quote(self, in_mint: str, out_mint: str, amount_raw: int) -> dict | None: return None
 
 
+# Per-process memory. Vercel reuses a warm instance for many requests, so this spares the rate-limited free APIs
+# (GeckoTerminal allows ~30 calls a minute) and skips endpoints that answered "gone" for a while.
+_CACHE: dict = {}      # key -> (expires, value)
+_DEAD: dict = {}       # endpoint kind -> retry after (unix s)
+DEAD_FOR_S = 15 * 60
+COOL_429_S = 40
+
+
+def _num_code(e) -> int | None:
+    try:
+        return int(str(e).split()[0])
+    except (ValueError, IndexError):
+        return None
+
+
 class LiveSource(Source):
     def __init__(self, deadline: float | None = None):
         self.deadline = deadline or time.time() + 40
@@ -86,19 +106,38 @@ class LiveSource(Source):
         self.used: dict[str, int] = {}
         self._sol = None
 
-    def _get(self, name, url, headers=None):
-        if time.time() > self.deadline:
+    def _get(self, name, url, headers=None, kind=None, ttl=0):
+        """kind: an endpoint family; a 4xx "not here" answer parks it for DEAD_FOR_S, a 429 parks the host briefly."""
+        now = time.time()
+        if ttl and url in _CACHE and _CACHE[url][0] > now:
+            return _CACHE[url][1]
+        for k in (kind, name):
+            if k and _DEAD.get(k, 0) > now:
+                return None
+        if now > self.deadline:
             self.errors.append(f'{name}: süre doldu')
             return None
         try:
             r = get_json(url, headers)
-            self.used[name] = self.used.get(name, 0) + 1
-            return r
         except HttpError as e:
+            code = _num_code(e)
+            if code == 429:
+                _DEAD[name] = now + COOL_429_S
+            elif kind and code in (400, 403, 404, 410, 451, 530):
+                _DEAD[kind] = now + DEAD_FOR_S
             self.errors.append(f'{name}: {e}')
             return None
+        self.used[name] = self.used.get(name, 0) + 1
+        if ttl:
+            _CACHE[url] = (now + ttl, r)
+            if len(_CACHE) > 400:
+                for key in sorted(_CACHE, key=lambda u: _CACHE[u][0])[:200]:
+                    _CACHE.pop(key, None)
+        return r
 
     def _rpc(self, method, params):
+        if _DEAD.get('solana-rpc', 0) > time.time():
+            return None
         for url in RPCS:
             if time.time() > self.deadline:
                 return None
@@ -111,29 +150,20 @@ class LiveSource(Source):
                 self.used['solana-rpc'] = self.used.get('solana-rpc', 0) + 1
                 return r['result']
             self.errors.append(f'solana-rpc: {((r or {}).get("error") or {}).get("message", "boş yanıt")[:60]}')
+        _DEAD['solana-rpc'] = time.time() + DEAD_FOR_S      # public RPCs refuse cloud servers; don't keep paying for it
         return None
-
-    def creator_of(self, mint):
-        """Fee payer of the mint's first transaction = the wallet that launched it (fresh coins only)."""
-        sigs = self._rpc('getSignaturesForAddress', [mint, {'limit': 1000}])
-        if not isinstance(sigs, list) or not sigs or len(sigs) >= 1000:
-            return None
-        tx = self._rpc('getTransaction', [sigs[-1]['signature'], {'maxSupportedTransactionVersion': 0, 'encoding': 'json'}])
-        keys = (((tx or {}).get('transaction') or {}).get('message') or {}).get('accountKeys') or []
-        k = keys[0] if keys else None
-        return k.get('pubkey') if isinstance(k, dict) else k
 
     # --- prices
     def sol_usd(self):
         if self._sol:
             return self._sol
-        r = self._get('jupiter', f'{JUP}/price/v3?ids={SOL_MINT}')
+        r = self._get('jupiter', f'{JUP}/price/v3?ids={SOL_MINT}', ttl=20)
         px = _num(((r or {}).get(SOL_MINT) or {}).get('usdPrice'))
         if not px:
-            r = self._get('binance', 'https://data-api.binance.vision/api/v3/ticker/price?symbol=SOLUSDT')
+            r = self._get('binance', 'https://data-api.binance.vision/api/v3/ticker/price?symbol=SOLUSDT', ttl=20)
             px = _num((r or {}).get('price'))
         if not px:
-            r = self._get('coingecko', 'https://api.coingecko.com/api/v3/simple/price?ids=solana&vs_currencies=usd')
+            r = self._get('coingecko', 'https://api.coingecko.com/api/v3/simple/price?ids=solana&vs_currencies=usd', ttl=30)
             px = _num(((r or {}).get('solana') or {}).get('usd'))
         self._sol = px
         return px
@@ -141,7 +171,8 @@ class LiveSource(Source):
     # --- Scout data
     def new_coins(self):
         sol = self.sol_usd()
-        r = self._get('pump.fun', f'{PUMP}/coins?offset=0&limit=50&sort=created_timestamp&order=DESC&includeNsfw=false', PUMP_HDR)
+        r = self._get('pump.fun', f'{PUMP}/coins?offset=0&limit=50&sort=created_timestamp&order=DESC&includeNsfw=false',
+                      PUMP_HDR, kind='pump-list', ttl=8)
         if isinstance(r, dict):
             r = r.get('coins') or r.get('data')
         if isinstance(r, list) and r:
@@ -150,35 +181,60 @@ class LiveSource(Source):
 
     def _gt_new_pools(self, sol):
         out = []
-        for page in (1, 2):
-            r = self._get('geckoterminal', f'{GT}/networks/solana/new_pools?page={page}&include=base_token,dex')
-            for p in (r or {}).get('data', []):
-                rel = p.get('relationships', {})
-                if (rel.get('dex', {}).get('data') or {}).get('id') not in ('pump-fun', 'pumpfun'):
-                    continue
-                a = p.get('attributes', {})
-                mint = ((rel.get('base_token', {}).get('data') or {}).get('id') or '').replace('solana_', '')
-                out.append({'mint': mint, 'name': (a.get('name') or '').split(' / ')[0][:40], 'symbol': '',
-                            'creator': None, 'created': _ts(a.get('pool_created_at')),
-                            'mcap_usd': _num(a.get('market_cap_usd')) or _num(a.get('fdv_usd')),
-                            'v_sol': None, 'v_tok': None, 'real_sol': None, 'complete': False, 'socials': 0,
-                            'pool': a.get('address'), 'price_usd': _num(a.get('base_token_price_usd')),
-                            'src': 'geckoterminal'})
+        r = self._get('geckoterminal', f'{GT}/networks/solana/new_pools?page=1&include=base_token,dex', ttl=20)
+        toks = {t.get('id'): t.get('attributes', {}) for t in (r or {}).get('included', []) if t.get('type') == 'token'}
+        for p in (r or {}).get('data', []):
+            rel = p.get('relationships', {})
+            if (rel.get('dex', {}).get('data') or {}).get('id') not in ('pump-fun', 'pumpfun'):
+                continue
+            a = p.get('attributes', {})
+            tid = (rel.get('base_token', {}).get('data') or {}).get('id') or ''
+            mint = tid.replace('solana_', '')
+            px_sol = _num(a.get('base_token_price_native_currency'))
+            cs = curve.state_from_price(px_sol) or {}
+            mcap = (curve.mcap_sol(cs['v_sol'], cs['v_tok']) * sol) if cs and sol else (
+                _num(a.get('market_cap_usd')) or _num(a.get('fdv_usd')))
+            out.append({'mint': mint, 'name': (a.get('name') or '').split(' / ')[0][:40],
+                        'symbol': (toks.get(tid, {}).get('symbol') or '')[:16],
+                        'creator': None, 'created': _ts(a.get('pool_created_at')), 'mcap_usd': mcap,
+                        'v_sol': cs.get('v_sol'), 'v_tok': cs.get('v_tok'), 'real_sol': cs.get('real_sol'),
+                        'complete': False, 'socials': None, 'pool': a.get('address'),
+                        'price_usd': _num(a.get('base_token_price_usd')), 'src': 'geckoterminal'})
         return out
 
     def coin(self, mint):
-        r = self._get('pump.fun', f'{PUMP}/coins/{mint}', PUMP_HDR)
-        return norm_pump_coin(r, self.sol_usd()) if isinstance(r, dict) and r.get('mint') else None
+        r = self._get('pump.fun', f'{PUMP}/coins/{mint}', PUMP_HDR, kind='pump-coin', ttl=5)
+        if isinstance(r, dict) and r.get('mint'):
+            return norm_pump_coin(r, self.sol_usd())
+        return self._dexscreener(mint)
+
+    def _dexscreener(self, mint):
+        r = self._get('dexscreener', f'https://api.dexscreener.com/latest/dex/tokens/{mint}', ttl=8)
+        pairs = [p for p in (r or {}).get('pairs') or [] if (p.get('baseToken') or {}).get('address') == mint]
+        if not pairs:
+            return None
+        p = max(pairs, key=lambda p: _num((p.get('liquidity') or {}).get('usd'), 0) or _num(p.get('marketCap'), 0) or 0)
+        on_curve = p.get('dexId') in ('pumpfun', 'pump-fun')
+        cs = (curve.state_from_price(_num(p.get('priceNative'))) or {}) if on_curve else {}
+        info = p.get('info') or {}
+        return {'mint': mint, 'name': ((p.get('baseToken') or {}).get('name') or '')[:40],
+                'symbol': ((p.get('baseToken') or {}).get('symbol') or '')[:16], 'creator': None,
+                'created': _ts(p.get('pairCreatedAt')), 'mcap_usd': _num(p.get('marketCap')) or _num(p.get('fdv')),
+                'v_sol': cs.get('v_sol'), 'v_tok': cs.get('v_tok'), 'real_sol': cs.get('real_sol'),
+                'complete': not on_curve, 'socials': min(3, len(info.get('socials') or []) + len(info.get('websites') or [])),
+                'pool': p.get('pairAddress') if not on_curve else None, 'price_usd': _num(p.get('priceUsd')),
+                'src': 'dexscreener'}
 
     # --- Tape data
     def trades(self, coin):
-        r = self._get('pump.fun', f'{PUMP}/trades/all/{coin["mint"]}?limit=200&offset=0&minimumSize=0', PUMP_HDR)
+        r = self._get('pump.fun', f'{PUMP}/trades/all/{coin["mint"]}?limit=200&offset=0&minimumSize=0', PUMP_HDR,
+                      kind='pump-trades', ttl=6)
         if isinstance(r, list) and r:
             return sorted((norm_pump_trade(t) for t in r), key=lambda x: x['t'] or 0)
         pool = coin.get('pool') or self._gt_pool(coin['mint'])
         if not pool:
             return []
-        r = self._get('geckoterminal', f'{GT}/networks/solana/pools/{pool}/trades')
+        r = self._get('geckoterminal', f'{GT}/networks/solana/pools/{pool}/trades', ttl=10)
         out = []
         for d in (r or {}).get('data', []):
             a = d.get('attributes', {})
@@ -190,26 +246,28 @@ class LiveSource(Source):
         return sorted(out, key=lambda x: x['t'] or 0)
 
     def _gt_pool(self, mint):
-        r = self._get('geckoterminal', f'{GT}/networks/solana/tokens/{mint}/pools?page=1')
+        r = self._get('geckoterminal', f'{GT}/networks/solana/tokens/{mint}/pools?page=1', ttl=600)
         pools = (r or {}).get('data') or []
         return pools[0].get('attributes', {}).get('address') if pools else None
 
     # --- K-line
     def candles(self, coin, sol_usd):
-        r = self._get('pump.fun', f'{PUMP}/candlesticks/{coin["mint"]}?offset=0&limit=120&timeframe=1', PUMP_HDR)
+        r = self._get('pump.fun', f'{PUMP}/candlesticks/{coin["mint"]}?offset=0&limit=120&timeframe=1', PUMP_HDR,
+                      kind='pump-candles', ttl=6)
         if isinstance(r, list) and r:
             ks = [{'t': _ts(k.get('timestamp')), 'o': _num(k.get('open')), 'h': _num(k.get('high')),
                    'l': _num(k.get('low')), 'c': _num(k.get('close')), 'v': _num(k.get('volume'), 0)} for k in r]
             ks = [k for k in ks if k['t'] and k['c']]
             return sorted(to_usd(ks, coin, sol_usd), key=lambda k: k['t'])
-        # no candle service: build the 1-minute K-line from the trade list (same trades the Tape reads)
+        # no candle service: build the 1-minute K-line from the trade list (same trades the Tape reads; cached)
         return candles_from_trades(self.trades(coin), sol_usd)
 
     # --- Check data
     def creator_coins(self, creator):
         if not creator:
             return None
-        r = self._get('pump.fun', f'{PUMP}/coins/user-created-coins/{creator}?offset=0&limit=50&includeNsfw=true', PUMP_HDR)
+        r = self._get('pump.fun', f'{PUMP}/coins/user-created-coins/{creator}?offset=0&limit=50&includeNsfw=true',
+                      PUMP_HDR, kind='pump-creator', ttl=300)
         if isinstance(r, dict):
             r = r.get('coins') or r.get('data')
         if not isinstance(r, list):

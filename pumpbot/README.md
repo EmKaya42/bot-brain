@@ -42,6 +42,15 @@
 Bir kaynak çökerse tur devam eder; hata panelde görünür.
 
 ## Çalıştırma
-- Panel: `/pump.html`. Sayfa açıkken 12 sn'de bir `POST /api/pump {state}` gönderir; durum tarayıcıda (localStorage) saklanır.
+- Panel: `/pump.html`. Sayfa açıkken 20 sn'de bir `POST /api/pump {state}` gönderir; durum tarayıcıda (localStorage) saklanır.
 - Kaynak kontrolü: `GET /api/pump?probe=1`.
 - Testler: `python3 -m pytest -q pumpbot/tests` (sahte piyasa, ağ gerekmez).
+
+## Veri kaynakları (Aralık 2026 denemesi)
+Vercel sunucusundan denendi: pump.fun'un herkese açık API'si artık yalnızca `coins/currently-live` (canlı yayın yapan, çoğu eski coinler) veriyor; yeni coin listesi, işlemler, mumlar ve geliştirici geçmişi 404 dönüyor. Genel Solana RPC'leri bulut adreslerini reddediyor. Bu yüzden:
+- Scout: GeckoTerminal `new_pools` (dex = pump-fun). Eğri rezervleri fiyattan hesaplanır (`curve.state_from_price`, k sabit).
+- Tape ve K-line: GeckoTerminal havuz işlemleri; 1 dakikalık mumlar işlemlerden üretilir.
+- Coin ayrıntısı ve sosyal hesaplar: DexScreener.
+- Check: geliştirici cüzdanı, açılış anındaki ilk alımdan tahmin edilir; sahip dağılımı işlemlerden hesaplanır (cüzdanlar arası transferler görünmez). Geliştiricinin önceki coinleri okunamıyor.
+- Route: eğri matematiği, gerekirse Jupiter teklifi.
+- pump.fun adresleri yine ilk sırada denenir; "yok" yanıtı veren adres 15 dakika beklemeye alınır. GeckoTerminal dakikada ~30 istek sınırı için yanıtlar kısa süre önbellekte tutulur.

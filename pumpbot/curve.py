@@ -45,3 +45,17 @@ def buy_impact(v_sol: int, v_tok: int, sol_in: int) -> float:
     if tok == 0:
         return float('inf')
     return (sol_in / tok) / (v_sol / v_tok) - 1
+
+
+def state_from_price(px_sol: float) -> dict | None:
+    """Curve reserves from the spot price alone (SOL per whole token). The virtual product k never changes on the curve,
+    so price p = v_sol/v_tok and k = v_sol·v_tok give v_sol = √(k·p). Lets Route use exact curve math when the data
+    source only reports a price (GeckoTerminal, DexScreener)."""
+    if not px_sol or px_sol <= 0:
+        return None
+    p_raw = px_sol * LAMPORTS / TOKEN_UNIT           # lamports per raw token unit
+    v_sol = int((INIT_V_SOL * INIT_V_TOK * p_raw) ** 0.5)
+    if v_sol < INIT_V_SOL * 0.98:
+        return None                                  # below the launch price: not a curve price
+    v_tok = INIT_V_SOL * INIT_V_TOK // v_sol
+    return {'v_sol': v_sol, 'v_tok': v_tok, 'real_sol': max(0, v_sol - INIT_V_SOL)}

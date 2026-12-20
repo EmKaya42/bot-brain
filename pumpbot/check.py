@@ -4,13 +4,36 @@ from . import config as C
 SUPPLY = 1_000_000_000  # whole tokens
 
 
+def sees_start(coin: dict, trades: list) -> bool:
+    """True when the trade list reaches back to the launch (so first-second buys and balances can be judged)."""
+    return bool(trades and coin.get('created') and trades[0].get('t') and trades[0]['t'] <= coin['created'] + 10)
+
+
+def guess_creator(coin: dict, trades: list) -> str | None:
+    """No launch data? The developer's own buy rides in the create transaction, so the first buy at launch time is
+    almost always the developer's wallet."""
+    if coin.get('creator') or not sees_start(coin, trades):
+        return coin.get('creator')
+    first = trades[0]
+    return first.get('user') if first.get('buy') and first['t'] <= coin['created'] + 2 else None
+
+
+def holders_from_trades(trades: list) -> list:
+    """Balances rebuilt from every trade since launch (wallet transfers are missed, so this is an estimate)."""
+    bal: dict[str, float] = {}
+    for t in trades:
+        if t.get('user'):
+            bal[t['user']] = bal.get(t['user'], 0.0) + (t['tokens'] if t['buy'] else -t['tokens'])
+    return sorted(({'address': a, 'amount': v} for a, v in bal.items() if v > 0), key=lambda h: -h['amount'])
+
+
 def analyze(coin: dict, trades: list, creator_coins: list | None, holders: list | None) -> dict:
     risk, flags, reject = 0, [], None
     creator = coin.get('creator')
 
     # 1. past launches from the same wallet
     if creator_coins is None:
-        risk += 10; flags.append('geliştirici geçmişi okunamadı')
+        risk += 5; flags.append('geliştirici geçmişi okunamadı')
         prior = None
     else:
         prior = [c for c in creator_coins if c.get('mint') != coin.get('mint')]
@@ -28,7 +51,7 @@ def analyze(coin: dict, trades: list, creator_coins: list | None, holders: list 
 
     # 2. snipers: buys in the first seconds (only judgeable if we see the start of the trade list)
     snipe_pct, snipers = None, 0
-    if trades and coin.get('created') and trades[0]['t'] and trades[0]['t'] <= coin['created'] + 10:
+    if sees_start(coin, trades):
         early = [t for t in trades if t['buy'] and t['t'] <= coin['created'] + C.CHECK_SNIPE_WINDOW_S and t.get('user') != creator]
         snipers = len({t['user'] for t in early})
         snipe_pct = sum(t['tokens'] for t in early) / SUPPLY * 100
@@ -41,6 +64,8 @@ def analyze(coin: dict, trades: list, creator_coins: list | None, holders: list 
 
     # 3. developer's own buys and sells
     dev_pct, dev_sold = None, False
+    if creator and coin.get('creator_guess'):
+        flags.append('geliştirici cüzdanı ilk alımdan tahmin')
     if creator and trades:
         mine = [t for t in trades if t.get('user') == creator]
         dev_pct = max(0.0, sum(t['tokens'] if t['buy'] else -t['tokens'] for t in mine)) / SUPPLY * 100
@@ -51,20 +76,24 @@ def analyze(coin: dict, trades: list, creator_coins: list | None, holders: list 
             risk += 20; flags.append(f'geliştirici arzın %{dev_pct:.0f}\'ini tutuyor')
 
     # 4. supply spread (largest account = bonding curve, left out)
-    top10 = None
+    top10, est = None, False
+    if holders is None and sees_start(coin, trades):
+        holders, est = holders_from_trades(trades), True
     if holders is None:
         risk += 10; flags.append('sahip dağılımı okunamadı')
     elif len(holders) > 1:
-        rest = sorted((h['amount'] for h in holders), reverse=True)[1:11]
+        # on-chain list: the largest account is the bonding curve itself, left out; the trade estimate has no curve row
+        rest = sorted((h['amount'] for h in holders), reverse=True)[0 if est else 1:][:10]
         top10 = sum(rest) / SUPPLY * 100
+        note = ' (işlemlerden tahmin)' if est else ''
         if top10 > C.CHECK_MAX_TOP10_PCT:
-            reject = reject or f'ilk 10 cüzdan arzın %{top10:.0f}\'ini tutuyor'
+            reject = reject or f'ilk 10 cüzdan arzın %{top10:.0f}\'ini tutuyor{note}'
         elif top10 > 25:
-            risk += 15; flags.append(f'ilk 10 cüzdan %{top10:.0f}')
+            risk += 15; flags.append(f'ilk 10 cüzdan %{top10:.0f}{note}')
         else:
-            flags.append(f'ilk 10 cüzdan %{top10:.0f}')
+            flags.append(f'ilk 10 cüzdan %{top10:.0f}{note}')
 
-    if not coin.get('socials'):
+    if coin.get('socials') == 0:
         risk += 10; flags.append('sosyal hesap yok')
 
     risk = max(0, min(100, risk))
