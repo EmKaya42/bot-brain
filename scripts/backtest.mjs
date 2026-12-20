@@ -228,7 +228,7 @@ function run(S, { from, to }) {
   };
   const close = (p, price, why, t, maker = false) => {
     fill(p, price, p.qty, maker);
-    trades.push({ coin: p.coin, dir: p.dir, pnl: p.realized, R: p.rSum, why, t, openedAt: p.openedAt, sizePct: p.sizePct, agree: p.agree, flow: p.flow, riskX: p.riskX, added: !!p.added, choppy: !!p.choppy });
+    trades.push({ coin: p.coin, dir: p.dir, pnl: p.realized, R: p.rSum, why, t, openedAt: p.openedAt, sizePct: p.sizePct, agree: p.agree, flow: p.flow, riskX: p.riskX, added: !!p.added, choppy: !!p.choppy, ext15: p.ext15, ext1h: p.ext1h });
     open.splice(open.indexOf(p), 1); cooldown[p.coin] = t + (S.coolMin ?? C.COOLDOWN_MIN) * 6e4;
     const sh = S.stopRuleH || S.flow?.stopH; if (sh && p.rSum <= -0.8) stopRule[p.coin + p.dir] = t + sh * 3.6e6;
   };
@@ -342,7 +342,10 @@ function run(S, { from, to }) {
         if (agree >= 4 && fl >= 3) [riskX, maxLev] = S.tier.top; else if (agree >= 4 && fl >= 2) [riskX, maxLev] = S.tier.mid;
       }
       const p = newPosition({ coin: r.coin, dir: r.dir, price: r.price, stopDist: plan.stopDist, equity, risk: riskNow() * riskX * (choppy && S.regime.risk ? S.regime.risk : 1), now: T, S, maxLev });
-      Object.assign(p, { agree, flow, riskX, choppy });
+      // Research 8: how stretched the entry is: distance from the 15m and 1H EMA20 in ATRs (in the trade's direction)
+      const extOf = (k, a) => { if (!k || k.length < 21 || !a) return null; let e = k[0].c; const m = 2 / 21; for (const c of k) e = c.c * m + e * (1 - m); return +((r.dir === 'LONG' ? 1 : -1) * (r.price - e) / a).toFixed(2); };
+      const k1h = slice(r.coin, '1H', T, 60);
+      Object.assign(p, { agree, flow, riskX, choppy, ext15: extOf(slice(r.coin, '15m', T, 60), plan.atrS), ext1h: extOf(k1h, atr(k1h, 14)) });
       if (S.pyrHot && maxNow < maxBase) p.noPyr = true;   // add to winners only while the equity filter is off (the bot is 'hot')
       if (S.maxSizePct && p.notional > equity * S.maxSizePct / 100) {
         const k = equity * S.maxSizePct / 100 / p.notional; p.qty *= k; p.qty0 = p.qty; p.notional *= k;

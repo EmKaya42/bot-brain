@@ -452,3 +452,9 @@ Not: backtest'in 1x riski artık `LAB_RISK` (%1); canlı bot %2'ye çıktıktan 
 - Pozisyon sınırı yarım riskten kötü.
 Karar: laboratuvara **rej** defteri ("Yatay piyasada yarım risk", ER<0.2 → risk ×0.5). 30 işlemden sonra ctrl ile karşılaştır; ana bota sadece kurala göre.
 Canlı: motor BTC'nin 4H ER'sini hesaplıyor (cache.BTC['4H'].er); 20 Ara 15:00 civarında 0.162 = yatay.
+
+## Araştırma 8a: "çok emin" işlemler geç mi giriyor? (20 Aralık 2026)
+Etiket testi (kural değişmeden): girişte fiyatın EMA20'den uzaklığı (ATR cinsinden, işlem yönünde), 15m ve 1H. Canlı kurallar (eq10 + maker), 5 set.
+- Uzaklık ile sonuç arasında tutarlı ilişki yok. 1H'de 1.5–2.5 ATR grubu d3/dall/d4/d90'da en iyi, d5'te eksi. 15m'de en uzak grup (>3.5 ATR) d3/dall/d4'te iyi, d5/d90'da kötü.
+- "Çok emin" (4/4 + akış ≥3) işlemler diğerlerinden daha uzak DEĞİL (1H 2.5 vs 2.8–2.9 ATR). Yine en kötü grup: d3 +0.01R, dall −0.09R; diğerleri +0.12/+0.13R.
+Sonuç: "geç giriş" açıklaması tutmadı; uzaklık filtresi eklenmedi. Muhtemel açıklama: çok güçlü para akışı kalabalık pozisyon demek (fonlama/OI yüksek), sonra tersine dönüyor. Sıradaki: akış bileşenlerini (fonlama, OI değişimi, alış oranı) tek tek etiketle.
