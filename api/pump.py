@@ -20,6 +20,48 @@ from pumpbot.sources import LiveSource, SOL_MINT     # noqa: E402
 MAX_BODY = 400_000
 
 
+URLS = [  # fixed list (no user-supplied URLs: this endpoint must not become an open proxy)
+    'https://frontend-api-v3.pump.fun/coins/latest',
+    'https://frontend-api-v3.pump.fun/coins/currently-live?offset=0&limit=10&includeNsfw=false',
+    'https://frontend-api-v3.pump.fun/coins?offset=0&limit=10&sort=created_timestamp&order=DESC',
+    'https://frontend-api-v3.pump.fun/coins/{mint}',
+    'https://frontend-api-v3.pump.fun/trades/all/{mint}?limit=20&offset=0',
+    'https://frontend-api-v3.pump.fun/trades/latest',
+    'https://frontend-api-v3.pump.fun/candlesticks/{mint}?offset=0&limit=50&timeframe=1',
+    'https://frontend-api-v3.pump.fun/coins/user-created-coins/{creator}?offset=0&limit=10&includeNsfw=true',
+    'https://frontend-api-v2.pump.fun/coins?offset=0&limit=10&sort=created_timestamp&order=DESC',
+    'https://frontend-api.pump.fun/coins?offset=0&limit=10&sort=created_timestamp&order=DESC',
+    'https://swap-api.pump.fun/v2/coins/{mint}/candles?interval=1m&limit=50&currency=USD',
+    'https://advanced-api-v2.pump.fun/coins/list?sortBy=creationTime&limit=10',
+    'https://api.dexscreener.com/latest/dex/tokens/{mint}',
+]
+RPCS = ['https://solana-rpc.publicnode.com', 'https://api.mainnet-beta.solana.com', 'https://solana.drpc.org']
+
+
+def probe_urls(mint, creator):
+    import urllib.request
+    out = {}
+    for u in URLS:
+        url = u.replace('{mint}', mint or '').replace('{creator}', creator or '')
+        t0 = time.time()
+        try:
+            req = urllib.request.Request(url, headers={'User-Agent': 'Mozilla/5.0', 'Accept': 'application/json',
+                                                       'Origin': 'https://pump.fun', 'Referer': 'https://pump.fun/'})
+            with urllib.request.urlopen(req, timeout=6) as r:
+                body = r.read(600).decode('utf-8', 'replace')
+                out[u] = f'{r.status} {round((time.time() - t0) * 1000)}ms {body[:300]}'
+        except Exception as e:  # noqa: BLE001
+            out[u] = f'{getattr(e, "code", type(e).__name__)}'
+    for rpc in RPCS:
+        try:
+            from pumpbot.net import post_json
+            r = post_json(rpc, {'jsonrpc': '2.0', 'id': 1, 'method': 'getTokenLargestAccounts', 'params': [mint]})
+            out[rpc] = str(r)[:200]
+        except Exception as e:  # noqa: BLE001
+            out[rpc] = str(e)
+    return out
+
+
 def probe():
     out = {}
     src = LiveSource(time.time() + 30)
@@ -60,6 +102,11 @@ class handler(BaseHTTPRequestHandler):
         q = parse_qs(urlparse(self.path).query)
         if q.get('probe'):
             return self._send(200, probe())
+        if q.get('urls'):
+            mint = (q.get('mint') or ['DpA5ZzxKJ6dy7x6gmed4mvk5bVZsY5H2ozZ2ebmMpump'])[0]
+            if not mint.isalnum() or len(mint) > 50:
+                return self._send(400, {'error': 'mint'})
+            return self._send(200, probe_urls(mint, ''))
         return self._send(200, {'ok': True, 'paper': True, 'start_usd': C.START_USD, 'state': new_state()})
 
     def do_POST(self):
