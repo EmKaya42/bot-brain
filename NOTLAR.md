@@ -353,3 +353,13 @@ Kullanıcı istedi: emin olunan sinyallerde kaldıracı yükselt, güzel kâr ge
   En büyük düşüşü %25'i aşarsa kademeler küçültülür.
 - **Sahte veri testi:** kademeler doğru büyüklükte açıldı (30$/20$/10$ risk). 4/4 + akış 3 ama balina ters
   olan işlem "emin"e düştü. +2R'de tamamı kapandı (+1.47R, ücretler dahil). Düşüş koruması ve 8x tavanı çalıştı.
+
+## Laboratuvar: yüksek kaldıraç defteri `lev30` (20 Ara 2026)
+Kullanıcı isteği: emin olunan işlemlere 30x gibi gerçek kaldıraç, diğerlerine biraz daha az. `lev` defteri hesap kaldıracını en fazla 5x yapıyordu; bu defter borsadaki gibi ayrı teminatlı (izole) çalışır.
+- Kademeler: çok emin (4/4 + akış ≥3, balina ters değil) 30x, teminat bakiyenin %10'u → pozisyon bakiyenin 3 katı · emin (4/4 + akış ≥2) 20x, %7 · diğer 10x, %4.
+- Likidasyon: giriş ± giriş × (1/kaldıraç − %0.5). 30x'te ~%2.8, 20x'te ~%4.5, 10x'te ~%9.5 ters hareket. Fiyat buraya gelirse teminatın tamamı + ücret gider (iflas fiyatından kapanır).
+- Stop: strateji stopu ile likidasyon fiyatından yakın olanı. Çıkış `lev` ile aynı: +1R'de yarısı, stop +0.5R, iz süren stop 1.5 ATR, +2R'de tamamı.
+- Sınırlar: toplam teminat bakiyenin en fazla %40'ı (en fazla 4 tane 30x) · günlük kayıp limiti %10 · zirveden %25 düşüşte %12'nin altına inene kadar hepsi 10x/%4.
+- Beklenti: 30x'te tek likidasyon bakiyenin ~%10'u; 2R kâr ~%17. Bu coinlerde günlük %3 hareket olağan, likidasyon sık olabilir. Fonlama ücreti hesaba katılmıyor (pozisyonlar kısa süreli).
+- Test (yerel): 30x pozisyon %3 düşüşte likide oldu (−$103.82), 1% stoplu 30x pozisyon 2R'de +$41.05 kapandı, düşüş koruması 10x'e indirdi, teminat sınırı 4 × $100'de durdu.
+- Karar: 30 işlemden sonra ctrl, x3 ve lev ile karşılaştırılır. Defter zirveden %50 düşerse kademeler küçültülür (30x→20x).
