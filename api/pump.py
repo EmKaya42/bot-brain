@@ -2,6 +2,7 @@
 
 POST {"state": {...} | null}  → runs Exit → Scout → Check/Tape → Brain → Risk → Route, returns {"state", "view"}.
      The panel (/pump.html) keeps the state in the browser and calls this every few seconds while it is open.
+GET  ?dry=1                   → one tick on a fresh state (nothing kept).
 GET  ?probe=1                 → which data sources answer from this server (pump.fun, GeckoTerminal, Solana RPC, Jupiter).
 """
 import json
@@ -102,6 +103,12 @@ class handler(BaseHTTPRequestHandler):
         q = parse_qs(urlparse(self.path).query)
         if q.get('probe'):
             return self._send(200, probe())
+        if q.get('dry'):   # one tick on a fresh paper state, nothing kept: shows what the bot sees right now
+            t0 = time.time()
+            src = LiveSource(t0 + C.TICK_BUDGET_S)
+            st, view = tick(None, src, t0)
+            view['ms'] = round((time.time() - t0) * 1000)
+            return self._send(200, {'view': view, 'log': st['log'], 'positions': st['positions']})
         if q.get('urls'):
             mint = (q.get('mint') or ['DpA5ZzxKJ6dy7x6gmed4mvk5bVZsY5H2ozZ2ebmMpump'])[0]
             if not mint.isalnum() or len(mint) > 50:
