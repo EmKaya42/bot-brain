@@ -102,6 +102,28 @@ class handler(BaseHTTPRequestHandler):
         q = parse_qs(urlparse(self.path).query)
         if q.get('probe'):
             return self._send(200, probe())
+        if q.get('keys'):
+            import urllib.request
+            u = 'https://frontend-api-v3.pump.fun/coins/currently-live?offset=0&limit=50&includeNsfw=false'
+            req = urllib.request.Request(u, headers={'User-Agent': 'Mozilla/5.0', 'Origin': 'https://pump.fun', 'Referer': 'https://pump.fun/'})
+            with urllib.request.urlopen(req, timeout=8) as r:
+                cs = json.loads(r.read())
+            c0 = cs[0] if cs else {}
+            mint, creator = c0.get('mint', ''), c0.get('creator', '')
+            more = {}
+            for path in [f'/coins/{mint}?sync=true', f'/coins-v2/{mint}', f'/trades/all/{mint}?limit=20&offset=0&minimumSize=0',
+                         f'/trades/{mint}?limit=20&offset=0', f'/coins/user-created-coins/{creator}?offset=0&limit=10',
+                         f'/users/{creator}/created-coins?offset=0&limit=10', f'/candlesticks/{mint}?offset=0&limit=10&timeframe=1&sync=true',
+                         '/coins/currently-live?offset=0&limit=5&sort=created_timestamp&order=DESC&includeNsfw=false']:
+                try:
+                    rq = urllib.request.Request('https://frontend-api-v3.pump.fun' + path, headers={'User-Agent': 'Mozilla/5.0', 'Origin': 'https://pump.fun', 'Referer': 'https://pump.fun/'})
+                    with urllib.request.urlopen(rq, timeout=6) as r:
+                        more[path.split('?')[0].replace(mint, '{mint}').replace(creator, '{creator}')] = f'{r.status} {r.read(200).decode("utf-8", "replace")}'
+                except Exception as e:  # noqa: BLE001
+                    more[path.split('?')[0].replace(mint, '{mint}').replace(creator, '{creator}')] = str(getattr(e, 'code', type(e).__name__))
+            ages = sorted(round(time.time() - (c.get('created_timestamp') or 0) / 1000) for c in cs)
+            return self._send(200, {'n': len(cs), 'keys': {k: (v if not isinstance(v, str) or len(v) < 60 else v[:60]) for k, v in c0.items() if k not in ('description',)},
+                                    'ages_s': ages[:10] + ['…'] + ages[-5:], 'more': more})
         if q.get('urls'):
             mint = (q.get('mint') or ['DpA5ZzxKJ6dy7x6gmed4mvk5bVZsY5H2ozZ2ebmMpump'])[0]
             if not mint.isalnum() or len(mint) > 50:

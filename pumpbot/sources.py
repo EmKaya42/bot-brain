@@ -18,7 +18,7 @@ from .net import get_json, post_json, HttpError
 
 PUMP = 'https://frontend-api-v3.pump.fun'
 GT = 'https://api.geckoterminal.com/api/v2'
-RPC = 'https://api.mainnet-beta.solana.com'
+RPCS = ['https://solana-rpc.publicnode.com', 'https://api.mainnet-beta.solana.com']   # free, no key; first that answers wins
 JUP = 'https://lite-api.jup.ag'
 SOL_MINT = 'So11111111111111111111111111111111111111112'
 PUMP_HDR = {'Origin': 'https://pump.fun', 'Referer': 'https://pump.fun/'}
@@ -97,6 +97,31 @@ class LiveSource(Source):
         except HttpError as e:
             self.errors.append(f'{name}: {e}')
             return None
+
+    def _rpc(self, method, params):
+        for url in RPCS:
+            if time.time() > self.deadline:
+                return None
+            try:
+                r = post_json(url, {'jsonrpc': '2.0', 'id': 1, 'method': method, 'params': params})
+            except HttpError as e:
+                self.errors.append(f'solana-rpc: {e}')
+                continue
+            if isinstance(r, dict) and 'result' in r:
+                self.used['solana-rpc'] = self.used.get('solana-rpc', 0) + 1
+                return r['result']
+            self.errors.append(f'solana-rpc: {((r or {}).get("error") or {}).get("message", "boş yanıt")[:60]}')
+        return None
+
+    def creator_of(self, mint):
+        """Fee payer of the mint's first transaction = the wallet that launched it (fresh coins only)."""
+        sigs = self._rpc('getSignaturesForAddress', [mint, {'limit': 1000}])
+        if not isinstance(sigs, list) or not sigs or len(sigs) >= 1000:
+            return None
+        tx = self._rpc('getTransaction', [sigs[-1]['signature'], {'maxSupportedTransactionVersion': 0, 'encoding': 'json'}])
+        keys = (((tx or {}).get('transaction') or {}).get('message') or {}).get('accountKeys') or []
+        k = keys[0] if keys else None
+        return k.get('pubkey') if isinstance(k, dict) else k
 
     # --- prices
     def sol_usd(self):
@@ -177,12 +202,8 @@ class LiveSource(Source):
                    'l': _num(k.get('low')), 'c': _num(k.get('close')), 'v': _num(k.get('volume'), 0)} for k in r]
             ks = [k for k in ks if k['t'] and k['c']]
             return sorted(to_usd(ks, coin, sol_usd), key=lambda k: k['t'])
-        pool = coin.get('pool') or self._gt_pool(coin['mint'])
-        if not pool:
-            return []
-        r = self._get('geckoterminal', f'{GT}/networks/solana/pools/{pool}/ohlcv/minute?aggregate=1&limit=120&currency=usd')
-        lst = (((r or {}).get('data') or {}).get('attributes') or {}).get('ohlcv_list') or []
-        return sorted(({'t': k[0], 'o': k[1], 'h': k[2], 'l': k[3], 'c': k[4], 'v': k[5]} for k in lst), key=lambda k: k['t'])
+        # no candle service: build the 1-minute K-line from the trade list (same trades the Tape reads)
+        return candles_from_trades(self.trades(coin), sol_usd)
 
     # --- Check data
     def creator_coins(self, creator):
@@ -197,17 +218,8 @@ class LiveSource(Source):
                  'mcap_usd': _num(c.get('usd_market_cap'))} for c in r]
 
     def top_holders(self, mint):
-        if time.time() > self.deadline:
-            return None
-        try:
-            r = post_json(RPC, {'jsonrpc': '2.0', 'id': 1, 'method': 'getTokenLargestAccounts', 'params': [mint]})
-            self.used['solana-rpc'] = self.used.get('solana-rpc', 0) + 1
-        except HttpError as e:
-            self.errors.append(f'solana-rpc: {e}')
-            return None
-        vals = ((r or {}).get('result') or {}).get('value')
+        vals = (self._rpc('getTokenLargestAccounts', [mint]) or {}).get('value')
         if not isinstance(vals, list):
-            self.errors.append(f'solana-rpc: {((r or {}).get("error") or {}).get("message", "boş yanıt")}')
             return None
         return [{'address': v.get('address'), 'amount': _num(v.get('uiAmount'), 0)} for v in vals]
 
@@ -218,6 +230,20 @@ class LiveSource(Source):
             return None
         return {'out': int(r['outAmount']), 'impact': _num(r.get('priceImpactPct'), 0), 'route': '+'.join(
             (s.get('swapInfo') or {}).get('label', '?') for s in r.get('routePlan', []))}
+
+
+def candles_from_trades(trades: list, sol_usd: float) -> list:
+    """1-minute OHLCV (USD per token) from individual trades."""
+    out: dict[int, dict] = {}
+    for t in sorted((t for t in trades if t.get('t') and t.get('tokens') and t.get('sol')), key=lambda t: t['t']):
+        px = t['sol'] / t['tokens'] * sol_usd
+        m = int(t['t'] // 60 * 60)
+        k = out.get(m)
+        if k is None:
+            out[m] = {'t': m, 'o': px, 'h': px, 'l': px, 'c': px, 'v': t['sol'] * sol_usd}
+        else:
+            k['h'], k['l'], k['c'], k['v'] = max(k['h'], px), min(k['l'], px), px, k['v'] + t['sol'] * sol_usd
+    return [out[m] for m in sorted(out)]
 
 
 def to_usd(ks: list, coin: dict, sol_usd: float) -> list:
