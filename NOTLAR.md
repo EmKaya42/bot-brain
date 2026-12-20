@@ -487,3 +487,10 @@ Karar: tek dönem, kanıt zayıf → laboratuvara **binInv** defteri ("Binance a
 - Grok/AI tarzı karar kural tabanlı; model çağrısı (xAI anahtarı) eklenmedi.
 - Durum tarayıcıda. Sebebi: Blob ücretsiz planı ayda 2.000 yazma; her 12 sn'lik tur yazsa ana botun deposu kilitlenir. Bot sadece panel açıkken çalışır; 15 dk'lık cron pump.fun için çok yavaş.
 - Testler: 11 test, sahte piyasa (`pumpbot/tests`).
+
+### Pump botu canlı veri (20 Ara, gece)
+- Vercel'den deneme: pump.fun'un herkese açık API'si sadece `coins/currently-live` veriyor (canlı yayınlar, çoğu eski coin); liste/işlem/mum/geliştirici geçmişi 404/400. Genel Solana RPC'leri 403/429.
+- Çözüm: liste + işlemler GeckoTerminal, ayrıntı + sosyal hesaplar DexScreener, fiyat + teklif Jupiter. Eğri rezervleri fiyattan (k sabit), geliştirici ilk alımdan, sahip dağılımı işlemlerden tahmin.
+- SOL ~59 $: Scout sınırları dolardan SOL'e çevrildi (34–220 SOL).
+- İlk gerçek tur: 57 coin listelendi, 12 filtreden geçti, 3'ü incelendi; hepsi pas (geliştirici satmış / 3–4 alıcıyla şişirilmiş işlem). Beklenen davranış.
+- Sınırlar: geliştiricinin önceki coinleri okunamıyor, gerçek zamanlı akış yok (20 sn'de bir tur), bot sadece panel açıkken çalışır.
