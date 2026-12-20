@@ -402,6 +402,7 @@ function run(S, { from, to }) {
       V[`${pre}mo${n}e${er * 10}`] = { ...base, regime: { n, er, open: 2, med: true } };
     }
   }
+  V.r7t15 = { ...R7, trailAtr: 1.5 }; V.n7t15 = { ...R7nf, trailAtr: 1.5 }; V.r7t25 = { ...R7, trailAtr: 2.5 }; V.n7t25 = { ...R7nf, trailAtr: 2.5 };
   V.r7nb = { ...R7, flowNoBin: true }; V.r7bi = { ...R7, flowBinInv: true };
   Object.assign(VARIANTS, V);
 }

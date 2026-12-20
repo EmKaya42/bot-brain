@@ -470,3 +470,13 @@ Etiket testi, Ekim–Aralık (d3/dall: akış verisi sadece bu dönemde var; iki
 - "Çok emin" işlemlerin neredeyse hepsi taker+Binance+OI = +1/+1/+1 (ort. 0.00 / −0.11R). Kötü olan Binance parçası: spot alış kalabalıkken giriş geç kalıyor.
 - Kural testi (K/Z % · maxDD): canlı 35.2·20.6 / 37.9·18.9 · Binance parçası çıkarılınca 22.8·24.8 / 28.0·22.9 · ters sayılınca 50.5·21.4 / 50.1·21.2 (ort R 0.108→0.122, 0.112→0.127).
 Karar: tek dönem, kanıt zayıf → laboratuvara **binInv** defteri ("Binance alışı ters say"). Ana bota sadece 30+ işlemde ctrl'yi geçerse.
+
+## Terfi: iz süren stop 1.5 ATR ana bota (20 Aralık 2026, 21:15 UTC)
+- Laboratuvar t15 defteri 30 işlemde ctrl'nin 4.57 puan önünde (1094.8 vs 1049.1).
+- Bugünkü kurallarla (eq10 + maker) yeniden test, K/Z % · ort. R:
+| | d3 | dall | d4 | d5 | d90 |
+|---|---|---|---|---|---|
+| 2 ATR (eski) | 35.2 · 0.108 | 37.9 · 0.112 | 5.7 · 0.046 | −28.3 · −0.066 | 4.5 · 0.082 |
+| 1.5 ATR | 42.8 · 0.126 | 45.2 · 0.125 | 8.0 · 0.051 | −20.2 · −0.028 | −1.7 · 0.044 |
+| 2.5 ATR | 20.6 · 0.086 | 25.4 · 0.098 | 10.4 · 0.046 | −22.8 · −0.046 | −1.0 · 0.049 |
+- 5 setin 4'ünde daha iyi, d90'da kötü. Ana bota eklendi: `MAIN_S: { trailAtr: 1.5 }` (sadece ana bot; laboratuvar tabanı STRAT 2 ATR kalıyor, ctrl ve t15 karşılaştırması sürüyor).
