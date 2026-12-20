@@ -42,7 +42,7 @@ Claude Code bu dosyayı her oturumun başında kendiliğinden okur. Ayrıntılı
 
 ## Bekleyen işler
 - Araştırma 7 bitti (20 Ara): laboratuvarda `rej` defteri (BTC 20 günlük verimlilik <0.2 → risk yarıya). 30 işlemde ctrl ile karşılaştır.
-- Araştırma 8a (20 Ara): "çok emin" geç giriş değil (EMA uzaklığı farkı yok). Sıradaki: akış bileşenlerini tek tek etiketle; limitle giriş testi.
+- Araştırma 8 (20 Ara): "çok emin" geç giriş değil; kötü olan Binance spot alış parçası (kalabalık alış). Laboratuvarda `binInv` defteri onu ters sayıyor. Sıradaki: limitle giriş testi.
 - "çok emin" pozisyonlar birlikte düşmeye devam ederse: aynı yönde en fazla 2 "çok emin" kuralını laboratuvarda dene.
 - Ücret: kâr al ve yarı kapatma artık limit emir ücretiyle (20 Ara). Limitle giriş (geri çekilmede alım) henüz denenmedi.
 - 21 Ocak 2027 TCMB kararından sonra `lib/derivs.js` içindeki TCMB_RATE'i güncelle.

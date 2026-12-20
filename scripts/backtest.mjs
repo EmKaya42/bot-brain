@@ -29,22 +29,23 @@ const fngAt = T => { let v = null; for (const x of FNG) { if (x.t > T) break; v 
 const flowData = {};
 for (const coin of COINS) { try { flowData[coin] = JSON.parse(fs.readFileSync(`${dir}/${coin}_flow.json`)); } catch { flowData[coin] = null; } }
 const lastBefore = (arr, T, span) => { let lo = 0, hi = arr.length; while (lo < hi) { const m = (lo + hi) >> 1; if (arr[m].t + span <= T) lo = m + 1; else hi = m; } return lo - 1; };
+let flowParts = null;   // Research 8b: the last flowAt() call's parts (taker, binance buy share, OI, funding), each -1..+1
 function flowAt(coin, dir, T) {
-  const F = flowData[coin]; if (!F) return null;
-  const d = dir === 'LONG' ? 1 : -1; let s = 0, n = 0;
+  const F = flowData[coin]; flowParts = null; if (!F) return null;
+  const d = dir === 'LONG' ? 1 : -1; let s = 0, n = 0; const P = (flowParts = { tk: 0, bn: 0, oi: 0, fr: 0 });
   const i = lastBefore(F.taker, T, 3.6e6);
-  if (i >= 0) { const x = F.taker[i], r = x.buy / (x.sell || 1); s += d * (r > 1.08 ? 1 : r < 0.92 ? -1 : 0); n++; }
+  if (i >= 0) { const x = F.taker[i], r = x.buy / (x.sell || 1); P.tk = d * (r > 1.08 ? 1 : r < 0.92 ? -1 : 0); s += P.tk; n++; }
   const j = lastBefore(F.bin, T, 9e5);
   let binChg = null;
   if (j >= 3) {
     const k = F.bin.slice(j - 3, j + 1), vol = k.reduce((a, x) => a + x.v, 0), buy = k.reduce((a, x) => a + x.b, 0), bb = buy / (vol || 1);
-    s += d * (bb > 0.55 ? 1 : bb < 0.45 ? -1 : 0); n++;
+    P.bn = d * (bb > 0.55 ? 1 : bb < 0.45 ? -1 : 0); s += P.bn; n++;
     binChg = (k[3].c - k[0].o) / k[0].o * 100;
   }
   const o = lastBefore(F.oi, T, 0);
-  if (o >= 1 && binChg != null) { const chg = (F.oi[o].oi - F.oi[o - 1].oi) / F.oi[o - 1].oi * 100; if (Math.abs(chg) > 0.3 && chg > 0) s += d * Math.sign(binChg); }
+  if (o >= 1 && binChg != null) { const chg = (F.oi[o].oi - F.oi[o - 1].oi) / F.oi[o - 1].oi * 100; if (Math.abs(chg) > 0.3 && chg > 0) { P.oi = d * Math.sign(binChg); s += P.oi; } }
   const fr = fundAt(coin, T);
-  if (fr != null) s += d * (fr > 0.0005 ? -1 : fr < -0.0005 ? 1 : 0);
+  if (fr != null) { P.fr = d * (fr > 0.0005 ? -1 : fr < -0.0005 ? 1 : 0); s += P.fr; }
   return n ? s : null;
 }
 const fundAvg = (coin, T, n = 21) => { const xs = fund[coin].filter(x => x.t <= T).slice(-n); return xs.length >= 6 ? xs.reduce((a, x) => a + x.f, 0) / xs.length : null; };
@@ -228,7 +229,7 @@ function run(S, { from, to }) {
   };
   const close = (p, price, why, t, maker = false) => {
     fill(p, price, p.qty, maker);
-    trades.push({ coin: p.coin, dir: p.dir, pnl: p.realized, R: p.rSum, why, t, openedAt: p.openedAt, sizePct: p.sizePct, agree: p.agree, flow: p.flow, riskX: p.riskX, added: !!p.added, choppy: !!p.choppy, ext15: p.ext15, ext1h: p.ext1h });
+    trades.push({ coin: p.coin, dir: p.dir, pnl: p.realized, R: p.rSum, why, t, openedAt: p.openedAt, sizePct: p.sizePct, agree: p.agree, flow: p.flow, riskX: p.riskX, added: !!p.added, choppy: !!p.choppy, ext15: p.ext15, ext1h: p.ext1h, parts: p.parts });
     open.splice(open.indexOf(p), 1); cooldown[p.coin] = t + (S.coolMin ?? C.COOLDOWN_MIN) * 6e4;
     const sh = S.stopRuleH || S.flow?.stopH; if (sh && p.rSum <= -0.8) stopRule[p.coin + p.dir] = t + sh * 3.6e6;
   };
@@ -312,6 +313,8 @@ function run(S, { from, to }) {
       if (S.flow) {
         flow = flowAt(r.coin, r.dir, T);
         if (flow == null) { if (S.flow.need) continue; flow = 0; }
+        if (S.flowNoBin && flowParts) flow -= flowParts.bn;            // Research 8b: score without the Binance spot buy share
+        if (S.flowBinInv && flowParts) flow -= 2 * flowParts.bn;       // ... or with it counted against
         if (flow < S.flow.min) continue;
         const strong = agree >= 4 && flow >= 1;
         if (S.flow.fear != null && !strong) { const f = fngAt(T); if (f != null && ((r.dir === 'SHORT' && f <= S.flow.fear) || (r.dir === 'LONG' && f >= 100 - S.flow.fear)) && flow < 1) continue; }
@@ -345,7 +348,7 @@ function run(S, { from, to }) {
       // Research 8: how stretched the entry is: distance from the 15m and 1H EMA20 in ATRs (in the trade's direction)
       const extOf = (k, a) => { if (!k || k.length < 21 || !a) return null; let e = k[0].c; const m = 2 / 21; for (const c of k) e = c.c * m + e * (1 - m); return +((r.dir === 'LONG' ? 1 : -1) * (r.price - e) / a).toFixed(2); };
       const k1h = slice(r.coin, '1H', T, 60);
-      Object.assign(p, { agree, flow, riskX, choppy, ext15: extOf(slice(r.coin, '15m', T, 60), plan.atrS), ext1h: extOf(k1h, atr(k1h, 14)) });
+      Object.assign(p, { agree, flow, riskX, choppy, parts: S.flow ? flowParts : null, ext15: extOf(slice(r.coin, '15m', T, 60), plan.atrS), ext1h: extOf(k1h, atr(k1h, 14)) });
       if (S.pyrHot && maxNow < maxBase) p.noPyr = true;   // add to winners only while the equity filter is off (the bot is 'hot')
       if (S.maxSizePct && p.notional > equity * S.maxSizePct / 100) {
         const k = equity * S.maxSizePct / 100 / p.notional; p.qty *= k; p.qty0 = p.qty; p.notional *= k;
@@ -399,6 +402,7 @@ function run(S, { from, to }) {
       V[`${pre}mo${n}e${er * 10}`] = { ...base, regime: { n, er, open: 2, med: true } };
     }
   }
+  V.r7nb = { ...R7, flowNoBin: true }; V.r7bi = { ...R7, flowBinInv: true };
   Object.assign(VARIANTS, V);
 }
 

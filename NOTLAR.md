@@ -458,3 +458,15 @@ Etiket testi (kural değişmeden): girişte fiyatın EMA20'den uzaklığı (ATR 
 - Uzaklık ile sonuç arasında tutarlı ilişki yok. 1H'de 1.5–2.5 ATR grubu d3/dall/d4/d90'da en iyi, d5'te eksi. 15m'de en uzak grup (>3.5 ATR) d3/dall/d4'te iyi, d5/d90'da kötü.
 - "Çok emin" (4/4 + akış ≥3) işlemler diğerlerinden daha uzak DEĞİL (1H 2.5 vs 2.8–2.9 ATR). Yine en kötü grup: d3 +0.01R, dall −0.09R; diğerleri +0.12/+0.13R.
 Sonuç: "geç giriş" açıklaması tutmadı; uzaklık filtresi eklenmedi. Muhtemel açıklama: çok güçlü para akışı kalabalık pozisyon demek (fonlama/OI yüksek), sonra tersine dönüyor. Sıradaki: akış bileşenlerini (fonlama, OI değişimi, alış oranı) tek tek etiketle.
+
+## Araştırma 8b: para akışının parçaları (20 Aralık 2026)
+Etiket testi, Ekim–Aralık (d3/dall: akış verisi sadece bu dönemde var; iki set neredeyse aynı dönem = tek örnek). Her parça işlem yönünde −1/0/+1, ort. R:
+| parça | ters (−1) | nötr | yönde (+1) |
+|---|---|---|---|
+| taker alış/satış | +0.21 / +0.19 | +0.02 / +0.02 | +0.13 / +0.14 |
+| Binance spot alış payı | +0.37 / +0.48 (n 13–14) | +0.17 / +0.15 | −0.02 / +0.01 |
+| OI artışı (fiyatla aynı yön) | (n 1) | +0.03 / +0.06 | +0.28 / +0.23 |
+| fonlama | — | +0.12 / +0.12 | −0.08 / +0.05 |
+- "Çok emin" işlemlerin neredeyse hepsi taker+Binance+OI = +1/+1/+1 (ort. 0.00 / −0.11R). Kötü olan Binance parçası: spot alış kalabalıkken giriş geç kalıyor.
+- Kural testi (K/Z % · maxDD): canlı 35.2·20.6 / 37.9·18.9 · Binance parçası çıkarılınca 22.8·24.8 / 28.0·22.9 · ters sayılınca 50.5·21.4 / 50.1·21.2 (ort R 0.108→0.122, 0.112→0.127).
+Karar: tek dönem, kanıt zayıf → laboratuvara **binInv** defteri ("Binance alışı ters say"). Ana bota sadece 30+ işlemde ctrl'yi geçerse.
