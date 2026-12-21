@@ -527,3 +527,19 @@ Karar: tek dönem, kanıt zayıf → laboratuvara **binInv** defteri ("Binance a
 - Bizim bot zaten daha sıkı: ilk 10 >%35 red, keskin nişancı >%15 red, ilk alıcı çıkışı ve paket kontrolü.
 - Yapılan: Scout yaşı 25→60 dk, piyasa değeri üst sınırı 220→330 SOL (eğrinin ~%85'i: mezuniyete yakın coinler de teste girsin). Her işleme eğri doluluğu (`fill`) etiketi; panelde <%30 / %30–60 / ≥%60 grupları ayrı.
 - Not: pump botunun durumu kullanıcının tarayıcısında. Karşılaştırma için kullanıcı paneli açık tutmalı; sonuçlar paneldeki etiket kartlarında görünür (veya "Dışa aktar" dosyası).
+
+## Araştırma 11: iz süren stop türleri (21 Ara, kullanıcının 3. videosu)
+Video (S&P 500, 20 yıl, rastgele girişler): SuperTrend ve Parabolic SAR en kötü; %2 sabit ve salınım dibi daha iyi. Bizim veride aynı girişler ve +1R kuralları, sadece +1R sonrası iz süren stop değişti (`S.trailMode`, sadece backtest). K/Z %:
+
+| set | 2 ATR (lab) | 1.5 ATR (ana) | %1 | %2 | %3 | salınım 1 sa | salınım 3 sa | EMA60 (5dk) | EMA150 |
+|---|---|---|---|---|---|---|---|---|---|
+| d3 | 35.2 | 42.8 | 42.8 | 34.3 | 22.7 | 31.2 | 24.0 | 32.7 | 26.4 |
+| dall | 37.9 | 45.2 | 52.3 | 40.8 | 18.9 | 44.0 | 31.8 | 48.4 | 37.8 |
+| d4 | 5.7 | 8.0 | −4.4 | 3.4 | 1.0 | −22.4 | −15.8 | 22.4 | −6.8 |
+| d5 | −28.3 | −20.2 | −32.6 | −4.7 | −10.9 | −29.8 | −22.9 | −37.2 | −14.2 |
+| d90 | 4.5 | −1.7 | 21.4 | −1.0 | −4.7 | 2.4 | −1.1 | −7.1 | −6.3 |
+| toplam | 55.0 | 74.1 | 79.5 | 71.8 | 27.0 | 25.4 | −4.0 | 59.2 | 36.9 |
+
+- Hiçbir tür 1.5 ATR'yi 5 setin çoğunda geçmiyor (%1: 2/5, %2: 2/5, EMA60: 2/5). %1'in toplamı biraz yüksek ama d5'te maxDD %42.7; dalgalı.
+- Videonun sonucu bize taşınmıyor: salınım dibi burada en kötüler arasında. Kripto 5 dk mumlarında gürültü fazla.
+- Karar: ana bot 1.5 ATR'de kalıyor (t15 terfisi tekrar doğrulandı: 2 ATR'yi 4/5 sette geçiyor). Laboratuvara yeni defter yok.
