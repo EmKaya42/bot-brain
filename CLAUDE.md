@@ -45,8 +45,8 @@ Claude Code bu dosyayı her oturumun başında kendiliğinden okur. Ayrıntılı
 ## Bekleyen işler
 - Araştırma 7 bitti (20 Ara): laboratuvarda `rej` defteri (BTC 20 günlük verimlilik <0.2 → risk yarıya). 30 işlemde ctrl ile karşılaştır.
 - Araştırma 8 (20 Ara): "çok emin" geç giriş değil; kötü olan Binance spot alış parçası (kalabalık alış). Laboratuvarda `binInv` defteri onu ters sayıyor.
-- "çok emin" pozisyonlar birlikte düşmeye devam ederse: aynı yönde en fazla 2 "çok emin" kuralını laboratuvarda dene.
-- Ücret: kâr al ve yarı kapatma limit emir ücretiyle (20 Ara). Limitle giriş denendi (Araştırma 9, 21 Ara): kötü, geri çekilen işlemler kaybedenler; yapılmayacak. Araştırma 10 (saat/gün) ve 11 (stop türleri) de kural çıkarmadı. Sıradaki Araştırma 12: aynı yönde toplu risk.
+- "çok emin" pozisyonlar birlikte düşmeye devam ederse: aynı yönde en fazla 2 "çok emin" kuralını laboratuvarda dene (Araştırma 12: aynı yönde pozisyon sayısına göre genel kural kârlı çıkmadı).
+- Ücret: kâr al ve yarı kapatma limit emir ücretiyle (20 Ara). Limitle giriş denendi (Araştırma 9, 21 Ara): kötü, geri çekilen işlemler kaybedenler; yapılmayacak. Araştırma 10 (saat/gün), 11 (stop türleri) ve 12 (aynı yönde toplu risk) de kural çıkarmadı. Sıradaki Araştırma 13: zaman stopu.
 - Opsiyon defterleri (21 Ara başladı): 30 kapanan işlemde ic15 ile ic25'i birbiriyle ve hiç işlem yapmamakla karşılaştır, yon'u ana botun BTC/ETH işlemleriyle karşılaştır (NOTLAR.md).
 - 21 Ocak 2027 TCMB kararından sonra `lib/derivs.js` içindeki TCMB_RATE'i güncelle.
 - Kullanıcının başka sohbette yaptığı "coinbot" bilgileri gelirse incele, işe yarayanları laboratuvarda dene.

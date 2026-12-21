@@ -572,3 +572,20 @@ Kullanıcı sordu: "Türev panelinde niye işlem yapmıyorsun". Panel sadece ana
 - **Başlangıç (21 Ara 05:30 UTC, yerel deneme):** BTC 45.570, ETH 1.507; ATM IV BTC %71 / gerçekleşen %64, ETH %73 / %66 → opsiyonlar "pahalı", demir kelebekler açılabiliyor. ETH Δ0.15'te prim genişliğin %9'u (eşik %10) → açılmadı.
 - **Kod:** `lib/optbook.js` (kurallar `OPT`), durum `lib/optstore.js` (ayrı Blob dosyası `botbrain/opt-v1.json`; sadece işlemde veya 6 saatte bir yazılır, eski kopya yenisinin üstüne yazamaz). Çalıştıran: `api/cron.js` (ana bottan sonra, 15 dk'da bir; hata ana botu etkilemez). Panel verisi `/api/turev?t=defter`. Test: `node scripts/opt-test.mjs` (sahte OKX ile kâr al, zarar durdur, sınırda vade bekleme, ana bot kapatınca satış, vade sonu uzlaşma).
 - **Takip:** 30 kapanan işlemden önce karar verme. ic15 ile ic25'i ve ikisini de "hiç işlem yapmamak"la (0) karşılaştır; yon'u ana botun BTC/ETH işlemlerinin R sonucuyla karşılaştır (opsiyon, vadeliden iyi mi). Büyük düşüşte (ör. %15) kuralları gözden geçir.
+
+## Araştırma 12: aynı yönde toplu risk (21 Ara, sessiz takip turu)
+Araştırma 9'un işlem dökümleriyle (r7 d3/dall, n7 d4/d5/d90): işlem açılırken aynı yönde kaç açık pozisyon vardı, işlem başı ortalama R (parantez içi işlem sayısı):
+
+| set | 0 | 1 | 2 | 3+ | aynı saatte aynı yönde ≥2 stop |
+|---|---|---|---|---|---|
+| d3 | −0.023 (134) | +0.276 (96) | +0.122 (102) | +0.107 (59) | stopların %28'i |
+| dall | −0.054 (126) | +0.346 (94) | +0.124 (99) | +0.073 (64) | %35 |
+| d4 | +0.097 (82) | −0.121 (133) | +0.200 (100) | +0.068 (110) | %28 |
+| d5 | +0.041 (71) | −0.092 (99) | −0.082 (112) | −0.137 (47) | %24 |
+| d90 | +0.098 (59) | +0.242 (51) | −0.042 (36) | −0.055 (33) | %40 |
+
+- 3+ grubu 3 sette diğerlerinden kötü, 1 sette aynı, 1 sette iyi; ama 3 sette artı. Toplam R katkısı 5 sette +10.3R: 3. pozisyonda riski yarıya indirmek net ~5R kaybettirir.
+- 2+ ile 0–1 karşılaştırması da karışık (d4'te iyi, d5/d90'da kötü, d3/dall'da aynı).
+- Stoplar kümeleniyor (her 4 stoptan ~1'i aynı saatte aynı yönde başka bir stopla), ama açılış sayısına bağlı bir kural bunu kârlı biçimde azaltmıyor.
+- Karar: kural yok. CLAUDE.md'deki "aynı yönde en fazla 2 çok emin" fikri de bu yüzden bekletiliyor (çok emin işlemler zaten az).
+- Sıradaki: Araştırma 13 = zaman stopu. Araştırma 9: hemen koşan işlemler kazanıyor. Giriş sonrası 4/8/12 saatte hâlâ +0.3R'ye ulaşmamış işlemi kapatmak işe yarar mı? (Araştırma 9'daki "geri çekilince kes" kuralından farklı: fiyata değil süreye bakar.)
