@@ -678,3 +678,44 @@ K/Z %:
 - Karar: kural yok.
 - Not: aynı 5 sette 17 araştırma, 100+ varyant denendi. Tek parametre ayarlarında kolay kazanç kalmadı; yeni fikirler farklı bir alana (yatay piyasada çalışan ayrı bir strateji) yönelmeli.
 - Sıradaki: Araştırma 18 = yatay piyasa için ortalamaya dönüş stratejisi (ayrı backtest betiği). Strateji yatay dönemde kaybediyor (d5 −20); bu dönemde ters yönlü, kısa hedefli bir yöntem kazandırıyor mu?
+
+## Araştırma 18: yatay piyasa için ortalamaya dönüş (21 Ara, sessiz takip turu)
+Ayrı betik: `scripts/mr-backtest.mjs` (ana strateji ve ana backtest değişmedi). Kural, testten önce seçildi:
+- 1s mumları. Coinin 48 saatlik verimlilik oranı < 0.25 (yatay).
+- Kapanış Bollinger(20, 2) alt bandının altında ve RSI(14) < 30 ise LONG; üst bandın üstünde ve RSI > 70 ise SHORT.
+- Giriş bir sonraki 1s mumunun açılışında. Stop 1.5 × ATR(1s), hedef orta bant (her saat güncellenir), 24 saat sonra kapanır.
+- Risk %1, en fazla 5 pozisyon, coin başına tek pozisyon, iki yönde taker ücreti + kayma, mum içinde önce stop.
+
+K/Z % (aynı 5 set, aynı gün sayıları):
+
+| set | mr (seçilen) | yalnız BTC ER<0.2 | bant 2.5 | RSI 25/75 | ER<0.2 | ER<0.35 | ER filtresi yok |
+|---|---|---|---|---|---|---|---|
+| d3 | −24.7 (560) | −1.4 | 2.6 | 0.7 | −24.9 | −50.0 | −64.8 |
+| dall | −19.1 (535) | 5.9 | 4.1 | 4.2 | −21.1 | −47.6 | −63.1 |
+| d4 | −46.0 (555) | −41.9 | −45.4 | −34.0 | −24.9 | −53.3 | −63.8 |
+| d5 | −20.4 (592) | −20.4 | 3.1 | −7.3 | −27.7 | −43.8 | −26.9 |
+| d90 | −19.7 (213) | −25.6 | −4.1 | −11.3 | −8.1 | −29.0 | −44.6 |
+
+- Seçilen ayar 5 setin 5'inde zararda. Yatay dönem d5'te de (BTC ER hep <0.2) ana strateji kadar kaybediyor (−20).
+- İşlem başı ortalama R ücretler dahil −0.03 ile −0.10 arası. Ücretsiz hali kabaca 0 civarı: kayda değer bir kenar yok, ücretler zararı yapıyor. Kazanma oranı %42–47, yarısı hedefte, yarısı stopta kapanıyor.
+- Sağlamlık kontrolleri de aynı yönde: bant 2.5 ve RSI 25/75 daha az işlemle sıfıra yaklaşıyor ama d4'te −34/−45. Filtre gevşedikçe (ER<0.35, filtresiz) zarar büyüyor.
+- Karar: kural yok, laboratuvara "mr" defteri eklenmiyor. Yatay dönemde en iyi seçenek işlem sayısını azaltmak (ana botun mevcut filtreleri ve laboratuvardaki `rej` defteri) olarak kalıyor.
+- Sıradaki: Araştırma 19 (aynı tur): laboratuvarda `h0` (00:00–01:00 UTC arası yeni giriş yok) 32 işlemde ctrl'yi +5.5 puan geçiyor; terfiden önce bugünkü kurallarla geçmiş veride yeniden dene.
+
+## Araştırma 19: h0 terfi kontrolü (21 Ara, sessiz takip turu)
+Canlı laboratuvar (21 Ara 20:40): h0 32 işlem 1115.0, ctrl 31 işlem 1060.0. Terfi şartı geçmiş veride de 5 setin en az 4'ünde ve toplamda iyileşme.
+
+K/Z % (bugünkü canlı kurallar r7t15/n7t15 üzerine):
+
+| set | canlı kurallar | h0 (00–01 UTC giriş yok) | h01 (00–02 UTC giriş yok) |
+|---|---|---|---|
+| d3 | 42.8 | 35.6 | 9.1 |
+| dall | 45.2 | 43.9 | 24.6 |
+| d4 | 8.0 | 5.8 | 2.9 |
+| d5 | −20.2 | −24.8 | −24.9 |
+| d90 | −1.7 | −4.1 | −5.9 |
+| toplam | 74.2 | 56.3 | 6.1 |
+
+- h0 bugünkü kurallarla 5 setin 5'inde kötü. Canlıdaki öndeliği birkaç işlemden geliyor (32 işlemde 5.5 puan, tek işlem farkı ~2 puan): şans payı.
+- Karar: terfi yok. h0 defteri laboratuvarda kalıyor; 60 işlemde yine öndeyse yeniden bakılır.
+- Sıradaki: Araştırma 20 = örneklem dışı kontrol. 5 set 12–14 Ara'da bitiyor ve 19 araştırma bu setlerde yapıldı (aşırı uydurma riski). Yeni veri indirip (son ~30 gün, aynı 60 coin) yeni bir setle canlı kuralları ve izlenen fikri (hedef 2.5R) dene. Ayrıca 15 Ara'dan beri canlı ana botun kapanan işlemlerini aynı dönemin backtest işlemleriyle karşılaştır: backtest canlıyı ne kadar doğru taklit ediyor?

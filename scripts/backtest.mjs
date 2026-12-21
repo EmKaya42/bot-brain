@@ -459,6 +459,9 @@ function run(S, { from, to }) {
       V[`${pre}tb${h}`] = { ...base, timeStop: { h, minR: 0.3 } };
       V[`${pre}tn${h}`] = { ...base, timeStop: { h, minR: 0.3, now: true } };
     }
+    // Research 19 (21 Dec 2026): the lab's h0 book (no new entries 00:00-01:00 UTC) leads ctrl live after 30+ trades;
+    // re-test it with today's rules before any promotion (it was fragile on the old rules).
+    V[`${pre}h0`] = { ...base, blockHours: [0] }; V[`${pre}h01`] = { ...base, blockHours: [0, 1] };
     // 10-day trend filter re-check on today's rules (user asked 21 Dec why a 4/4 TRUMP short was skipped): off / 5 days
     V[`${pre}nm`] = { ...base, mom: undefined };
     V[`${pre}m5`] = { ...base, mom: { bars: 30, min: 0 } };
