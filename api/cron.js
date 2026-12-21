@@ -3,10 +3,18 @@
 // One log line per delivery, so a gap in checks can be traced to "not delivered", "delivered late" or "ran".
 import { handleSchedule } from '@vercel/schedules';
 import { runTick } from '../lib/engine.js';
+import { runOptions } from '../lib/optbook.js';
 
 export const POST = handleSchedule(async (meta) => {
   const late = Math.round((Date.now() - meta.scheduledAt.getTime()) / 1000);
   if (late > 20 * 60) { console.log(`[cron] skip stale run ${meta.executionId} · ${late}s late`); return; } // stale replays after an outage
   const st = await runTick({ source: 'schedule' });
   console.log(`[cron] run ${meta.executionId} · ${late}s late · ${st ? 'checked' : 'busy (another check running)'}`);
+  // Paper options books (türev paneli → Defter). Separate state; a failure here never affects the main bot.
+  try {
+    const main = st ? st.positions.map(p => ({ id: p.id, coin: p.coin, dir: p.dir, openedAt: p.openedAt })) : null;
+    const o = await runOptions({ main });
+    const errs = Object.entries(o.errors || {});
+    if (errs.length) console.log(`[opt] data errors: ${errs.map(([k, v]) => `${k} ${v}`).join(' · ')}`);
+  } catch (e) { console.log(`[opt] failed: ${e.message}`); }
 });

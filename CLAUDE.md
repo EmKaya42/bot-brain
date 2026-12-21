@@ -4,7 +4,7 @@ Claude Code bu dosyayı her oturumun başında kendiliğinden okur. Ayrıntılı
 
 ## Ne bu
 - Sanal parayla (paper) çalışan kripto vadeli işlem botu. **Gerçek emir yok, hiçbir zaman.** Başlangıç bakiyesi 1.000 $.
-- Arayüz Türkçe: https://bot-brain-ruby.vercel.app · `/` ana panel · `/lab.html` deneme laboratuvarı · `/borsa.html` hisse paneli · `/turev.html` opsiyon/vadeli paneli · `/pump.html` pump.fun meme coin botu (sanal 15 $, Python `pumpbot/` + `api/pump.py`, durum tarayıcıda, sadece panel açıkken çalışır; ayrıntı `pumpbot/README.md`).
+- Arayüz Türkçe: https://bot-brain-ruby.vercel.app · `/` ana panel · `/lab.html` deneme laboratuvarı · `/borsa.html` hisse paneli · `/turev.html` opsiyon/vadeli paneli (Defter sekmesi: OKX BTC/ETH opsiyonlarıyla sanal defterler ic15, ic25, yon; `lib/optbook.js`, api/cron.js'den 15 dk'da bir) · `/pump.html` pump.fun meme coin botu (sanal 15 $, Python `pumpbot/` + `api/pump.py`, durum tarayıcıda, sadece panel açıkken çalışır; ayrıntı `pumpbot/README.md`).
 - Kullanıcı Samsung S25 Ultra'dan bakıyor: sayfalar telefonda düzgün görünmeli.
 
 ## Kullanıcının kuralları
@@ -47,5 +47,6 @@ Claude Code bu dosyayı her oturumun başında kendiliğinden okur. Ayrıntılı
 - Araştırma 8 (20 Ara): "çok emin" geç giriş değil; kötü olan Binance spot alış parçası (kalabalık alış). Laboratuvarda `binInv` defteri onu ters sayıyor.
 - "çok emin" pozisyonlar birlikte düşmeye devam ederse: aynı yönde en fazla 2 "çok emin" kuralını laboratuvarda dene.
 - Ücret: kâr al ve yarı kapatma limit emir ücretiyle (20 Ara). Limitle giriş denendi (Araştırma 9, 21 Ara): kötü, geri çekilen işlemler kaybedenler; yapılmayacak. Araştırma 10 (saat/gün) ve 11 (stop türleri) de kural çıkarmadı. Sıradaki Araştırma 12: aynı yönde toplu risk.
+- Opsiyon defterleri (21 Ara başladı): 30 kapanan işlemde ic15 ile ic25'i birbiriyle ve hiç işlem yapmamakla karşılaştır, yon'u ana botun BTC/ETH işlemleriyle karşılaştır (NOTLAR.md).
 - 21 Ocak 2027 TCMB kararından sonra `lib/derivs.js` içindeki TCMB_RATE'i güncelle.
 - Kullanıcının başka sohbette yaptığı "coinbot" bilgileri gelirse incele, işe yarayanları laboratuvarda dene.

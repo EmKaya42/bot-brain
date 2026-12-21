@@ -54,6 +54,7 @@ a{color:inherit;text-decoration:none}
 .tabs{position:relative;display:inline-flex;padding:4px;border-radius:14px;background:var(--glass);border:1px solid var(--line2);backdrop-filter:blur(14px)}
 .tabs .ind{position:absolute;top:4px;bottom:4px;border-radius:10px;background:linear-gradient(135deg,rgba(51,140,237,.35),rgba(167,139,250,.35));border:1px solid rgba(255,255,255,.18);box-shadow:0 6px 24px rgba(80,100,255,.25);transition:left .45s var(--ease),width .45s var(--ease),background .45s}
 body[data-tab=varant] .tabs .ind{background:linear-gradient(135deg,rgba(255,209,102,.32),rgba(231,102,36,.32));box-shadow:0 6px 24px rgba(231,102,36,.25)}
+body[data-tab=defter] .tabs .ind{background:linear-gradient(135deg,rgba(61,220,151,.3),rgba(51,140,237,.3));box-shadow:0 6px 24px rgba(61,220,151,.22)}
 body[data-tab=vadeli] .tabs .ind{background:linear-gradient(135deg,rgba(255,107,122,.3),rgba(167,139,250,.3));box-shadow:0 6px 24px rgba(255,107,122,.22)}
 .tab{position:relative;z-index:1;font:700 13px var(--sans);padding:9px 18px;border-radius:10px;border:0;background:none;color:var(--mut);cursor:pointer;transition:color .3s;text-align:left}
 .tab small{display:block;font:600 9.5px var(--mono);color:var(--dim);margin-top:2px;letter-spacing:.5px;transition:color .3s}
@@ -167,6 +168,18 @@ input[type=range]::-moz-range-thumb{width:18px;height:18px;border-radius:50%;bac
 .bars span.t{width:96px;color:var(--mut)}
 .bars .track{flex:1;height:9px;border-radius:5px;background:rgba(255,255,255,.06);overflow:hidden;display:flex}
 .bars .track i{display:block;height:100%;transition:width 1s var(--ease)}
+/* paper book */
+.bk .top2{display:flex;justify-content:space-between;align-items:baseline;gap:8px;padding:12px 14px 4px}
+.bk .nm{font-weight:800;font-size:13.5px}.bk .rt{font:800 20px var(--mono)}
+.bk .st{display:flex;flex-wrap:wrap;gap:6px 14px;padding:0 14px 8px;font:600 10.5px var(--mono);color:var(--mut)}
+.bk .st b{color:var(--txt)}
+.bk .tx{font-size:11.5px;color:var(--mut);line-height:1.5;padding:0 14px 8px}
+.bk .sp svg{width:100%;height:42px;display:block}
+.pp{margin:0 14px 10px;padding:9px 11px;border-radius:11px;border:1px solid var(--line);background:rgba(255,255,255,.025);font-size:12px;line-height:1.55}
+.pp .h{display:flex;justify-content:space-between;gap:8px;font-weight:700}
+.pp .m{font:500 10.5px var(--mono);color:var(--mut)}
+.wait{margin:0 14px 10px;font:500 10.5px var(--mono);color:var(--dim)}
+.lg{padding:7px 14px;border-top:1px solid var(--line);font-size:12px;line-height:1.5}.lg .m{display:block;font:500 10px var(--mono);color:var(--mut)}
 </style>
 </head>
 <body data-tab="opsiyon">
@@ -180,9 +193,10 @@ input[type=range]::-moz-range-thumb{width:18px;height:18px;border-radius:50%;bac
       <button class="tab on" data-t="opsiyon">Opsiyon<small>CALL / PUT</small></button>
       <button class="tab" data-t="varant">Varant<small>BIST · KALDIRAÇ</small></button>
       <button class="tab" data-t="vadeli">Vadeli<small>VİOP · ENDEKS · EMTİA</small></button>
+      <button class="tab" data-t="defter">Defter<small>SANAL İŞLEM</small></button>
     </div>
     <div class="spacer"></div>
-    <span class="tag paper"><i></i>SADECE ANALİZ · EMİR YOK</span>
+    <span class="tag paper"><i></i>SANAL · GERÇEK EMİR YOK</span>
     <button class="btn" id="refresh" title="Veriyi yenile">↻ Yenile</button>
   </div>
   <div id="sub"></div>
@@ -281,7 +295,7 @@ async function render(force, quiet) {
   const my = ++seq, v = $('view');
   if (!quiet) { renderSub(); v.innerHTML = skeleton(); v.className = 'enter'; }
   try {
-    const html = await (S.tab === 'opsiyon' ? viewOptions(force) : S.tab === 'varant' ? viewWarrants(force) : viewFutures(force));
+    const html = await (S.tab === 'opsiyon' ? viewOptions(force) : S.tab === 'varant' ? viewWarrants(force) : S.tab === 'defter' ? viewBook(force) : viewFutures(force));
     if (my !== seq) return;
     const put = () => { v.className = ''; v.innerHTML = html.html; void v.offsetWidth; v.className = quiet ? '' : 'stag'; html.after?.(); countUp(v); };
     quiet ? put() : swap(put);
@@ -360,7 +374,19 @@ function oiChart(el, d) {
   const xi = k => 10 + ks.indexOf(k) * bw + bw / 2;
   if (ks.includes(d.atmK)) b += `<line x1="${xi(d.atmK)}" x2="${xi(d.atmK)}" y1="0" y2="${H - pb}" stroke="var(--gold)" stroke-dasharray="3 3"/>`;
   if (ks.includes(d.maxPain)) b += `<line x1="${xi(d.maxPain)}" x2="${xi(d.maxPain)}" y1="0" y2="${H - pb}" stroke="var(--vio)" stroke-dasharray="3 3"/><text x="${xi(d.maxPain) + 4}" y="12" fill="var(--vio)" font-size="10" font-family="var(--mono)">max pain</text>`;
-  el.innerHTML = `<style>@keyframes grow{from{transform:scaleY(0)}}</style><svg viewBox="0 0 ${W} ${H}" height="${H}">${b}</svg>`;
+  el.innerHTML = `<style>@keyframes grow{from{transform:scaleY(0)}}/* paper book */
+.bk .top2{display:flex;justify-content:space-between;align-items:baseline;gap:8px;padding:12px 14px 4px}
+.bk .nm{font-weight:800;font-size:13.5px}.bk .rt{font:800 20px var(--mono)}
+.bk .st{display:flex;flex-wrap:wrap;gap:6px 14px;padding:0 14px 8px;font:600 10.5px var(--mono);color:var(--mut)}
+.bk .st b{color:var(--txt)}
+.bk .tx{font-size:11.5px;color:var(--mut);line-height:1.5;padding:0 14px 8px}
+.bk .sp svg{width:100%;height:42px;display:block}
+.pp{margin:0 14px 10px;padding:9px 11px;border-radius:11px;border:1px solid var(--line);background:rgba(255,255,255,.025);font-size:12px;line-height:1.55}
+.pp .h{display:flex;justify-content:space-between;gap:8px;font-weight:700}
+.pp .m{font:500 10.5px var(--mono);color:var(--mut)}
+.wait{margin:0 14px 10px;font:500 10.5px var(--mono);color:var(--dim)}
+.lg{padding:7px 14px;border-top:1px solid var(--line);font-size:12px;line-height:1.5}.lg .m{display:block;font:500 10px var(--mono);color:var(--mut)}
+</style><svg viewBox="0 0 ${W} ${H}" height="${H}">${b}</svg>`;
   el.querySelectorAll('g[data-k]').forEach(g => { g.onmousemove = e => { const k = +g.dataset.k; showTip(e, `<b>${smart(k)}</b><div><span class="pos">call</span> ${big(C[k] || 0)}</div><div><span class="neg">put</span> ${big(P[k] || 0)}</div>`); }; g.onmouseleave = hideTip; });
 }
 async function viewOptions(force) {
@@ -521,6 +547,47 @@ async function viewFutures(force) {
   return { html, after: () => lineChart($('curve'), ['BTC', 'ETH'].map(c => ({ n: c, c: c === 'BTC' ? '#f7931a' : '#8c9eff', dots: true, pts: d.cryptoDated.filter(x => x.c === c && x.apr != null).map(x => [x.days, x.apr]) })),
     { h: 180, zero: true, yf: v => pct(v, 1), xf: v => nf(v, 0) + 'g' }) };
 }
+// ---------- PAPER BOOK ----------
+const dshort = t => new Date(t).toLocaleDateString('tr-TR', { day: '2-digit', month: 'short' });
+const ago = t => { const m = Math.round((Date.now() - t) / 60e3); return m < 60 ? `${m} dk önce` : m < 1440 ? `${Math.round(m / 60)} sa önce` : `${Math.round(m / 1440)} gün önce`; };
+const usd = (x, d = 2) => x == null ? '–' : `${x < 0 ? '−' : x > 0 ? '+' : ''}${nf(Math.abs(x), d)} $`;
+function legsText(p) {
+  if (p.kind === 'condor') {
+    const g = (t, s) => p.legs.find(l => l.type === t && Math.sign(l.side) === s)?.k;
+    return `${smart(g('P', -1))} PUT + ${smart(g('C', -1))} CALL sat · koruma ${smart(g('P', 1))} PUT + ${smart(g('C', 1))} CALL`;
+  }
+  const l = p.legs[0]; return `${smart(l.k)} ${l.type === 'C' ? 'CALL' : 'PUT'} al · ana bot ${p.dir === 'LONG' ? 'yükseliş' : 'düşüş'} işlemi`;
+}
+function posCard(p) {
+  const prem = p.kind === 'condor' ? `alınan prim ${nf(p.credit * p.q, 2)} $` : `ödenen ${nf(p.cost * p.q, 2)} $`;
+  return `<div class="pp"><div class="h"><span>${p.ccy} · vade ${dshort(p.ex)}</span><span class="${pc(p.live)}">${p.live == null ? 'fiyat yok' : usd(p.live)}</span></div>
+    <div>${legsText(p)}</div>
+    <div class="m">${p.q} ${p.ccy} · ${prem} · en çok zarar ${nf(p.maxLoss, 2)} $ · açılış ${smart(p.S0)} → şimdi ${smart(p.S)} · ${ago(p.openedAt)}${p.hold ? ' · vade bekleniyor' : ''}</div></div>`;
+}
+async function viewBook(force) {
+  const j = await load('t=defter', force), d = j.data;
+  const mk = Object.entries(d.market).map(([c, m]) => m.err ? `<div class="kpi"><small>${c}</small><b>–</b><em>${esc(m.err)}</em></div>` :
+    `<div class="kpi"><small>${c} · OPSİYON FİYATI</small><b class="${m.iv && m.rv ? (m.iv >= m.rv ? 'pos' : 'neg') : ''}">${m.iv && m.rv ? (m.iv >= m.rv ? 'PAHALI' : 'UCUZ') : '–'}</b>
+      <em>${smart(m.S)} $ · beklenen oynaklık %${m.iv ? nf(m.iv * 100, 0) : '–'} · son 14 gün %${m.rv ? nf(m.rv * 100, 0) : '–'}</em></div>`).join('');
+  const books = d.books.map(b => {
+    const skip = Object.entries(b.skip || {}).filter(([c]) => !b.open.some(p => p.ccy === c)).map(([c, w]) => `${c}: ${esc(w === 'boyut' ? 'kontrat çok büyük' : w)}`).join(' · ');
+    return `<div class="panel bk"><div class="top2"><span class="nm">${esc(b.name)}</span><span class="rt ${pc(b.ret)}">${b.ret > 0 ? '+' : ''}${nf(b.ret, 2)}%</span></div>
+      <div class="st"><span>bakiye <b>${nf(b.eqLive, 2)} $</b></span><span>işlem <b>${b.trades}</b></span><span>kazanma <b>${b.winRate == null ? '–' : '%' + b.winRate}</b></span><span>en büyük düşüş <b>%${nf(b.maxDD, 1)}</b></span><span>açık <b>${b.open.length}</b></span></div>
+      ${b.hist?.length > 1 ? `<div class="sp">${spark(b.hist.map(x => x[1]), b.ret >= 0 ? '#3ddc97' : '#ff6b7a')}</div>` : ''}
+      <div class="tx">${esc(b.text)}</div>
+      ${b.open.map(posCard).join('')}
+      ${!b.open.length ? `<div class="wait">${b.id === 'yon' ? 'Ana botun yeni BTC/ETH işlemi bekleniyor.' : skip ? 'Açılmadı: ' + skip : 'Sıradaki kontrolde açılacak.'}</div>` : skip ? `<div class="wait">Açılmadı: ${skip}</div>` : ''}</div>`;
+  }).join('');
+  const closed = d.books.flatMap(b => b.closed.map(c => ({ ...c, bn: b.name }))).sort((a, b) => b.closedAt - a.closedAt).slice(0, 25);
+  const ct = closed.length ? `<div class="panel"><div class="ph">KAPANAN İŞLEMLER</div><div class="tw" style="max-height:420px"><table><thead><tr><th class="l">DEFTER</th><th class="l">COİN</th><th class="l">NEDEN</th><th>SONUÇ</th><th>TARİH</th></tr></thead><tbody>
+      ${closed.map((c, i) => `<tr style="animation-delay:${i * 30}ms"><td class="l">${esc(c.bn)}</td><td class="l">${c.ccy}</td><td class="l">${esc(c.why)}${c.settle ? ' @ ' + smart(c.settle) : ''}</td><td class="${pc(c.pnl)}">${usd(c.pnl)}</td><td>${dshort(c.closedAt)}</td></tr>`).join('')}</tbody></table></div></div>` : '';
+  const log = d.log.length ? `<div class="panel"><div class="ph">SON HAREKETLER</div><div class="tw" style="max-height:360px">
+      ${d.log.slice(0, 25).map(l => `<div class="lg"><span class="m">${new Date(l.t).toLocaleString('tr-TR', { day: '2-digit', month: 'short', hour: '2-digit', minute: '2-digit' })} · ${esc(d.books.find(b => b.id === l.book)?.name || l.book)} · ${l.ccy}</span>${esc(l.msg)}</div>`).join('')}</div></div>` : '';
+  const html = `<div class="note"><b>Sanal opsiyon defterleri.</b> OKX'teki gerçek BTC ve ETH opsiyon fiyatlarıyla işlem yapılır: alırken satıcının, satarken alıcının fiyatı ödenir, OKX ücretleri düşülür. <b>Gerçek emir yok.</b>
+    Geçmiş opsiyon fiyatları ücretsiz bulunmadığı için bu bir ileri testtir; sonuçlar haftalar içinde birikir. Kontrol 15 dakikada bir yapılır${d.lastRun ? ` (son: ${ago(d.lastRun)})` : ' (henüz çalışmadı)'}.</div>
+    <div class="kpis">${mk}</div><div class="grid3">${books}</div>${ct}${log}`;
+  return { html };
+}
 // ---------- tabs ----------
 function moveInd() { const b = document.querySelector('.tab.on'), ind = $('ind'); ind.style.left = b.offsetLeft + 'px'; ind.style.width = b.offsetWidth + 'px'; }
 document.querySelectorAll('.tab').forEach(b => b.onclick = () => {
@@ -533,7 +600,7 @@ $('refresh').onclick = () => render(true);
 document.addEventListener('mousemove', e => { const k = e.target.closest?.('.kpi'); if (k) { const r = k.getBoundingClientRect(); k.style.setProperty('--mx', (e.clientX - r.left) + 'px'); } });
 let lastW = innerWidth;
 addEventListener('resize', () => { moveInd(); if (Math.abs(innerWidth - lastW) < 40) return; lastW = innerWidth; clearTimeout(window._rz); window._rz = setTimeout(() => render(false, true), 300); });
-const h0 = location.hash.slice(1); if (['opsiyon', 'varant', 'vadeli'].includes(h0)) { S.tab = h0; document.body.dataset.tab = h0; document.querySelectorAll('.tab').forEach(x => x.classList.toggle('on', x.dataset.t === h0)); }
+const h0 = location.hash.slice(1); if (['opsiyon', 'varant', 'vadeli', 'defter'].includes(h0)) { S.tab = h0; document.body.dataset.tab = h0; document.querySelectorAll('.tab').forEach(x => x.classList.toggle('on', x.dataset.t === h0)); }
 requestAnimationFrame(moveInd); render();
 setInterval(() => { if (!document.hidden && S.tab !== 'varant') render(true, true); }, 5 * 60e3);
 </script>

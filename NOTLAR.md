@@ -559,3 +559,16 @@ Araştırma 9'un işlem dökümleriyle (r7 d3/dall, n7 d4/d5/d90), giriş saatin
 - Gece (21–24 UTC) 5/5 artı ama işlem sayısı küçük (28–50); kural için yetersiz, not olarak kalsın.
 - Karar: saat/gün kuralı yok.
 - Sıradaki: Araştırma 12 = aynı yönde toplu risk: aynı anda aynı yönde açık pozisyon sayısı (1, 2, 3+) başına R; "çok emin" pozisyonlar aynı yönde en fazla 2 kuralı (CLAUDE.md bekleyen işi).
+
+## Türev paneli: sanal opsiyon defterleri (21 Ara 2026) · /turev.html#defter
+Kullanıcı sordu: "Türev panelinde niye işlem yapmıyorsun". Panel sadece analiz içindi. Artık **Defter** sekmesinde OKX BTC/ETH opsiyonlarıyla sanal işlem yapılıyor (gerçek emir yok).
+- **Neden kripto opsiyon:** OKX gerçek alış/satış fiyatı veriyor (anahtarsız), 7/24 açık. BIST/VİOP fiyatları sadece teorik, onlarla sanal işlem anlamsız. ABD opsiyonları sonra eklenebilir (Yahoo alış/satış sadece seans içinde).
+- **Gerçekçilik:** alırken satış fiyatı (ask), satarken alış fiyatı (bid); OKX ücreti bacak başına dayanağın %0.03'ü (en fazla opsiyon fiyatının %12.5'i), kullanım ücreti %0.02. Vade sonu OKX'in yayınladığı uzlaşma fiyatıyla (yoksa 08:00 öncesi 30 dk endeks ortalaması). Kontrat: BTC 0.01, ETH 0.1.
+- **Defterler** (her biri 1.000 $):
+  - `ic15` demir kelebek (iron condor): 4–11 gün vadeli, ~0.15 deltalık CALL ve PUT satılır, %5 ötesinden koruma alınır. En büyük zarar baştan belli (defterin ~%4'ü; tek kontrat bunu aşarsa en fazla 2 katına izin). Sadece beklenen oynaklık (ATM IV) ≥ son 14 günün gerçekleşen oynaklığıyken ve prim genişliğin ≥%10'uyken açılır. Primin yarısı kazanılınca kâr al, zarar primin 2 katına ulaşınca dur; kapatmak alış-satış farkı yüzünden en büyük zarardan pahalıysa vade beklenir.
+  - `ic25`: aynısı, ~0.25 delta (daha çok prim, daha sık sınanır).
+  - `yon`: ana bot BTC/ETH açınca aynı yönde ~0.40 deltalık, ~10 gün vadeli CALL/PUT alır (defterin %2'si). Ana bot kapatınca, +%100'de veya vadeye 24 saat kala satar.
+- **Dayanak:** kripto opsiyonlarda beklenen oynaklık çoğu zaman gerçekleşenden yüksek (oynaklık primi); prim satmak ortalamada kazandırır ama ani çöküşte büyük kayıp verir. Bu yüzden sadece koruma alınmış (zararı sınırlı) yapı. Geçmiş opsiyon fiyatları ücretsiz bulunmadığı için geçmiş testi yapılamadı: bu bir **ileri test**.
+- **Başlangıç (21 Ara 05:30 UTC, yerel deneme):** BTC 45.570, ETH 1.507; ATM IV BTC %71 / gerçekleşen %64, ETH %73 / %66 → opsiyonlar "pahalı", demir kelebekler açılabiliyor. ETH Δ0.15'te prim genişliğin %9'u (eşik %10) → açılmadı.
+- **Kod:** `lib/optbook.js` (kurallar `OPT`), durum `lib/optstore.js` (ayrı Blob dosyası `botbrain/opt-v1.json`; sadece işlemde veya 6 saatte bir yazılır, eski kopya yenisinin üstüne yazamaz). Çalıştıran: `api/cron.js` (ana bottan sonra, 15 dk'da bir; hata ana botu etkilemez). Panel verisi `/api/turev?t=defter`. Test: `node scripts/opt-test.mjs` (sahte OKX ile kâr al, zarar durdur, sınırda vade bekleme, ana bot kapatınca satış, vade sonu uzlaşma).
+- **Takip:** 30 kapanan işlemden önce karar verme. ic15 ile ic25'i ve ikisini de "hiç işlem yapmamak"la (0) karşılaştır; yon'u ana botun BTC/ETH işlemlerinin R sonucuyla karşılaştır (opsiyon, vadeliden iyi mi). Büyük düşüşte (ör. %15) kuralları gözden geçir.
