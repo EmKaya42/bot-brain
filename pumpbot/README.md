@@ -6,15 +6,18 @@
 1. **Exit** (`exit.py`): önce açık pozisyonlar yönetilir. İki kontrol arasındaki 1 dk K-line mum mum yürünür.
    - Zarar durdur −%18.
    - İlk 2 dk'da alıcılar çekiliyorsa erken stop −%10.
-   - +%60'ta yarısı satılır ve stop başa başa çekilir; kalan kısım zirveden −%25 iz süren stopla kapanır.
-   - 10 dk'da +%15'in altındaysa süre dolar; en uzun tutma 45 dk.
+   - +%35'te yarısı satılır ve stop başa başa çekilir; kalan kısım zirveden −%20 iz süren stopla kapanır.
+   - 5 dk'da +%10'un altındaysa süre dolar; en uzun tutma 45 dk.
+   - Neden bu kadar erken: MadeOnSol'un 65 sinyallik ölçümünde (28 Ağu 2026) zirve medyan 1,45× ve ~4 dk sonra; 1 saat sonra medyan 0,33×.
    - Geliştirici satarsa pozisyon hemen kapanır.
-2. **Scout** (`scout.py`): pump.fun'daki son 50 coin. Seçilenler: 45 sn–25 dk yaşında, piyasa değeri 5,5K–45K $ arasında, eğriden mezun olmamış.
+2. **Scout** (`scout.py`): yeni pump.fun coinleri. Seçilenler: 45 sn–25 dk yaşında, piyasa değeri 34–220 SOL arasında, eğriden mezun olmamış. Geçmeyen coin 4 dk sonra yeniden bakılır.
 3. **Check** (`check.py`) geliştirici cüzdanına ve arza bakar:
    - Önceki coinleri ve mezun olanları; 10'dan fazla önceki coin varsa red.
    - İlk 3 sn'deki keskin nişancıları.
+   - İlk 20 alıcının yarısı satmışsa red (onların çıkışı; ölçümde 1 saat sonra yukarıda olma %6'ya karşı %39).
+   - Açılışta aynı saniyede ≥3 cüzdan alım yaptıysa "paketli açılış" (risk +20).
    - Geliştiricinin elindeki payı ve satıp satmadığını.
-   - İlk 10 cüzdanın payını (Solana RPC).
+   - İlk 10 cüzdanın payını (Solana RPC; erişilemezse işlemlerden tahmin).
    - Sonuç 0–100 arası rug riski puanı.
 4. **Tape** (`tape.py`): son 5 dk'nın akışı.
    - Alış/satış sayısı, alışın SOL payı, farklı alıcı sayısı, net SOL.
@@ -54,3 +57,8 @@ Vercel sunucusundan denendi: pump.fun'un herkese açık API'si artık yalnızca 
 - Check: geliştirici cüzdanı, açılış anındaki ilk alımdan tahmin edilir; sahip dağılımı işlemlerden hesaplanır (cüzdanlar arası transferler görünmez). Geliştiricinin önceki coinleri okunamıyor.
 - Route: eğri matematiği, gerekirse Jupiter teklifi.
 - pump.fun adresleri yine ilk sırada denenir; "yok" yanıtı veren adres 15 dakika beklemeye alınır. GeckoTerminal dakikada ~30 istek sınırı için yanıtlar kısa süre önbellekte tutulur.
+
+## Kaynaklar ve uyarılar (21 Ara 2026 araştırması)
+- pump.fun ücreti işlem başı %1,25 (%0,95 platform + %0,30 coin sahibi).
+- Ağustos 2026: 1,03 milyon coin, %1,8'i mezun oldu (MadeOnSol).
+- arXiv 2610.39458: erken alıcı gruplarını takip eden biri 32 ayarın hepsinde kaybetti, rastgele girişten iyi değildi; geç alıcıların nakit akışı eksi. Aynı verinin hatalı değerlendirmeyle kâr gibi görünebildiğini de gösteriyor. Sanal sonuçlara bu gözle bakılmalı.

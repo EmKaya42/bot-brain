@@ -62,6 +62,27 @@ def analyze(coin: dict, trades: list, creator_coins: list | None, holders: list 
         elif snipers:
             flags.append(f'{snipers} erken alıcı (arzın %{snipe_pct:.1f})')
 
+    # 2b. the early cohort (first 20 buyers): already selling = their exit; same-second wallets at launch = bundle
+    early_exit, bundled = None, 0
+    if sees_start(coin, trades):
+        first: dict[str, float] = {}
+        for t in trades:
+            if t['buy'] and t.get('user') and t['user'] != creator and t['user'] not in first:
+                first[t['user']] = t['t']
+                if len(first) >= C.CHECK_EARLY_COHORT:
+                    break
+        if len(first) >= 5:
+            sold = {t['user'] for t in trades if not t['buy'] and t.get('user') in first}
+            early_exit = len(sold) / len(first)
+            if early_exit >= C.CHECK_EARLY_EXIT_SHARE:
+                reject = reject or f'ilk alıcıların %{early_exit * 100:.0f}\'i satmış (onların çıkışı)'
+            elif early_exit >= 0.3:
+                risk += 15; flags.append(f'ilk alıcıların %{early_exit * 100:.0f}\'i satmış')
+        launch = [ts for ts in first.values() if ts <= coin['created'] + 5]
+        bundled = max((launch.count(ts) for ts in set(launch)), default=0)
+        if bundled >= C.CHECK_BUNDLE_MIN:
+            risk += 20; flags.append(f'paketli açılış ({bundled} cüzdan aynı anda)')
+
     # 3. developer's own buys and sells
     dev_pct, dev_sold = None, False
     if creator and coin.get('creator_guess'):
@@ -101,4 +122,5 @@ def analyze(coin: dict, trades: list, creator_coins: list | None, holders: list 
     return {'ok': ok, 'risk': risk, 'reject': reject, 'flags': flags, 'prior': None if prior is None else len(prior),
             'snipe_pct': None if snipe_pct is None else round(snipe_pct, 2), 'snipers': snipers,
             'dev_pct': None if dev_pct is None else round(dev_pct, 2), 'dev_sold': dev_sold,
-            'top10': None if top10 is None else round(top10, 1)}
+            'top10': None if top10 is None else round(top10, 1),
+            'early_exit': None if early_exit is None else round(early_exit, 2), 'bundled': bundled}

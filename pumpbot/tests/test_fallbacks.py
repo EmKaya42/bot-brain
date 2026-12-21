@@ -42,3 +42,15 @@ def test_scout_rechecks_after_interval():
     c = {'mint': 'x', 'created': NOW - 300, 'mcap_usd': 12_000, 'socials': None}
     assert scout.scan([c], NOW, {'x': NOW - 30}, 150.0)[0] == []
     assert len(scout.scan([c], NOW, {'x': NOW - C.SCOUT_RECHECK_S - 1}, 150.0)[0]) == 1
+
+
+def test_early_buyers_exiting_rejects_and_bundle_flags():
+    coin = {'mint': 'm', 'created': NOW, 'creator': 'DEV', 'socials': None}
+    trs = [{'t': NOW + 1, 'buy': True, 'sol': 1, 'tokens': 3e7, 'user': 'DEV'}] + \
+          [{'t': NOW + 2, 'buy': True, 'sol': 0.5, 'tokens': 1e7, 'user': f'b{i}'} for i in range(3)] + \
+          [{'t': NOW + 20 + i, 'buy': True, 'sol': 0.3, 'tokens': 6e6, 'user': f'u{i}'} for i in range(7)]
+    r = check.analyze(coin, trs, None, None)
+    assert r['bundled'] == 3 and any('paketli' in f for f in r['flags']) and r['early_exit'] == 0 and not r['reject']
+    sells = [{'t': NOW + 60 + i, 'buy': False, 'sol': 0.2, 'tokens': 5e6, 'user': u} for i, u in enumerate(['b0', 'b1', 'b2', 'u0', 'u1'])]
+    r2 = check.analyze(coin, trs + sells, None, None)
+    assert r2['early_exit'] == 0.5 and 'ilk alıcı' in r2['reject']
