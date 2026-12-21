@@ -543,3 +543,19 @@ Video (S&P 500, 20 yıl, rastgele girişler): SuperTrend ve Parabolic SAR en kö
 - Hiçbir tür 1.5 ATR'yi 5 setin çoğunda geçmiyor (%1: 2/5, %2: 2/5, EMA60: 2/5). %1'in toplamı biraz yüksek ama d5'te maxDD %42.7; dalgalı.
 - Videonun sonucu bize taşınmıyor: salınım dibi burada en kötüler arasında. Kripto 5 dk mumlarında gürültü fazla.
 - Karar: ana bot 1.5 ATR'de kalıyor (t15 terfisi tekrar doğrulandı: 2 ATR'yi 4/5 sette geçiyor). Laboratuvara yeni defter yok.
+
+## Araştırma 10: saat/gün etkisi (21 Ara, sessiz takip turu)
+Araştırma 9'un işlem dökümleriyle (r7 d3/dall, n7 d4/d5/d90), giriş saatine (UTC) göre işlem başı ortalama R:
+
+| set | Asya 00–08 | Avrupa 08–14 | ABD 14–21 | Gece 21–24 | hafta içi | hafta sonu |
+|---|---|---|---|---|---|---|
+| d3 | +0.085 (153) | +0.106 (85) | +0.145 (103) | +0.105 (50) | +0.068 | +0.205 |
+| dall | +0.078 | +0.052 | +0.184 | +0.154 | +0.059 | +0.254 |
+| d4 | −0.110 | +0.145 | +0.015 | +0.461 (36) | +0.098 | −0.096 |
+| d5 | +0.015 | −0.053 | −0.179 | +0.025 (28) | −0.006 | −0.245 |
+| d90 | +0.180 | +0.051 | −0.113 | +0.224 (35) | +0.097 | +0.030 |
+
+- Tutarlı kötü saat yok: her seans en az bir sette eksi, en az iki sette artı. Hafta sonu 2 sette iyi, 2 sette kötü.
+- Gece (21–24 UTC) 5/5 artı ama işlem sayısı küçük (28–50); kural için yetersiz, not olarak kalsın.
+- Karar: saat/gün kuralı yok.
+- Sıradaki: Araştırma 12 = aynı yönde toplu risk: aynı anda aynı yönde açık pozisyon sayısı (1, 2, 3+) başına R; "çok emin" pozisyonlar aynı yönde en fazla 2 kuralı (CLAUDE.md bekleyen işi).
