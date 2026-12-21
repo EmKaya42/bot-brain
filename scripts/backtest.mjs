@@ -421,6 +421,16 @@ function run(S, { from, to }) {
     for (const n of [12, 36]) V[`${pre}s${n}`] = { ...base, trailMode: 'swing', swingN: n };
     for (const n of [60, 150]) V[`${pre}e${n}`] = { ...base, trailMode: 'ema', emaN: n };
   }
+  // Research 13 (21 Dec 2026): time stop on top of the live 1.5 ATR trail. b = best price never reached +0.3R by h hours, n = price below +0.3R at h hours.
+  for (const [pre, base] of [['r7', V.r7t15], ['n7', V.n7t15]]) {
+    for (const h of [4, 8, 12]) {
+      V[`${pre}tb${h}`] = { ...base, timeStop: { h, minR: 0.3 } };
+      V[`${pre}tn${h}`] = { ...base, timeStop: { h, minR: 0.3, now: true } };
+    }
+    // 10-day trend filter re-check on today's rules (user asked 21 Dec why a 4/4 TRUMP short was skipped): off / 5 days
+    V[`${pre}nm`] = { ...base, mom: undefined };
+    V[`${pre}m5`] = { ...base, mom: { bars: 30, min: 0 } };
+  }
   Object.assign(VARIANTS, V);
 }
 

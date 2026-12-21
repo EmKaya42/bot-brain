@@ -589,3 +589,19 @@ Araştırma 9'un işlem dökümleriyle (r7 d3/dall, n7 d4/d5/d90): işlem açıl
 - Stoplar kümeleniyor (her 4 stoptan ~1'i aynı saatte aynı yönde başka bir stopla), ama açılış sayısına bağlı bir kural bunu kârlı biçimde azaltmıyor.
 - Karar: kural yok. CLAUDE.md'deki "aynı yönde en fazla 2 çok emin" fikri de bu yüzden bekletiliyor (çok emin işlemler zaten az).
 - Sıradaki: Araştırma 13 = zaman stopu. Araştırma 9: hemen koşan işlemler kazanıyor. Giriş sonrası 4/8/12 saatte hâlâ +0.3R'ye ulaşmamış işlemi kapatmak işe yarar mı? (Araştırma 9'daki "geri çekilince kes" kuralından farklı: fiyata değil süreye bakar.)
+
+## Araştırma 13: zaman stopu + 10 günlük gidiş kuralının yeniden kontrolü (21 Ara, sessiz takip turu)
+Taban = bugünkü ana kurallar (1.5 ATR iz süren stop; r7t15 d3/dall, n7t15 d4/d5/d90). Zaman stopu `S.timeStop {h, minR, now}` sadece backtest'te. "b" = h saat içinde en iyi fiyat hiç +0.3R'ye ulaşmadıysa kapat; "n" = h. saatte fiyat +0.3R'nin altındaysa kapat. K/Z %:
+
+| set | taban | b4 | b8 | b12 | n4 | n8 | n12 | gidiş kuralı yok | 5 günlük gidiş |
+|---|---|---|---|---|---|---|---|---|---|
+| d3 | 42.8 | 47.9 | 37.3 | 27.3 | 47.1 | 51.6 | 5.5 | 24.5 | 37.1 |
+| dall | 45.2 | 73.6 | 45.1 | 31.5 | 40.9 | 40.1 | 25.1 | 39.5 | 56.2 |
+| d4 | 8.0 | −14.9 | −17.5 | −16.2 | −16.4 | 0.8 | −15.2 | −24.2 | −9.5 |
+| d5 | −20.2 | −32.0 | −27.7 | −23.7 | −25.5 | −41.4 | −26.6 | −35.3 | −28.1 |
+| d90 | −1.7 | −8.1 | −11.0 | −6.1 | 1.7 | 9.2 | −10.2 | −4.7 | −5.2 |
+| toplam | 74.2 | 66.6 | 26.1 | 12.8 | 47.8 | 60.3 | −21.4 | −0.3 | 50.5 |
+
+- Zaman stopu tutarsız: en iyi varyantlar (b4, n4, n8) tabanı 5 setin sadece 2'sinde geçiyor, d4 ve d5'te hepsi belirgin kötü. İşlem sayısı ve komisyon artıyor (d3 n4: 410→591 işlem, komisyon 110→190). Araştırma 1'deki 12/24 saat sonucuyla aynı. Karar: kural yok, laboratuvara defter yok.
+- 10 günlük gidiş kuralı (kullanıcı TRUMP 4/4 SHORT'un neden açılmadığını sordu): kapatınca 5 setin 5'inde de kötüleşiyor (toplam +74 → −0.3). 5 günlük gidiş 4/5 sette daha kötü. Karar: kural 10 günle aynen kalıyor; 13 Aralık sonucu bugünkü kurallarla tekrar doğrulandı.
+- Sıradaki: Araştırma 14 = canlı giriş filtrelerinin tek tek yeniden kontrolü (desteğe/dirence yakınlık `roomR`, fonlama filtresi, günlük kayıp limiti), bugünkü kurallarla 5 sette. Amaç: hâlâ kazandıranları tutmak, artık zarar ettireni bulmak.
