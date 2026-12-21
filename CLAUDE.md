@@ -39,12 +39,13 @@ Claude Code bu dosyayı her oturumun başında kendiliğinden okur. Ayrıntılı
 - Strateji trendli ve oynak piyasada kazanıyor, yatay ve sakin piyasada kaybediyor (Haz–Ağu 2026 testinde −%25).
 - "Çok emin" (4/4 + akış ≥3) işlemler Ekim–Aralık testinde en kötü grup çıktı; büyütmek kazandırmadı.
 - Kazanana ekleme iyi dönemde kârı, kötü dönemde zararı büyütüyor.
+- Girişten sonra geri çekilen işlemler kaybediyor, hemen koşanlar kazanıyor: limitle giriş de erken kesme de zararlı (Araştırma 9).
 - Kısa vadeli (1–3 gün) yatay ölçüsü işe yaramıyor; BTC 20 günlük verimlilik oranı <0.2 iken işlemlerin kazanç payı ~0 (Araştırma 7).
 
 ## Bekleyen işler
 - Araştırma 7 bitti (20 Ara): laboratuvarda `rej` defteri (BTC 20 günlük verimlilik <0.2 → risk yarıya). 30 işlemde ctrl ile karşılaştır.
 - Araştırma 8 (20 Ara): "çok emin" geç giriş değil; kötü olan Binance spot alış parçası (kalabalık alış). Laboratuvarda `binInv` defteri onu ters sayıyor. Sıradaki: limitle giriş testi.
 - "çok emin" pozisyonlar birlikte düşmeye devam ederse: aynı yönde en fazla 2 "çok emin" kuralını laboratuvarda dene.
-- Ücret: kâr al ve yarı kapatma artık limit emir ücretiyle (20 Ara). Limitle giriş (geri çekilmede alım) henüz denenmedi.
+- Ücret: kâr al ve yarı kapatma limit emir ücretiyle (20 Ara). Limitle giriş denendi (Araştırma 9, 21 Ara): kötü, geri çekilen işlemler kaybedenler; yapılmayacak. Sıradaki Araştırma 10: saat/gün etkisi.
 - 21 Ocak 2027 TCMB kararından sonra `lib/derivs.js` içindeki TCMB_RATE'i güncelle.
 - Kullanıcının başka sohbette yaptığı "coinbot" bilgileri gelirse incele, işe yarayanları laboratuvarda dene.

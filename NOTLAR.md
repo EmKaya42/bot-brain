@@ -500,3 +500,19 @@ Karar: tek dönem, kanıt zayıf → laboratuvara **binInv** defteri ("Binance a
 - Okunan: MadeOnSol (ilk saat, sinyal sonuçları, Ağustos istatistikleri), arXiv 2610.39458 ve 2610.41597.
 - Eklenen kurallar: ilk 20 alıcının yarısı satmışsa red (ölçüm: 1 saat sonra yukarıda %6 vs %39, n=65, tek sabah); aynı saniyede ≥3 cüzdan = paketli açılış (+20 risk); kâr al +%35, iz süren −%20, süre durağı 5 dk/+%10 (zirve medyan 1,45× ~4 dk'da); ücret %1,25.
 - Uyarı: arXiv'e göre erken alıcı sinyalini takip etmek 32 ayarın hepsinde kaybettiriyor; geç alıcıların nakit akışı eksi. Pump botu öğrenme/deney amaçlı, sonuçları şüpheyle oku.
+
+## Araştırma 9: limitle giriş (21 Ara, sessiz takip turu)
+Ölçüm (sadece etiket, kural değişmedi): sinyal fiyatından k×ATR(15m) daha iyi bir limit emir h adet 15 dk mum içinde dolar mıydı? Dolanlar için giriş kazancı (R) + maker ücret farkı; dolmayanlar kaçan işlem. Taban r7 (d3/dall) / n7 (diğerleri), taban sonuçlar öncekiyle aynı.
+
+| set | işlem | taban R | 0.25 ATR/1 sa | 0.5 ATR/1 sa | 0.5 ATR/2 sa | 1 ATR/2 sa |
+|---|---|---|---|---|---|---|
+| d3 | 391 | 42.2 | %75 dolar, −1.8R | %51, −16.8R | %63, −1.0R | %38, +0.8R |
+| dall | 383 | 42.7 | %77, −6.0R | %51, −21.2R | %63, −7.4R | %37, −3.4R |
+| d4 | 425 | 19.4 | %77, −1.1R | %56, −19.0R | %68, −4.5R | %43, −3.6R |
+| d5 | 329 | −21.8 | %78, +1.6R | %57, +2.0R | %67, +6.4R | %40, +19.5R |
+| d90 | 179 | 14.8 | %75, −3.5R | %56, −2.9R | %65, −1.8R | %33, −15.6R |
+
+- Ters seçim: 1 saat içinde 0.5 ATR geri çekilen işlemler ortalama −0.28R, hiç geri çekilmeyenler +0.5R (5 sette aynı). Limit emir kazananları kaçırıp kaybedenleri yakalıyor. Sadece kaybeden d5 setinde işe yarıyor.
+- Ters fikir (geri çekilince erken kes) de kötü: 0.5 ATR/1 sa'te kesmek 4/5 sette daha kötü (d3 −26R, dall −23R), çünkü geri çekilenlerin bir kısmı toparlıyor.
+- Karar: limitle giriş yok, erken kesme yok. Piyasa emriyle giriş ve mevcut stop kalıyor. `scripts/backtest.mjs` işlemlere `pull` etiketi yazıyor.
+- Sıradaki: Araştırma 10 = saat/gün etkisi (UTC giriş saati ve hafta günü/hafta sonu başına R; önce etiket).

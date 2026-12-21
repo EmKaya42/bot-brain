@@ -229,7 +229,7 @@ function run(S, { from, to }) {
   };
   const close = (p, price, why, t, maker = false) => {
     fill(p, price, p.qty, maker);
-    trades.push({ coin: p.coin, dir: p.dir, pnl: p.realized, R: p.rSum, why, t, openedAt: p.openedAt, sizePct: p.sizePct, agree: p.agree, flow: p.flow, riskX: p.riskX, added: !!p.added, choppy: !!p.choppy, ext15: p.ext15, ext1h: p.ext1h, parts: p.parts });
+    trades.push({ coin: p.coin, dir: p.dir, pnl: p.realized, R: p.rSum, why, t, openedAt: p.openedAt, sizePct: p.sizePct, agree: p.agree, flow: p.flow, riskX: p.riskX, added: !!p.added, choppy: !!p.choppy, ext15: p.ext15, ext1h: p.ext1h, parts: p.parts, pull: p.pull });
     open.splice(open.indexOf(p), 1); cooldown[p.coin] = t + (S.coolMin ?? C.COOLDOWN_MIN) * 6e4;
     const sh = S.stopRuleH || S.flow?.stopH; if (sh && p.rSum <= -0.8) stopRule[p.coin + p.dir] = t + sh * 3.6e6;
   };
@@ -349,6 +349,17 @@ function run(S, { from, to }) {
       const extOf = (k, a) => { if (!k || k.length < 21 || !a) return null; let e = k[0].c; const m = 2 / 21; for (const c of k) e = c.c * m + e * (1 - m); return +((r.dir === 'LONG' ? 1 : -1) * (r.price - e) / a).toFixed(2); };
       const k1h = slice(r.coin, '1H', T, 60);
       Object.assign(p, { agree, flow, riskX, choppy, parts: S.flow ? flowParts : null, ext15: extOf(slice(r.coin, '15m', T, 60), plan.atrS), ext1h: extOf(k1h, atr(k1h, 14)) });
+      // Research 9 (label only): would a resting limit order k×ATR(15m) better than the signal price have filled within
+      // h 15-minute bars? pull[`${k}_${h}`] = entry gain in R if filled, else null (the trade would have been missed).
+      {
+        const d = r.dir === 'LONG' ? 1 : -1, fut = slice(r.coin, '15m', T + 8 * TFMS['15m'], 8).filter(c => c.t >= T);
+        p.pull = {};
+        for (const k of [0.25, 0.5, 1]) for (const h of [2, 4, 8]) {
+          const lvl = r.price - d * k * plan.atrS, f = fut.slice(0, h);
+          const hit = f.some(c => d > 0 ? c.l <= lvl : c.h >= lvl);
+          p.pull[`${k}_${h}`] = hit ? +(k * plan.atrS / plan.stopDist).toFixed(3) : null;
+        }
+      }
       if (S.pyrHot && maxNow < maxBase) p.noPyr = true;   // add to winners only while the equity filter is off (the bot is 'hot')
       if (S.maxSizePct && p.notional > equity * S.maxSizePct / 100) {
         const k = equity * S.maxSizePct / 100 / p.notional; p.qty *= k; p.qty0 = p.qty; p.notional *= k;
