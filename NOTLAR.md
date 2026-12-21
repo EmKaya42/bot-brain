@@ -640,3 +640,19 @@ Taban r7t15/n7t15 (son hedef 3R, +1R'de %50 kapat, kilit +0.2R). K/Z %:
 - Pay %70: 4/5 sette üstte görünüyor ama ikisi önemsiz (+0.3, +0.6), d4'te −16.6, toplam düşük. d3/dall'da en büyük düşüş daha küçük (17 vs 20–21).
 - +1R tetiğini 1.5R'ye çekmek açıkça kötü (toplam 16.7).
 - Karar: çıkışlar aynen kalıyor. Hedef 2.5R izlenecek fikir olarak not edildi (yeni veri setinde tekrar bakılabilir).
+
+## Araştırma 16: geniş yapısal stopu %4'e sıkıştırmak yerine girişi atla (21 Ara, sessiz takip turu)
+Eski işlem dökümlerinde stop mesafesine göre çeyrekler: en dar stoplu çeyrek 5/5 sette artı, en geniş çeyrek 3/5 sette eksiydi. Stop %4'te kırpıldığı için (strategy.js) "yapısal stop %X'i aşarsa girme" (`S.maxStopPct`, sadece backtest) denendi. K/Z %:
+
+| set | taban | >%2.5 atla | >%3 atla | >%4 atla |
+|---|---|---|---|---|
+| d3 | 42.8 (410 işlem) | 8.0 (175) | 0.1 (205) | 26.1 (261) |
+| dall | 45.2 (406) | 8.5 (173) | 2.3 (203) | 29.0 (263) |
+| d4 | 8.0 (443) | 2.8 | 15.6 | 3.7 |
+| d5 | −20.2 (357) | −32.1 | −26.1 | −23.2 |
+| d90 | −1.7 (191) | 6.9 | −5.2 | −3.7 |
+| toplam | 74.2 | −5.9 | −13.3 | 31.9 |
+
+- İşlem sayısı %35–60 düşüyor, işlem başı R d3/dall'da biraz artıyor (0.13 → 0.14) ama toplam kâr belirgin düşüyor. Geniş stoplu işlemler toplamda kazandırıyor; çeyrek analizi yanıltıcıydı (kırpılan stoplar aynı gruba düşüyor).
+- Karar: kural yok, stop kırpma aynen kalıyor.
+- Sıradaki: Araştırma 17 = coin seçimi: işlem anında 24 saatlik dolar hacmine göre sıralama (1s mumlarından c×v toplamı); sadece en hacimli yarı / en hacimli 20 coin varyantları.
