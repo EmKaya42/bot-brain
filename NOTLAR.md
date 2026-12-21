@@ -623,3 +623,20 @@ Taban yine bugünkü kurallar (r7t15/n7t15). Her varyantta tek bir filtre kapat�
 - d5'te fonlama verisi yok, o sette fonlama varyantı tabanla aynı.
 - Karar: canlı filtrelerin hepsi aynen kalıyor (Araştırma 13'teki 10 günlük gidiş dahil). Bot "4/4 ama ATLA" dediğinde bu kurallar geçmişte para kazandırdı.
 - Sıradaki: Araştırma 15 = çıkışların bugünkü kurallarla yeniden kontrolü (son hedef tpR 2.5/4/5, +1R'de kapatılan pay %33/%70, kilit +0R/+0.5R), 1.5 ATR iz süren stopla birlikte. Bunlar 14 Ara'da 2 ATR tabanıyla test edilmişti.
+
+## Araştırma 15: çıkışların 1.5 ATR ile yeniden kontrolü (21 Ara, sessiz takip turu)
+Taban r7t15/n7t15 (son hedef 3R, +1R'de %50 kapat, kilit +0.2R). K/Z %:
+
+| set | taban | hedef 2.5R | 4R | 5R | +1.5R'de kapat | pay %33 | pay %70 | kilit 0 | kilit +0.5R |
+|---|---|---|---|---|---|---|---|---|---|
+| d3 | 42.8 | 52.2 | 48.9 | 34.9 | 12.2 | 42.7 | 46.5 | 31.8 | 47.9 |
+| dall | 45.2 | 48.7 | 57.3 | 50.8 | 14.3 | 46.0 | 49.8 | 37.6 | 53.6 |
+| d4 | 8.0 | −10.7 | 0.1 | 0.8 | 6.9 | −5.2 | −8.6 | 3.9 | −8.7 |
+| d5 | −20.2 | −5.2 | −28.3 | −29.1 | −17.0 | −29.1 | −19.9 | −19.8 | −22.4 |
+| d90 | −1.7 | −3.1 | −3.2 | −0.8 | 0.3 | −1.7 | −1.1 | −0.9 | −5.1 |
+| toplam | 74.2 | 81.9 | 74.7 | 56.6 | 16.7 | 52.7 | 66.7 | 52.4 | 65.3 |
+
+- Hedef 2.5R toplamda biraz iyi (+7.7) ama 5 setin 3'ünde; artışın çoğu tek setten (d5 +15). d4'te −18.
+- Pay %70: 4/5 sette üstte görünüyor ama ikisi önemsiz (+0.3, +0.6), d4'te −16.6, toplam düşük. d3/dall'da en büyük düşüş daha küçük (17 vs 20–21).
+- +1R tetiğini 1.5R'ye çekmek açıkça kötü (toplam 16.7).
+- Karar: çıkışlar aynen kalıyor. Hedef 2.5R izlenecek fikir olarak not edildi (yeni veri setinde tekrar bakılabilir).

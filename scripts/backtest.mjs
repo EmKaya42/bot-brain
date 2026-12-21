@@ -435,6 +435,13 @@ function run(S, { from, to }) {
     V[`${pre}nf`] = { ...base, fundMax: undefined, fundRel: undefined };
     V[`${pre}nd`] = { ...base, dayLoss: 0 };
     V[`${pre}ntf`] = { ...base, trendFilter: false };
+    // Research 15: exits again on the 1.5 ATR trail (Research 3 tested them on 2 ATR)
+    for (const x of [2.5, 4, 5]) V[`${pre}tp${x * 10}`] = { ...base, tpR: x };
+    V[`${pre}pf33`] = { ...base, partialFrac: 0.33 }; V[`${pre}pf70`] = { ...base, partialFrac: 0.7 };
+    V[`${pre}lk0`] = { ...base, lockR: 0 }; V[`${pre}lk5`] = { ...base, lockR: 0.5 };
+    V[`${pre}pr15`] = { ...base, partialR: 1.5 };
+    // Research 16: skip wide structural stops instead of capping them at 4%
+    for (const x of [2.5, 3, 4]) V[`${pre}ms${x * 10}`] = { ...base, maxStopPct: x / 100 };
   }
   Object.assign(VARIANTS, V);
 }
