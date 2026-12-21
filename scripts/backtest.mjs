@@ -415,6 +415,12 @@ function run(S, { from, to }) {
   }
   V.r7t15 = { ...R7, trailAtr: 1.5 }; V.n7t15 = { ...R7nf, trailAtr: 1.5 }; V.r7t25 = { ...R7, trailAtr: 2.5 }; V.n7t25 = { ...R7nf, trailAtr: 2.5 };
   V.r7nb = { ...R7, flowNoBin: true }; V.r7bi = { ...R7, flowBinInv: true };
+  // Research 11 (21 Dec 2026, user's video: trailing stop types): same entries and +1R rules, different trail after +1R
+  for (const [pre, base] of [['r7', R7], ['n7', R7nf]]) {
+    for (const x of [1, 2, 3]) V[`${pre}p${x}`] = { ...base, trailMode: 'pct', trailPct: x / 100 };
+    for (const n of [12, 36]) V[`${pre}s${n}`] = { ...base, trailMode: 'swing', swingN: n };
+    for (const n of [60, 150]) V[`${pre}e${n}`] = { ...base, trailMode: 'ema', emaN: n };
+  }
   Object.assign(VARIANTS, V);
 }
 
