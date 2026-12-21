@@ -494,3 +494,9 @@ Karar: tek dönem, kanıt zayıf → laboratuvara **binInv** defteri ("Binance a
 - SOL ~59 $: Scout sınırları dolardan SOL'e çevrildi (34–220 SOL).
 - İlk gerçek tur: 57 coin listelendi, 12 filtreden geçti, 3'ü incelendi; hepsi pas (geliştirici satmış / 3–4 alıcıyla şişirilmiş işlem). Beklenen davranış.
 - Sınırlar: geliştiricinin önceki coinleri okunamıyor, gerçek zamanlı akış yok (20 sn'de bir tur), bot sadece panel açıkken çalışır.
+
+### Pump botu araştırması (21 Ara)
+- YouTube: kullanıcı izin verdi, ağ listesine eklendi; arama çalışıyor ama YouTube bulut sunucusundan altyazı okumaya "bot musun / oturum aç" kontrolü koyuyor. Aşılmadı (çerez/hesap istenmez). Video özetleri kullanıcıdan Gemini ile gelecek.
+- Okunan: MadeOnSol (ilk saat, sinyal sonuçları, Ağustos istatistikleri), arXiv 2610.39458 ve 2610.41597.
+- Eklenen kurallar: ilk 20 alıcının yarısı satmışsa red (ölçüm: 1 saat sonra yukarıda %6 vs %39, n=65, tek sabah); aynı saniyede ≥3 cüzdan = paketli açılış (+20 risk); kâr al +%35, iz süren −%20, süre durağı 5 dk/+%10 (zirve medyan 1,45× ~4 dk'da); ücret %1,25.
+- Uyarı: arXiv'e göre erken alıcı sinyalini takip etmek 32 ayarın hepsinde kaybettiriyor; geç alıcıların nakit akışı eksi. Pump botu öğrenme/deney amaçlı, sonuçları şüpheyle oku.
