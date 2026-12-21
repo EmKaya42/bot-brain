@@ -516,3 +516,8 @@ Karar: tek dönem, kanıt zayıf → laboratuvara **binInv** defteri ("Binance a
 - Ters fikir (geri çekilince erken kes) de kötü: 0.5 ATR/1 sa'te kesmek 4/5 sette daha kötü (d3 −26R, dall −23R), çünkü geri çekilenlerin bir kısmı toparlıyor.
 - Karar: limitle giriş yok, erken kesme yok. Piyasa emriyle giriş ve mevcut stop kalıyor. `scripts/backtest.mjs` işlemlere `pull` etiketi yazıyor.
 - Sıradaki: Araştırma 10 = saat/gün etkisi (UTC giriş saati ve hafta günü/hafta sonu başına R; önce etiket).
+
+### Kullanıcının videosu (Gemini özeti, 21 Ara): "How to Actually Make Money on Pump.fun (2026)"
+- Sayısal giriş/çıkış kuralı yok; seçilmiş kazanç ekranları; 3 SOL'lük VIP grup ve bot referans linki satıyor. Kanıt değeri düşük.
+- Tek test edilebilir fikir: pump.fun'da canlı yayın yapan coinler ("livestream meta"); ayrıca "geliştirici ücretten kazanıyorsa rug ihtimali düşer" iddiası (geliştirici kazancı okunamıyor).
+- Yapılan: pump.fun `coins/currently-live` listesi sunucudan çalışıyor; Scout listesine eklendi, her işleme `live` (izleyici sayısı) etiketi yazılıyor. Karar değişmedi; panelde canlı yayınlı/yayınsız işlem sayısı ve kazanma oranı ayrı gösteriliyor. Yeterli işlem birikince karşılaştır.

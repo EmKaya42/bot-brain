@@ -157,7 +157,9 @@ function render() {
     ['NAKİT', usd(st.cash)], ['ÖZSERMAYE', s ? usd(s.equity) : usd(st.cash)], ['TOPLAM ÇARPAN', s ? '×' + s.multiple.toFixed(2) : '×1.00', s ? cls(s.multiple - 1) : ''],
     ['K/Z', s ? usd(s.pnl) : '$0.00', s ? cls(s.pnl) : ''], ['KAZANMA ORANI', s?.win_rate == null ? '—' : '%' + s.win_rate.toFixed(0)],
     ['İŞLEM', s ? `${s.trades} (${s.wins} kâr)` : '0'], ['EN İYİ', s?.best == null ? '—' : '×' + s.best.toFixed(2), s?.best == null ? '' : cls(s.best - 1)],
-    ['EN KÖTÜ', s?.worst == null ? '—' : '×' + s.worst.toFixed(2), s?.worst == null ? '' : cls(s.worst - 1)], ['MAKS. DÜŞÜŞ', s ? '%' + s.max_dd : '—']] : [['NAKİT', '$15.00']];
+    ['EN KÖTÜ', s?.worst == null ? '—' : '×' + s.worst.toFixed(2), s?.worst == null ? '' : cls(s.worst - 1)], ['MAKS. DÜŞÜŞ', s ? '%' + s.max_dd : '—'],
+    ['📺 CANLI YAYINLI', s?.live?.trades ? `${s.live.trades} işlem · %${s.live.win_rate.toFixed(0)}` : '—'],
+    ['YAYINSIZ', s?.not_live?.trades ? `${s.not_live.trades} işlem · %${s.not_live.win_rate.toFixed(0)}` : '—']] : [['NAKİT', '$15.00']];
   $('cards').innerHTML = cards.map(([a, b, c]) => `<div class="card"><small>${a}</small><b class="${c || ''}">${b}</b></div>`).join('');
   drawEq();
 
@@ -182,7 +184,7 @@ function render() {
       <div class="th">${(p.thoughts || []).map(t => `<div>${esc(t)}</div>`).join('')}</div></div>`;
   }).join('') : '<div class="empty">açık pozisyon yok</div>';
 
-  $('cands').innerHTML = cs.length ? cs.map(c => `<div class="note mini"><b><a class="lk" href="https://pump.fun/coin/${esc(c.mint)}" target="_blank" rel="noopener">${esc(c.symbol)}</a></b> · ${k$(c.mcap)} · ${dur(c.age)} · ${c.tape ? `tape ${c.tape.score} · risk ${c.check.risk}/100` : 'veri bekleniyor'} ·
+  $('cands').innerHTML = cs.length ? cs.map(c => `<div class="note mini"><b><a class="lk" href="https://pump.fun/coin/${esc(c.mint)}" target="_blank" rel="noopener">${esc(c.symbol)}</a></b> · ${k$(c.mcap)} · ${dur(c.age)}${c.live != null ? ` · 📺 canlı yayın (${c.live} izleyici)` : ''} · ${c.tape ? `tape ${c.tape.score} · risk ${c.check.risk}/100` : 'veri bekleniyor'} ·
       <b class="${c.brain.action === 'BUY' ? 'pos' : 'mut'}">${c.brain.action === 'BUY' ? 'AL' : c.brain.action === 'WAIT' ? 'BEKLE' : 'PAS'}</b>
       <div class="th">${c.brain.thoughts.map(t => `<div>${esc(t)}</div>`).join('')}</div></div>`).join('')
     : `<div class="empty">${v.blocked ? 'yeni giriş kapalı: ' + esc(v.blocked) : 'bu turda incelenecek yeni coin yok'}</div>`;

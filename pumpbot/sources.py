@@ -61,6 +61,7 @@ def norm_pump_coin(c: dict, sol_usd: float | None) -> dict:
         'real_sol': int(c['real_sol_reserves']) if c.get('real_sol_reserves') else None,
         'complete': bool(c.get('complete')),
         'socials': sum(1 for k in ('twitter', 'telegram', 'website') if c.get(k)),
+        'live': int(c.get('num_participants') or 0) if c.get('is_currently_live') else None,
         'pool': None, 'src': 'pump.fun',
     }
 
@@ -177,7 +178,21 @@ class LiveSource(Source):
             r = r.get('coins') or r.get('data')
         if isinstance(r, list) and r:
             return [norm_pump_coin(c, sol) for c in r if c.get('mint')]
-        return self._gt_new_pools(sol)
+        coins = self._gt_new_pools(sol)
+        live = {c['mint']: c for c in self._live_coins(sol)}
+        for c in coins:                       # label GeckoTerminal coins that are streaming right now
+            if c['mint'] in live:
+                c['live'] = live.pop(c['mint'])['live']
+        return coins + list(live.values())
+
+    def _live_coins(self, sol):
+        """Coins streaming on pump.fun right now (the one list pump.fun still serves to servers). Label only: a video
+        claimed the livestream coins are the place to be; the bot records it per trade so we can measure that."""
+        r = self._get('pump.fun', f'{PUMP}/coins/currently-live?offset=0&limit=60&includeNsfw=false', PUMP_HDR,
+                      kind='pump-live', ttl=30)
+        if not isinstance(r, list):
+            return []
+        return [norm_pump_coin(c, sol) for c in r if c.get('mint') and not c.get('complete')]
 
     def _gt_new_pools(self, sol):
         """Newest pump.fun pools (a minute or two of launches per page) plus the busiest pump.fun pools of the day,
@@ -205,7 +220,7 @@ class LiveSource(Source):
                             'symbol': (toks.get(tid, {}).get('symbol') or '')[:16],
                             'creator': None, 'created': _ts(a.get('pool_created_at')), 'mcap_usd': mcap,
                             'v_sol': cs.get('v_sol'), 'v_tok': cs.get('v_tok'), 'real_sol': cs.get('real_sol'),
-                            'complete': False, 'socials': None, 'pool': a.get('address'),
+                            'complete': False, 'socials': None, 'live': None, 'pool': a.get('address'),
                             'price_usd': _num(a.get('base_token_price_usd')), 'src': 'geckoterminal'})
         return out
 

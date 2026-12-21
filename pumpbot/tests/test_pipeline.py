@@ -64,3 +64,17 @@ def test_missing_trades_waits_and_retries():
     src.trs = {'good': market().trs['good']}
     st, view = tick(st, src, NOW + 20)
     assert any(c['mint'] == 'good' and c['tape'] for c in view['cands'])
+
+
+def test_livestream_label_follows_the_trade():
+    from pumpbot.sources import norm_pump_coin
+    c = norm_pump_coin({'mint': 'x', 'is_currently_live': True, 'num_participants': 80, 'usd_market_cap': 9000}, 150.0)
+    assert c['live'] == 80 and norm_pump_coin({'mint': 'y'}, 150.0)['live'] is None
+    src = market()
+    src.coins['good']['live'] = 80
+    st, _ = tick(None, src, NOW)
+    assert st['positions'] and st['positions'][0]['live'] == 80
+    move(src.coins['good'], -6)
+    st, view = tick(st, src, NOW + 30)
+    assert st['closed'][0]['live'] == 80
+    assert view['stats']['live']['trades'] == 1 and view['stats']['not_live']['trades'] == 0

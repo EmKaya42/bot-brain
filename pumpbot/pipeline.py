@@ -35,7 +35,16 @@ def stats(st: dict) -> dict:
             'trades': len(cl), 'wins': len(wins), 'win_rate': round(len(wins) / len(cl) * 100, 1) if cl else None,
             'best': max((c['mult'] for c in cl), default=None), 'worst': min((c['mult'] for c in cl), default=None),
             'avg_mult': round(sum(c['mult'] for c in cl) / len(cl), 3) if cl else None,
-            'max_dd': round(st['max_dd'] * 100, 1), 'open': len(st['positions'])}
+            'max_dd': round(st['max_dd'] * 100, 1), 'open': len(st['positions']),
+            'live': _group([c for c in cl if c.get('live') is not None]),
+            'not_live': _group([c for c in cl if c.get('live') is None])}
+
+
+def _group(cl: list) -> dict:
+    """trades, win rate and average multiple of a slice of closed trades (livestream label test)"""
+    w = sum(1 for c in cl if c['pnl'] > 0)
+    return {'trades': len(cl), 'win_rate': round(w / len(cl) * 100, 1) if cl else None,
+            'avg_mult': round(sum(c['mult'] for c in cl) / len(cl), 3) if cl else None}
 
 
 def _close(st, p, usd, why, venue, now):
@@ -44,7 +53,7 @@ def _close(st, p, usd, why, venue, now):
     pnl = p['got'] - p['cost']
     rec = {'id': p['id'], 'mint': p['mint'], 'symbol': p['symbol'], 'opened': p['opened'], 'closed': round(now),
            'cost': round(p['cost'], 4), 'got': round(p['got'], 4), 'pnl': round(pnl, 4), 'mult': round(p['got'] / p['cost'], 3),
-           'why': why, 'hold_s': round(now - p['opened']), 'score': p.get('score')}
+           'why': why, 'hold_s': round(now - p['opened']), 'score': p.get('score'), 'live': p.get('live')}
     st['closed'].insert(0, rec)
     del st['closed'][300:]
     st['positions'] = [q for q in st['positions'] if q['id'] != p['id']]
@@ -128,7 +137,8 @@ def tick(st: dict | None, src, now: float | None = None) -> tuple[dict, dict]:
             ck = check_mod.analyze(c, trs, hist, hold)
             dec = brain.decide(c, tp, ck)
             view['cands'].append({'mint': c['mint'], 'symbol': c.get('symbol') or c.get('name'), 'name': c.get('name'),
-                                  'mcap': c.get('mcap_usd'), 'age': round(c['age']), 'tape': tp, 'check': ck, 'brain': dec,
+                                  'mcap': c.get('mcap_usd'), 'age': round(c['age']), 'live': c.get('live'),
+                                  'tape': tp, 'check': ck, 'brain': dec,
                                   '_coin': c, '_ks': ks})
 
         # ---- Risk + Route: best first
@@ -147,7 +157,7 @@ def tick(st: dict | None, src, now: float | None = None) -> tuple[dict, dict]:
             p = {'id': st['next_id'], 'mint': c['mint'], 'symbol': v['symbol'], 'name': c.get('name'), 'creator': c.get('creator'),
                  'opened': now, 'last_check': now, 'entry': f['px'], 'tokens': f['tokens'], 'tokens0': f['tokens'],
                  'cost': usd, 'got': 0.0, 'tp1': False, 'peak': f['px'], 'last_px': f['px'], 'venue': f['venue'],
-                 'score': v['brain']['score'], 'conf': v['brain']['conf'], 'thoughts': v['brain']['thoughts'],
+                 'score': v['brain']['score'], 'conf': v['brain']['conf'], 'thoughts': v['brain']['thoughts'], 'live': c.get('live'),
                  'coin': {k: c.get(k) for k in ('mint', 'creator', 'v_sol', 'v_tok', 'real_sol', 'complete', 'mcap_usd', 'pool', 'price_usd')}}
             st['next_id'] += 1
             st['cash'] -= usd
