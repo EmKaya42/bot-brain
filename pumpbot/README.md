@@ -10,7 +10,7 @@
    - 5 dk'da +%10'un altındaysa süre dolar; en uzun tutma 45 dk.
    - Neden bu kadar erken: MadeOnSol'un 65 sinyallik ölçümünde (28 Ağu 2026) zirve medyan 1,45× ve ~4 dk sonra; 1 saat sonra medyan 0,33×.
    - Geliştirici satarsa pozisyon hemen kapanır.
-2. **Scout** (`scout.py`): yeni pump.fun coinleri. Seçilenler: 45 sn–25 dk yaşında, piyasa değeri 34–220 SOL arasında, eğriden mezun olmamış. Geçmeyen coin 4 dk sonra yeniden bakılır.
+2. **Scout** (`scout.py`): yeni pump.fun coinleri. Seçilenler: 45 sn–60 dk yaşında, piyasa değeri 34–330 SOL arasında (eğrinin ~%85'ine kadar), eğriden mezun olmamış. Geçmeyen coin 4 dk sonra yeniden bakılır.
 3. **Check** (`check.py`) geliştirici cüzdanına ve arza bakar:
    - Önceki coinleri ve mezun olanları; 10'dan fazla önceki coin varsa red.
    - İlk 3 sn'deki keskin nişancıları.

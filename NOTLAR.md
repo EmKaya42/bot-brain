@@ -521,3 +521,9 @@ Karar: tek dönem, kanıt zayıf → laboratuvara **binInv** defteri ("Binance a
 - Sayısal giriş/çıkış kuralı yok; seçilmiş kazanç ekranları; 3 SOL'lük VIP grup ve bot referans linki satıyor. Kanıt değeri düşük.
 - Tek test edilebilir fikir: pump.fun'da canlı yayın yapan coinler ("livestream meta"); ayrıca "geliştirici ücretten kazanıyorsa rug ihtimali düşer" iddiası (geliştirici kazancı okunamıyor).
 - Yapılan: pump.fun `coins/currently-live` listesi sunucudan çalışıyor; Scout listesine eklendi, her işleme `live` (izleyici sayısı) etiketi yazılıyor. Karar değişmedi; panelde canlı yayınlı/yayınsız işlem sayısı ve kazanma oranı ayrı gösteriliyor. Yeterli işlem birikince karşılaştır.
+
+### Kullanıcının 2. videosu (Gemini özeti): "The BEST PumpFun Setup in 2026 (Settings & Filters)"
+- Filtreler: "Soon" sekmesi ≤60 dk yaş, ≥10K $ piyasa değeri, ≥0,2 toplam ücret; "Migrated" ≤12 sa, ≥20K $, ≥0,5 ücret; ilk 10 / içeriden / keskin nişancı / paket payı ≤%40; kötü geliştiriciyi kara listeye alma. Sonuç istatistiği yok; referans linki (ücret indirimi) var.
+- Bizim bot zaten daha sıkı: ilk 10 >%35 red, keskin nişancı >%15 red, ilk alıcı çıkışı ve paket kontrolü.
+- Yapılan: Scout yaşı 25→60 dk, piyasa değeri üst sınırı 220→330 SOL (eğrinin ~%85'i: mezuniyete yakın coinler de teste girsin). Her işleme eğri doluluğu (`fill`) etiketi; panelde <%30 / %30–60 / ≥%60 grupları ayrı.
+- Not: pump botunun durumu kullanıcının tarayıcısında. Karşılaştırma için kullanıcı paneli açık tutmalı; sonuçlar paneldeki etiket kartlarında görünür (veya "Dışa aktar" dosyası).

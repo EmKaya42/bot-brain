@@ -5,7 +5,7 @@ The state is a plain JSON dict, so it can live anywhere (the panel keeps it in t
 import time
 from datetime import datetime, timezone
 
-from . import config as C, scout, tape as tape_mod, check as check_mod, brain, risk, route, exit as exit_mod
+from . import config as C, curve, scout, tape as tape_mod, check as check_mod, brain, risk, route, exit as exit_mod
 from .sources import parallel
 
 VERSION = 1
@@ -37,7 +37,26 @@ def stats(st: dict) -> dict:
             'avg_mult': round(sum(c['mult'] for c in cl) / len(cl), 3) if cl else None,
             'max_dd': round(st['max_dd'] * 100, 1), 'open': len(st['positions']),
             'live': _group([c for c in cl if c.get('live') is not None]),
-            'not_live': _group([c for c in cl if c.get('live') is None])}
+            'not_live': _group([c for c in cl if c.get('live') is None]),
+            'groups': {k: _group([c for c in cl if f(c)]) for k, f in GROUPS.items()}}
+
+
+# label tests (ideas from the user's videos): same decisions, results split by label so the panel can compare them
+GROUPS = {
+    '📺 canlı yayınlı': lambda c: c.get('live') is not None,
+    'yayınsız': lambda c: c.get('live') is None,
+    'eğri <%30': lambda c: c.get('fill') is not None and c['fill'] < 30,
+    'eğri %30–60': lambda c: c.get('fill') is not None and 30 <= c['fill'] < 60,
+    'eğri ≥%60 (mezuniyete yakın)': lambda c: c.get('fill') is not None and c['fill'] >= 60,
+}
+
+
+def fill_of(c: dict, sol: float) -> float | None:
+    """how far along the bonding curve the coin is, % of the ~85 SOL graduation"""
+    rs = c.get('real_sol')
+    if rs is None and c.get('mcap_usd') and sol:
+        rs = (curve.state_from_price(c['mcap_usd'] / sol / 1e9) or {}).get('real_sol')
+    return round(curve.fill_pct(rs), 1) if rs is not None else None
 
 
 def _group(cl: list) -> dict:
@@ -53,7 +72,7 @@ def _close(st, p, usd, why, venue, now):
     pnl = p['got'] - p['cost']
     rec = {'id': p['id'], 'mint': p['mint'], 'symbol': p['symbol'], 'opened': p['opened'], 'closed': round(now),
            'cost': round(p['cost'], 4), 'got': round(p['got'], 4), 'pnl': round(pnl, 4), 'mult': round(p['got'] / p['cost'], 3),
-           'why': why, 'hold_s': round(now - p['opened']), 'score': p.get('score'), 'live': p.get('live')}
+           'why': why, 'hold_s': round(now - p['opened']), 'score': p.get('score'), 'live': p.get('live'), 'fill': p.get('fill')}
     st['closed'].insert(0, rec)
     del st['closed'][300:]
     st['positions'] = [q for q in st['positions'] if q['id'] != p['id']]
@@ -158,6 +177,7 @@ def tick(st: dict | None, src, now: float | None = None) -> tuple[dict, dict]:
                  'opened': now, 'last_check': now, 'entry': f['px'], 'tokens': f['tokens'], 'tokens0': f['tokens'],
                  'cost': usd, 'got': 0.0, 'tp1': False, 'peak': f['px'], 'last_px': f['px'], 'venue': f['venue'],
                  'score': v['brain']['score'], 'conf': v['brain']['conf'], 'thoughts': v['brain']['thoughts'], 'live': c.get('live'),
+                 'fill': fill_of(c, sol),
                  'coin': {k: c.get(k) for k in ('mint', 'creator', 'v_sol', 'v_tok', 'real_sol', 'complete', 'mcap_usd', 'pool', 'price_usd')}}
             st['next_id'] += 1
             st['cash'] -= usd

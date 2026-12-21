@@ -18,7 +18,7 @@ def test_curve_genesis_impact_and_roundtrip():
 def test_scout_filters_and_ranks():
     good = make_coin('good', NOW - 300, sol_bought=15)
     young = make_coin('young', NOW - 10, sol_bought=15)
-    old = make_coin('old', NOW - 3600, sol_bought=15)
+    old = make_coin('old', NOW - 2 * 3600, sol_bought=15)
     tiny = make_coin('tiny', NOW - 300, sol_bought=0)
     cands, drop = scout.scan([good, young, old, tiny], NOW, {}, 150.0)
     assert [c['mint'] for c in cands] == ['good']

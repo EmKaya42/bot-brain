@@ -78,3 +78,20 @@ def test_livestream_label_follows_the_trade():
     st, view = tick(st, src, NOW + 30)
     assert st['closed'][0]['live'] == 80
     assert view['stats']['live']['trades'] == 1 and view['stats']['not_live']['trades'] == 0
+
+
+def test_curve_fill_label_and_groups():
+    from pumpbot.pipeline import fill_of
+    from pumpbot import curve
+    c = {'real_sol': 42.5 * curve.LAMPORTS}
+    assert fill_of(c, 150.0) == 50.0
+    v = curve.INIT_V_SOL + 42.5 * curve.LAMPORTS
+    mc = curve.mcap_sol(v, curve.INIT_V_SOL * curve.INIT_V_TOK // v) * 150.0
+    assert abs(fill_of({'mcap_usd': mc}, 150.0) - 50.0) < 0.2
+    src = market()
+    st, _ = tick(None, src, NOW)
+    assert st['positions'][0]['fill'] is not None
+    move(src.coins['good'], -6)
+    st, view = tick(st, src, NOW + 30)
+    g = view['stats']['groups']
+    assert sum(x['trades'] for k, x in g.items() if k.startswith('eğri')) == 1 and g['yayınsız']['trades'] == 1
