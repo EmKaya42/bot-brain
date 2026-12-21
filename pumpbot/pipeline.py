@@ -116,6 +116,14 @@ def tick(st: dict | None, src, now: float | None = None) -> tuple[dict, dict]:
                 c2['creator_guess'] = bool(c2['creator'])
             return c2, trs, ks, src.creator_coins(c2.get('creator')), src.top_holders(c2['mint'])
         for c, trs, ks, hist, hold in parallel(study, top):
+            if not trs:      # no trade list (source busy): look again next tick instead of judging blind
+                st['seen'].pop(c['mint'], None)
+                view['cands'].append({'mint': c['mint'], 'symbol': c.get('symbol') or c.get('name'), 'name': c.get('name'),
+                                      'mcap': c.get('mcap_usd'), 'age': round(c['age']), 'tape': None, 'check': None,
+                                      'brain': {'action': 'WAIT', 'score': 0, 'conf': 0, 'gate': 'işlem verisi alınamadı',
+                                                'thoughts': ['Veri: işlem listesi alınamadı, sonraki turda tekrar bakılacak']},
+                                      '_coin': c, '_ks': ks})
+                continue
             tp = tape_mod.analyze(trs, ks, now, c.get('creator'))
             ck = check_mod.analyze(c, trs, hist, hold)
             dec = brain.decide(c, tp, ck)

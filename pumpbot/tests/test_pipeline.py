@@ -53,3 +53,14 @@ def test_no_sol_price_is_harmless():
         def sol_usd(self): return None
     st, view = tick(new_state(NOW), Dead(), NOW)
     assert view['errors'][0] == 'SOL fiyatı alınamadı' and st['cash'] == 15
+
+
+def test_missing_trades_waits_and_retries():
+    src = market()
+    src.trs = {}
+    st, view = tick(None, src, NOW)
+    assert view['cands'] and all(c['brain']['action'] == 'WAIT' for c in view['cands'])
+    assert not st['positions'] and 'good' not in st['seen']
+    src.trs = {'good': market().trs['good']}
+    st, view = tick(st, src, NOW + 20)
+    assert any(c['mint'] == 'good' and c['tape'] for c in view['cands'])

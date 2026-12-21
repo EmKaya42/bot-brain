@@ -89,7 +89,7 @@ class Source:
 _CACHE: dict = {}      # key -> (expires, value)
 _DEAD: dict = {}       # endpoint kind -> retry after (unix s)
 DEAD_FOR_S = 15 * 60
-COOL_429_S = 40
+COOL_429_S = 15
 
 
 def _num_code(e) -> int | None:
@@ -182,10 +182,10 @@ class LiveSource(Source):
     def _gt_new_pools(self, sol):
         """Newest pump.fun pools (a minute or two of launches per page) plus the busiest pump.fun pools of the day,
         so the Scout also sees coins that are 5–25 minutes old and still trading."""
-        urls = [f'{GT}/networks/solana/new_pools?page={n}&include=base_token,dex' for n in (1, 2, 3)] + \
+        urls = [f'{GT}/networks/solana/new_pools?page={n}&include=base_token,dex' for n in (1, 2)] + \
                [f'{GT}/networks/solana/dexes/pump-fun/pools?page=1&sort=h24_tx_count_desc&include=base_token,dex']
         out, seen = [], set()
-        for r in parallel(lambda u: self._get('geckoterminal', u, ttl=25), urls, workers=4):
+        for r in parallel(lambda u: self._get('geckoterminal', u, ttl=30), urls, workers=3):
             toks = {t.get('id'): t.get('attributes', {}) for t in (r or {}).get('included', []) if t.get('type') == 'token'}
             for p in (r or {}).get('data', []):
                 rel = p.get('relationships', {})
@@ -241,7 +241,7 @@ class LiveSource(Source):
         pool = coin.get('pool') or self._gt_pool(coin['mint'])
         if not pool:
             return []
-        r = self._get('geckoterminal', f'{GT}/networks/solana/pools/{pool}/trades', ttl=10)
+        r = self._get('geckoterminal', f'{GT}/networks/solana/pools/{pool}/trades', ttl=15)
         out = []
         for d in (r or {}).get('data', []):
             a = d.get('attributes', {})

@@ -162,7 +162,7 @@ function render() {
   drawEq();
 
   const v = view || {}, sc = v.scout || {}, cs = v.cands || [];
-  const nBuy = cs.filter(c => c.brain.action === 'BUY').length, nRej = cs.filter(c => !c.check.ok).length, nTape = cs.filter(c => c.tape.ok).length;
+  const nBuy = cs.filter(c => c.brain.action === 'BUY').length, nRej = cs.filter(c => c.check && !c.check.ok).length, nTape = cs.filter(c => c.tape?.ok).length;
   const lastAl = st?.log?.filter(e => e.k === 'AL').slice(-1)[0], lastSat = st?.log?.filter(e => e.k === 'SAT' || e.k === 'KISMİ').slice(-1)[0];
   const drops = Object.entries(sc.dropped || {}).sort((a, b) => b[1] - a[1]).slice(0, 3).map(([k, n]) => `${n} ${k}`).join(', ');
   const mods = [
@@ -182,8 +182,8 @@ function render() {
       <div class="th">${(p.thoughts || []).map(t => `<div>${esc(t)}</div>`).join('')}</div></div>`;
   }).join('') : '<div class="empty">açık pozisyon yok</div>';
 
-  $('cands').innerHTML = cs.length ? cs.map(c => `<div class="note mini"><b><a class="lk" href="https://pump.fun/coin/${esc(c.mint)}" target="_blank" rel="noopener">${esc(c.symbol)}</a></b> · ${k$(c.mcap)} · ${dur(c.age)} · tape ${c.tape.score} · risk ${c.check.risk}/100 ·
-      <b class="${c.brain.action === 'BUY' ? 'pos' : 'mut'}">${c.brain.action === 'BUY' ? 'AL' : 'PAS'}</b>
+  $('cands').innerHTML = cs.length ? cs.map(c => `<div class="note mini"><b><a class="lk" href="https://pump.fun/coin/${esc(c.mint)}" target="_blank" rel="noopener">${esc(c.symbol)}</a></b> · ${k$(c.mcap)} · ${dur(c.age)} · ${c.tape ? `tape ${c.tape.score} · risk ${c.check.risk}/100` : 'veri bekleniyor'} ·
+      <b class="${c.brain.action === 'BUY' ? 'pos' : 'mut'}">${c.brain.action === 'BUY' ? 'AL' : c.brain.action === 'WAIT' ? 'BEKLE' : 'PAS'}</b>
       <div class="th">${c.brain.thoughts.map(t => `<div>${esc(t)}</div>`).join('')}</div></div>`).join('')
     : `<div class="empty">${v.blocked ? 'yeni giriş kapalı: ' + esc(v.blocked) : 'bu turda incelenecek yeni coin yok'}</div>`;
 
