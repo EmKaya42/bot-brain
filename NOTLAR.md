@@ -656,3 +656,25 @@ Eski işlem dökümlerinde stop mesafesine göre çeyrekler: en dar stoplu çeyr
 - İşlem sayısı %35–60 düşüyor, işlem başı R d3/dall'da biraz artıyor (0.13 → 0.14) ama toplam kâr belirgin düşüyor. Geniş stoplu işlemler toplamda kazandırıyor; çeyrek analizi yanıltıcıydı (kırpılan stoplar aynı gruba düşüyor).
 - Karar: kural yok, stop kırpma aynen kalıyor.
 - Sıradaki: Araştırma 17 = coin seçimi: işlem anında 24 saatlik dolar hacmine göre sıralama (1s mumlarından c×v toplamı); sadece en hacimli yarı / en hacimli 20 coin varyantları.
+
+## Araştırma 17: coin seçimi, hacim (21 Ara, sessiz takip turu)
+İki ölçü (sadece backtest, `S.vol` / `S.volRiskLo`):
+- Coinler arası sıra: son 24 saatlik dolar hacmi (Binance spot mumlarında c×v; OKX'ten gelen 16 coinde v zaten USDT; liste scratchpad `bt/okxcoins.json`). Not: iki borsanın hacmi karışık, sıra kaba.
+- Coinin kendi ortalamasına göre hacim (RVOL): son 24 saat / son 20 günün günlük ortalaması.
+
+K/Z %:
+
+| set | taban | en hacimli 1/3 | üst yarı | alt yarı | RVOL ≥1 | RVOL ≥1.5 | RVOL <1 | RVOL <1 ise risk yarı |
+|---|---|---|---|---|---|---|---|---|
+| d3 | 42.8 | 7.9 | −2.2 | 10.4 | 32.8 | 7.2 | −2.4 | 28.0 |
+| dall | 45.2 | 7.3 | 1.1 | 5.7 | 35.0 | 10.3 | 2.7 | 33.5 |
+| d4 | 8.0 | −2.5 | 2.7 | 9.9 | −10.5 | −6.8 | −2.5 | −5.3 |
+| d5 | −20.2 | −23.7 | −21.6 | −17.1 | −6.3 | 7.0 | −17.7 | −22.7 |
+| d90 | −1.7 | 8.9 | 21.8 | −2.3 | 6.6 | −3.0 | 4.2 | −0.1 |
+| toplam | 74.2 | −2.1 | 1.8 | 6.6 | 57.6 | 14.7 | −15.7 | 33.4 |
+
+- Coinler arası hacim sırası tutarsız (üst ve alt yarı setten sete yer değiştiriyor).
+- Kendi ortalamasının üstünde hacimle açılan işlemler, altında hacimle açılanlardan 4/5 sette iyi. Ama yalnız onlara girmek (veya diğerlerinde riski yarıya indirmek) tabandan kötü: işlem sayısı azalıyor, düşük hacimli işlemler de toplamda artı.
+- Karar: kural yok.
+- Not: aynı 5 sette 17 araştırma, 100+ varyant denendi. Tek parametre ayarlarında kolay kazanç kalmadı; yeni fikirler farklı bir alana (yatay piyasada çalışan ayrı bir strateji) yönelmeli.
+- Sıradaki: Araştırma 18 = yatay piyasa için ortalamaya dönüş stratejisi (ayrı backtest betiği). Strateji yatay dönemde kaybediyor (d5 −20); bu dönemde ters yönlü, kısa hedefli bir yöntem kazandırıyor mu?

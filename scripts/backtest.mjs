@@ -211,6 +211,36 @@ function tmCheck(coin, dir, T, stopPct, { days = 10, ...o } = {}) {
   return timeMachine(pool, dir, T, stopPct, o);
 }
 
+// Research 17: dollar volume. Binance spot candles have base volume (c×v); OKX fallback candles already hold quote (USDT) volume.
+// okxcoins.json (next to the data folders) lists the coins fetched from OKX.
+const OKXC = (() => { try { return new Set(JSON.parse(fs.readFileSync(`${dir}/../okxcoins.json`, 'utf8'))); } catch { return new Set(); } })();
+const usdVol = (coin, T, n) => slice(coin, '1H', T, n).reduce((a, x) => a + (OKXC.has(coin) ? x.v : x.c * x.v), 0);
+const rankCache = new Map();
+function volRank(T) {
+  let m = rankCache.get(T);
+  if (!m) {
+    const v = COINS.map(c => [c, usdVol(c, T, 24)]).sort((a, b) => b[1] - a[1]);
+    m = new Map(v.map(([c], i) => [c, i]));
+    if (rankCache.size > 2000) rankCache.clear();
+    rankCache.set(T, m);
+  }
+  return m;
+}
+// o.top: keep only the top fraction by 24h $ volume · o.half 'hi'/'lo': upper / lower half · o.rv: 24h volume vs its own 20-day daily average (>0: at least, <0: below)
+function volOk(coin, T, o) {
+  if (o.top != null || o.half) {
+    const i = volRank(T).get(coin), n = COINS.length;
+    if (o.top != null && i >= Math.ceil(o.top * n)) return false;
+    if (o.half === 'hi' && i >= n / 2) return false;
+    if (o.half === 'lo' && i < n / 2) return false;
+  }
+  if (o.rv) {
+    const d20 = usdVol(coin, T, 480) / 20, rv = d20 ? usdVol(coin, T, 24) / d20 : 1;
+    if (o.rv > 0 ? rv < o.rv : rv >= -o.rv) return false;
+  }
+  return true;
+}
+
 function slice(coin, tf, T, n = 150) {
   const k = data[coin + tf], m = TFMS[tf];
   let hi = k.length; // binary search: last candle with t + m <= T
@@ -327,6 +357,7 @@ function run(S, { from, to }) {
         const k4 = slice(r.coin, '4H', T, S.mom.bars + 1);
         if (k4.length < S.mom.bars + 1 || (r.dir === 'LONG' ? 1 : -1) * (k4[k4.length - 1].c / k4[0].c - 1) <= S.mom.min) continue;
       }
+      if (S.vol && !volOk(r.coin, T, S.vol)) continue;
       if (S.tm && tmCheck(r.coin, r.dir, T, plan.stopDist / r.price, S.tm).pT < S.tm.minP) continue;
       if (open.length >= maxBase) {
         // live rule (learn.js isStale): replace a position 2h+ old, not at +1R, not in profit, whose own signal faded to <= 1 chart
@@ -344,6 +375,7 @@ function run(S, { from, to }) {
         const fl = flow ?? -9;
         if (agree >= 4 && fl >= 3) [riskX, maxLev] = S.tier.top; else if (agree >= 4 && fl >= 2) [riskX, maxLev] = S.tier.mid;
       }
+      if (S.volRiskLo && !volOk(r.coin, T, { rv: 1 })) riskX *= S.volRiskLo; // Research 17: smaller risk when the coin trades below its own average volume
       const p = newPosition({ coin: r.coin, dir: r.dir, price: r.price, stopDist: plan.stopDist, equity, risk: riskNow() * riskX * (choppy && S.regime.risk ? S.regime.risk : 1), now: T, S, maxLev });
       // Research 8: how stretched the entry is: distance from the 15m and 1H EMA20 in ATRs (in the trade's direction)
       const extOf = (k, a) => { if (!k || k.length < 21 || !a) return null; let e = k[0].c; const m = 2 / 21; for (const c of k) e = c.c * m + e * (1 - m); return +((r.dir === 'LONG' ? 1 : -1) * (r.price - e) / a).toFixed(2); };
@@ -442,6 +474,10 @@ function run(S, { from, to }) {
     V[`${pre}pr15`] = { ...base, partialR: 1.5 };
     // Research 16: skip wide structural stops instead of capping them at 4%
     for (const x of [2.5, 3, 4]) V[`${pre}ms${x * 10}`] = { ...base, maxStopPct: x / 100 };
+    // Research 17: coin selection by dollar volume (cross-coin rank) and by relative volume (vs the coin's own 20-day average)
+    V[`${pre}vt33`] = { ...base, vol: { top: 1 / 3 } }; V[`${pre}vhi`] = { ...base, vol: { half: 'hi' } }; V[`${pre}vlo`] = { ...base, vol: { half: 'lo' } };
+    V[`${pre}rv10`] = { ...base, vol: { rv: 1 } }; V[`${pre}rv15`] = { ...base, vol: { rv: 1.5 } }; V[`${pre}rvlo`] = { ...base, vol: { rv: -1 } };
+    V[`${pre}rvh`] = { ...base, volRiskLo: 0.5 };
   }
   Object.assign(VARIANTS, V);
 }
