@@ -430,6 +430,11 @@ function run(S, { from, to }) {
     // 10-day trend filter re-check on today's rules (user asked 21 Dec why a 4/4 TRUMP short was skipped): off / 5 days
     V[`${pre}nm`] = { ...base, mom: undefined };
     V[`${pre}m5`] = { ...base, mom: { bars: 30, min: 0 } };
+    // Research 14: the other live entry filters, one at a time
+    V[`${pre}nr`] = { ...base, roomR: 0 }; V[`${pre}r1`] = { ...base, roomR: 1 };
+    V[`${pre}nf`] = { ...base, fundMax: undefined, fundRel: undefined };
+    V[`${pre}nd`] = { ...base, dayLoss: 0 };
+    V[`${pre}ntf`] = { ...base, trendFilter: false };
   }
   Object.assign(VARIANTS, V);
 }

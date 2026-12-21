@@ -605,3 +605,21 @@ Taban = bugünkü ana kurallar (1.5 ATR iz süren stop; r7t15 d3/dall, n7t15 d4/
 - Zaman stopu tutarsız: en iyi varyantlar (b4, n4, n8) tabanı 5 setin sadece 2'sinde geçiyor, d4 ve d5'te hepsi belirgin kötü. İşlem sayısı ve komisyon artıyor (d3 n4: 410→591 işlem, komisyon 110→190). Araştırma 1'deki 12/24 saat sonucuyla aynı. Karar: kural yok, laboratuvara defter yok.
 - 10 günlük gidiş kuralı (kullanıcı TRUMP 4/4 SHORT'un neden açılmadığını sordu): kapatınca 5 setin 5'inde de kötüleşiyor (toplam +74 → −0.3). 5 günlük gidiş 4/5 sette daha kötü. Karar: kural 10 günle aynen kalıyor; 13 Aralık sonucu bugünkü kurallarla tekrar doğrulandı.
 - Sıradaki: Araştırma 14 = canlı giriş filtrelerinin tek tek yeniden kontrolü (desteğe/dirence yakınlık `roomR`, fonlama filtresi, günlük kayıp limiti), bugünkü kurallarla 5 sette. Amaç: hâlâ kazandıranları tutmak, artık zarar ettireni bulmak.
+
+## Araştırma 14: canlı giriş filtrelerinin tek tek yeniden kontrolü (21 Ara, sessiz takip turu)
+Taban yine bugünkü kurallar (r7t15/n7t15). Her varyantta tek bir filtre kapatıldı veya gevşetildi. K/Z %:
+
+| set | taban | yer filtresi yok (roomR 0) | yer 1R | fonlama filtresi yok | günlük limit yok | 1s yapı filtresi yok |
+|---|---|---|---|---|---|---|
+| d3 | 42.8 | −22.6 | 41.6 | 22.8 | 25.3 | 30.5 |
+| dall | 45.2 | −9.5 | 35.4 | 29.7 | 24.3 | 44.1 |
+| d4 | 8.0 | 54.9 | −3.6 | −1.3 | −10.9 | 6.4 |
+| d5 | −20.2 | −50.9 | −39.5 | −20.2 | −32.6 | −29.6 |
+| d90 | −1.7 | −11.5 | −5.9 | −2.9 | 0.7 | 7.2 |
+| toplam | 74.2 | −39.6 | 28.0 | 28.0 | 6.9 | 58.6 |
+
+- Hiçbir filtreyi kapatmak 5 setin çoğunda iyileştirmiyor (en çok 1/5). Toplamda hepsi tabandan kötü.
+- Yer filtresi (desteğe/dirence en az 2R mesafe) en önemlisi: kapatınca toplam +74 → −40, işlem sayısı ve komisyon artıyor. Sadece d4'te (Ağu–Eki, güçlü LONG dönemi) kapatmak iyi.
+- d5'te fonlama verisi yok, o sette fonlama varyantı tabanla aynı.
+- Karar: canlı filtrelerin hepsi aynen kalıyor (Araştırma 13'teki 10 günlük gidiş dahil). Bot "4/4 ama ATLA" dediğinde bu kurallar geçmişte para kazandırdı.
+- Sıradaki: Araştırma 15 = çıkışların bugünkü kurallarla yeniden kontrolü (son hedef tpR 2.5/4/5, +1R'de kapatılan pay %33/%70, kilit +0R/+0.5R), 1.5 ATR iz süren stopla birlikte. Bunlar 14 Ara'da 2 ATR tabanıyla test edilmişti.
