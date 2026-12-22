@@ -455,6 +455,14 @@ function run(S, { from, to }) {
     }
   }
   V.r7t15 = { ...R7, trailAtr: 1.5 }; V.n7t15 = { ...R7nf, trailAtr: 1.5 }; V.r7t25 = { ...R7, trailAtr: 2.5 }; V.n7t25 = { ...R7nf, trailAtr: 2.5 };
+  // Research 24 (22 Dec 2026): every signal the live rules would take, with no position limit, equity filter or daily limit (signal-level check vs live)
+  V.r7all = { ...V.r7t15, maxOpen: 99, eqFilter: undefined, dayLoss: 0 }; V.n7all = { ...V.n7t15, maxOpen: 99, eqFilter: undefined, dayLoss: 0 };
+  // Research 24: more, smaller positions with the same total risk (5 × 1% → 10 × 0.5% / 15 × 0.33%); bursts of many signals at once did best
+  for (const [pre, b] of [['r7', V.r7t15], ['n7', V.n7t15]]) {
+    V[`${pre}o10h`] = { ...b, maxOpen: 10, risk: 0.005, eqFilter: { n: 10, open: 6 } };
+    V[`${pre}o15t`] = { ...b, maxOpen: 15, risk: 0.01 / 3, eqFilter: { n: 10, open: 9 } };
+    V[`${pre}o10`] = { ...b, maxOpen: 10, eqFilter: { n: 10, open: 6 } };
+  }
   V.r7nb = { ...R7, flowNoBin: true }; V.r7bi = { ...R7, flowBinInv: true };
   // Research 11 (21 Dec 2026, user's video: trailing stop types): same entries and +1R rules, different trail after +1R
   for (const [pre, base] of [['r7', R7], ['n7', R7nf]]) {

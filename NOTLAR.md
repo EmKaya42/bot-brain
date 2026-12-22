@@ -810,3 +810,30 @@ Tek dönem çok gürültülü olduğu için yeni yöntem: `scripts/windows.mjs` 
 - 1s yapı filtresi yok 7/10 ama 60 coinde ortalama eksi ve Araştırma 14'te eski setlerde kötü → eklenmedi.
 - Canlı bot (15–22 Ara +8.4R) hem 150 coinlik backtestten (+1.9R) hem 60 coinlikten (−8.6R) iyi: backtest canlıyı tam taklit etmiyor.
 - Sıradaki: Araştırma 24 = canlı/backtest farkı, sinyal düzeyinde. Backtest'i pozisyon sınırı olmadan (tüm sinyaller) çalıştırıp her canlı işlemin backtest'te aynı sinyali (coin + yön, ±1 saat) üretip üretmediğine bak; üretmediyse hangi filtrenin ayırdığını bul. Canlının seçtiği sinyallerle seçmediklerinin ortalama R'sini karşılaştır (canlı daha iyi sinyal mi seçiyor?).
+
+## Araştırma 24: canlı/backtest farkı sinyal düzeyinde (22 Ara)
+Backtest'e `r7all`/`n7all` eklendi: canlı kuralların ürettiği her sinyal, pozisyon sınırı / son 10 işlem filtresi / günlük limit olmadan. Canlının 15–22 Ara'da açtığı 46 işlem bununla karşılaştırıldı (scratchpad `cmp24.mjs`, 150 coinlik `w/w1`):
+- 24 işlem: backtest aynı sinyali ±1 saat içinde üretmiş. 14 işlem: backtest aynı coinde aynı yönde zaten pozisyondaydı (daha erken girmiş; canlı o sırada yer bulamayıp sonra girmiş). 1 işlem birkaç saat farkla, 1 işlem (CC) hiç yok. 6 işlem 150 coin dışında (az işlem gören coinler, toplam −4.2R).
+- Yani backtest canlının sinyallerini neredeyse birebir üretiyor. Canlıyla farkın kaynağı kurallar değil, 5 pozisyonluk yerin hangi sinyale gittiği (zamanlama / yol bağımlılığı).
+- 15–22 Ara'da backtestin bütün sinyalleri ortalama −0.23R. Canlının aldıkları aynı backtestte +0.33R, almadıkları −0.27R. 4/4 mü 3/4 mü, para akışı kaç, hiçbiri bu farkı açıklamıyor: büyük ölçüde şans.
+- 32 günde (20 Kas–22 Ara) bütün sinyaller ortalama +0.17R (150 coin) / +0.21R (60 coin). 5 pozisyonla seçilenler 150 coinde sadece +0.04R.
+- Aynı 30 dakikada aynı yönde çok sayıda coinde gelen sinyaller (piyasa geneli hareket) en iyisi:
+
+  | aynı yönde sinyal sayısı | 150 coin | 60 coin |
+  |---|---|---|
+  | 1 (tek başına) | +0.10R | +0.07R |
+  | 2–3 | +0.06R | +0.07R |
+  | 4–6 | −0.03R | +0.29R |
+  | 7–10 | +0.12R | +0.83R |
+  | 11+ | +0.41R | +0.38R |
+
+- Daha çok pozisyon (pencereler 24 gün × 5, eski setler tek dönem):
+
+  | varyant | 150 coin pencere | 60 coin pencere | eski setler (d3/dall/d4/d5/d90) |
+  |---|---|---|---|
+  | 10 pozisyon × %1 (toplam risk 2 kat) | +35.9 (5/5) | +26.4 (5/5) | 55 / 60 / −17 / −33 / 1 (taban 43 / 45 / 8 / −20 / −2); düşüş %45–49'a çıkıyor |
+  | 10 × %0.5 (aynı toplam risk) | +10.1 (5/5) | −7.9 (0/5), düşüş 7.3 / 11.7 | 22 / 26 / 6 / −25 / 4: 1/5'te daha iyi |
+  | 15 × %0.33 | +21.0 (5/5) | −15.9 (0/5) | 16 / 17 / 9 / −17 / 4 |
+
+- Karar: değişiklik yok. 10 pozisyon güçlü trend döneminde çok kazandırıyor ama zayıf dönemlerde (d4, d5) düşüşü ikiye katlıyor; ana botun %2 riskiyle bu kabul edilemez ve riski kendiliğinden artırmıyorum. Aynı toplam riskle bölmek tutarlı değil.
+- Sıradaki: Araştırma 25 = piyasa genişliği. Aynı anda aynı yönde kaç coin sinyal veriyorsa (genişlik), (a) sadece genişlik ≥ N iken gir (N 3/5/8), (b) adayları önce genişliği büyük yöne göre sırala, (c) çoğunluğa ters yöndeki sinyalleri alma. Pencerelerle (w1 + d6) ve eski setlerde.
