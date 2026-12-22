@@ -837,3 +837,34 @@ Backtest'e `r7all`/`n7all` eklendi: canlı kuralların ürettiği her sinyal, po
 
 - Karar: değişiklik yok. 10 pozisyon güçlü trend döneminde çok kazandırıyor ama zayıf dönemlerde (d4, d5) düşüşü ikiye katlıyor; ana botun %2 riskiyle bu kabul edilemez ve riski kendiliğinden artırmıyorum. Aynı toplam riskle bölmek tutarlı değil.
 - Sıradaki: Araştırma 25 = piyasa genişliği. Aynı anda aynı yönde kaç coin sinyal veriyorsa (genişlik), (a) sadece genişlik ≥ N iken gir (N 3/5/8), (b) adayları önce genişliği büyük yöne göre sırala, (c) çoğunluğa ters yöndeki sinyalleri alma. Pencerelerle (w1 + d6) ve eski setlerde.
+
+## Araştırma 25: piyasa genişliği (22 Ara)
+Genişlik = aynı anda grafikleri aynı yönde uyumlu (3+/4, 1s ve 4s dahil) coinlerin payı (canlıda yeterli hacimli coinler arasında; backtest'te setteki tüm coinler). Anlık hesaplanıyor, geleceğe bakmıyor. Backtest'e `brMin`, `brSort`, `brMaj`, `brSkip` seçenekleri eklendi; her işlem kaydında `brS` (aynı yön payı) ve `brO` (ters yön payı) var.
+Önce bütün sinyaller (`r7all`/`n7all`, pozisyon sınırı yok), işlemin yönündeki genişliğe göre ortalama R:
+
+| aynı yön payı | w1 150 coin | d6 | d3 | dall | d4 | d5 |
+|---|---|---|---|---|---|---|
+| <%3 | +0.47 | +0.79 | +0.63 | +0.63 | −0.39 | +0.46 |
+| %3–5 | +0.21 | +0.14 | −0.02 | −0.06 | −0.13 | +0.15 |
+| %5–8 | +0.08 | −0.08 | −0.03 | −0.03 | +0.05 | +0.08 |
+| %8–12 | −0.09 | −0.02 | +0.08 | +0.03 | −0.14 | 0.00 |
+| %12–20 | −0.23 | +0.12 | −0.04 | −0.10 | −0.04 | +0.07 |
+| %20+ | +0.22 | +0.29 | +0.13 | +0.14 | +0.12 | −0.14 |
+| orta (%5–20) | −0.09 | −0.01 | 0.00 | −0.04 | −0.04 | +0.06 |
+| dış | +0.24 | +0.30 | +0.14 | +0.14 | +0.10 | −0.10 |
+
+- U şekli: tek başına gelen sinyaller (coinin kendi hikâyesi) ve piyasa geneli hareketler iyi, ikisinin arası kötü. 6 setin 5'inde orta bant dıştan kötü (d5 Haz–Ağu yatay dönem hariç).
+- Çoğunluğa ters işlemler kötü değil (çoğu sette iyi). "Çoğunluk LONG iken LONG" 6 setin 5'inde eksi, ama d4'te (Ağu–Eki yükseliş) artı: dönemsel, kural olmaz.
+- Pozisyon sınırlı testler (taban r7t15; pencereler 24 gün × 5):
+
+  | varyant | 150 coin pencere | 60 coin pencere | eski setler d3/dall/d4/d5/d90 (taban 43/45/8/−20/−2) |
+  |---|---|---|---|
+  | orta bandı atla (%5–20, `bx`) | +48.3 (5/5), düşüş 8.9 / 23.8 | +1.0 (2/5), düşüş 7.8 / 11.7 | 18 / 18 / 1 / −18 / 0: 2/5 |
+  | %8–20 atla (`bx8`) | +27.7 (5/5) | −7.0 (0/5) | 24 / 20 / −13 / −12 / 0 |
+  | %3–20 atla (`bx3`) | +34.9 (5/5) | −20.1 (0/5) | – |
+  | adayları genişliğe göre sırala (`bs`) | −1.3 (1/5) | −0.1 (0/5) | – |
+  | çoğunluğa ters girme (`bm`) | +7.9 (4/5) | −13.5 (0/5) | – |
+  | bx + en fazla 3 pozisyon | +44.6 (5/5) | −11.2 (0/5) | – |
+
+- Karar: `bx` 10 pencerenin 7'sinde tabanı geçti, ortalama fark artı ve iki sette de düşüşü azalttı (ölçüt geçti) → laboratuvara `brx` defteri. Ama eski 60 coinlik setlerin 2'sinde (d3, dall) kârı yarıya indirdi ve pay eşikleri evrenin büyüklüğüne bağlı olabilir → ana bota terfi yok; 30 işlemde ctrl'yi belirgin geçerse ve yeni geniş sette (w2, ~29 Ara) de iyiyse değerlendirilir.
+- Canlıda genişlik `scan.breadth` ve `lab.breadth` alanlarında (22 Ara 09:00: LONG %4.4, SHORT %7.6; 170 yeterli hacimli coin).

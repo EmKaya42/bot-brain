@@ -268,7 +268,7 @@ function run(S, { from, to }) {
   };
   const close = (p, price, why, t, maker = false) => {
     fill(p, price, p.qty, maker);
-    trades.push({ coin: p.coin, dir: p.dir, pnl: p.realized, R: p.rSum, why, t, openedAt: p.openedAt, sizePct: p.sizePct, agree: p.agree, flow: p.flow, riskX: p.riskX, added: !!p.added, choppy: !!p.choppy, ext15: p.ext15, ext1h: p.ext1h, parts: p.parts, pull: p.pull });
+    trades.push({ coin: p.coin, dir: p.dir, pnl: p.realized, R: p.rSum, why, t, openedAt: p.openedAt, sizePct: p.sizePct, agree: p.agree, flow: p.flow, riskX: p.riskX, added: !!p.added, choppy: !!p.choppy, ext15: p.ext15, ext1h: p.ext1h, parts: p.parts, pull: p.pull, brS: p.brS, brO: p.brO });
     open.splice(open.indexOf(p), 1); cooldown[p.coin] = t + (S.coolMin ?? C.COOLDOWN_MIN) * 6e4;
     const sh = S.stopRuleH || S.flow?.stopH; if (sh && p.rSum <= -0.8) stopRule[p.coin + p.dir] = t + sh * 3.6e6;
   };
@@ -320,8 +320,11 @@ function run(S, { from, to }) {
     if (dayStop) dayHit = true;
     if (S.daySticky && dayHit) dayStop = true;  // once hit, no new entries until the next UTC day
     const btc = S.btcTf ? rows.find(x => x.coin === 'BTC')?.charts[S.btcTf]?.vote : null;
+    // Research 25: market breadth = share of coins whose charts agree (3+/4) in each direction right now (causal, no look-ahead)
+    const brN = { LONG: 0, SHORT: 0 }; for (const r of rows) if (r.dir) brN[r.dir]++;
+    const br = { LONG: brN.LONG / rows.length, SHORT: brN.SHORT / rows.length };
     const cands = rows.filter(r => r.dir && !open.some(p => p.coin === r.coin) && (cooldown[r.coin] || 0) <= T)
-      .sort((a, b) => Math.max(b.longs, b.shorts) - Math.max(a.longs, a.shorts));
+      .sort((a, b) => (S.brSort ? br[b.dir] - br[a.dir] : 0) || Math.max(b.longs, b.shorts) - Math.max(a.longs, a.shorts));
     // Research 6: how many positions may be open. S.maxOpen overrides MAXOPEN; S.eqFilter = { n, open }: when the last n closed
     // trades sum below 0R, at most `open` positions (trading the bot's own equity curve); S.maxDir: at most this many in one direction.
     const maxBase = S.maxOpen || MAXO;
@@ -345,6 +348,9 @@ function run(S, { from, to }) {
       if (btc && r.coin !== 'BTC' && btc === (r.dir === 'LONG' ? 'SHORT' : 'LONG')) continue;
       if (open.length >= maxNow && !S.swap) break;
       if (S.maxDir && open.filter(p => p.dir === r.dir).length >= S.maxDir) continue;
+      if (S.brMin && br[r.dir] < S.brMin) continue;                                        // Research 25: only with enough coins agreeing
+      if (S.brMaj && br[r.dir] < br[r.dir === 'LONG' ? 'SHORT' : 'LONG'] * S.brMaj) continue;  // ... and not against the majority
+      if (S.brSkip && br[r.dir] >= S.brSkip[0] && br[r.dir] < S.brSkip[1]) continue;             // ... skip the middle band (neither alone nor market-wide)
       const plan = planTrade(r.dir, r.price, slice(r.coin, '15m', T), slice(r.coin, '1H', T), S, { now: T, funding: fundAt(r.coin, T), fundingAvg: fundAvg(r.coin, T) });
       if (!plan.ok || (S.noLong && r.dir === 'LONG')) continue;
       const agree = Math.max(r.longs, r.shorts);
@@ -389,7 +395,7 @@ function run(S, { from, to }) {
       // Research 8: how stretched the entry is: distance from the 15m and 1H EMA20 in ATRs (in the trade's direction)
       const extOf = (k, a) => { if (!k || k.length < 21 || !a) return null; let e = k[0].c; const m = 2 / 21; for (const c of k) e = c.c * m + e * (1 - m); return +((r.dir === 'LONG' ? 1 : -1) * (r.price - e) / a).toFixed(2); };
       const k1h = slice(r.coin, '1H', T, 60);
-      Object.assign(p, { agree, flow, riskX, choppy, parts: S.flow ? flowParts : null, ext15: extOf(slice(r.coin, '15m', T, 60), plan.atrS), ext1h: extOf(k1h, atr(k1h, 14)) });
+      Object.assign(p, { agree, flow, riskX, choppy, brS: +br[r.dir].toFixed(3), brO: +br[r.dir === 'LONG' ? 'SHORT' : 'LONG'].toFixed(3), parts: S.flow ? flowParts : null, ext15: extOf(slice(r.coin, '15m', T, 60), plan.atrS), ext1h: extOf(k1h, atr(k1h, 14)) });
       // Research 9 (label only): would a resting limit order k×ATR(15m) better than the signal price have filled within
       // h 15-minute bars? pull[`${k}_${h}`] = entry gain in R if filled, else null (the trade would have been missed).
       {
@@ -462,6 +468,13 @@ function run(S, { from, to }) {
     V[`${pre}o10h`] = { ...b, maxOpen: 10, risk: 0.005, eqFilter: { n: 10, open: 6 } };
     V[`${pre}o15t`] = { ...b, maxOpen: 15, risk: 0.01 / 3, eqFilter: { n: 10, open: 9 } };
     V[`${pre}o10`] = { ...b, maxOpen: 10, eqFilter: { n: 10, open: 6 } };
+  }
+  // Research 25: market breadth variants (share of coins agreeing in the trade's direction)
+  for (const [pre, b] of [['r7', V.r7t15], ['n7', V.n7t15]]) {
+    for (const x of [3, 5, 8, 12]) V[`${pre}b${x}`] = { ...b, brMin: x / 100 };
+    V[`${pre}bs`] = { ...b, brSort: true }; V[`${pre}bm`] = { ...b, brMaj: 1 }; V[`${pre}bm2`] = { ...b, brMaj: 2 };
+    V[`${pre}bsm`] = { ...b, brSort: true, brMaj: 1 };
+    V[`${pre}bx`] = { ...b, brSkip: [0.05, 0.2] }; V[`${pre}bx8`] = { ...b, brSkip: [0.08, 0.2] }; V[`${pre}bx3`] = { ...b, brSkip: [0.03, 0.2] };
   }
   V.r7nb = { ...R7, flowNoBin: true }; V.r7bi = { ...R7, flowBinInv: true };
   // Research 11 (21 Dec 2026, user's video: trailing stop types): same entries and +1R rules, different trail after +1R
