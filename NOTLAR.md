@@ -763,5 +763,26 @@ K/Z % (en büyük düşüş), para akışısız (n7) ve canlı kurallar (r7, par
 - Hedef 2.5R geniş evrende tek başına fark yaratmıyor (+2.5 / +2.0); sadece hacim filtresiyle birlikte önde.
 - Canlı/backtest: geniş evrende 15–22 Ara backtest +1.9R, canlı +8.4R (60 coinde backtest −8.6R): geniş evren canlıya daha yakın. Eşleşen işlem yine 10/45: 5 pozisyon sınırı yüzünden küçük zaman farkları hangi coinin yer bulacağını değiştiriyor. Canlıda 15–22 Ara: bugünkü ilk 50 coin +6.0R, 50–150 +6.6R, 150 dışı (hacmi düşük) 6 işlem −4.2R.
 - Karar: tek dönem (32 gün) ve son hafta karışık; ana bot değişmedi. Laboratuvara `top30` defteri eklendi (ctrl kuralları, sadece OKX 24s hacmine göre en hacimli 30 coin; `lib/engine.js` laboratuvar satırlarına hacim sırasını ekliyor). 30 işlemde ctrl ile karşılaştır.
-- Bundan sonraki araştırmalar geniş evrende (`bt/w/w1`, gerekirse yeni tarihle `w2`) yapılmalı; eski 5 set ikinci kontrol olarak kalır. Backtest'te yeni varyantlar: `n30/n50/n75/n100` (hacim sırası), `m5/m10/m20/m50` (hacim tabanı), `n50tp25`.
+- Bundan sonraki araştırmalar geniş evrende (`bt/w/w1`, gerekirse yeni tarihle `w2`) yapılmalı; eski 5 set ikinci kontrol olarak kalır. Backtest'te yeni varyantlar: `n30/n50/n75/n100` (hacim sırası), `vm5/vm10/vm20/vm50` (hacim tabanı; 22 Ara Araştırma 22 öncesi adı m5…, m5 eski 5 günlük gidiş varyantıyla çakışıyordu), `n50tp25`.
 - Sıradaki: Araştırma 22 = eski kuralların (10 günlük gidiş, yer 2R, fonlama, iz süren stop 1.5/2 ATR, en fazla 3/5 pozisyon, "çok emin") geniş evrende yeniden kontrolü; özellikle 150 coinde en fazla 5 pozisyon sınırı ve "en iyi sinyal önce" sıralaması.
+
+## Araştırma 22: eski kuralların geniş evrende yeniden kontrolü (22 Ara, sessiz takip turu)
+Set `bt/w/w1` (150 OKX coini), canlı kurallar (r7t15, para akışıyla). Her varyantta tek kural değişti. K/Z % (en büyük düşüş):
+
+| değişiklik | 150 coin, 32 gün | en hacimli 30, 32 gün | 150 coin, son 7 gün | en hacimli 30, son 7 gün | 60 coin (d6), 32 gün |
+|---|---|---|---|---|---|
+| taban (canlı kurallar) | 2.0 (23.7) | 26.1 (11.3) | −0.4 | 4.2 | 54.8 (11.7) |
+| 10 günlük gidiş yok | 8.2 | 23.2 | – | – | – |
+| yer filtresi yok | −5.6 | 5.7 | – | – | – |
+| fonlama filtresi yok | 27.2 (11.6) | 35.0 (12.5) | −3.8 | 8.9 | 37.2 |
+| 1s yapı filtresi yok | 11.9 | 24.2 | – | – | – |
+| günlük limit yok | 16.6 | 19.7 | −12.9 | – | – |
+| iz süren stop 2 ATR | 12.5 | 24.4 | −2.7 | – | 57.0 |
+| en fazla 3 pozisyon | 8.2 | 34.0 (9.8) | – | – | – |
+| en fazla 7 pozisyon | 36.4 | 42.1 | −7.8 | −0.6 | 48.5 |
+
+- 150 coinde taban (+%2) şanssız bir yol: neredeyse her değişiklik onu geçiyor. 5 pozisyon sınırı yüzünden küçük bir fark hangi coinin yer bulacağını değiştiriyor; tek dönemlik sonuçlar çok gürültülü.
+- En hacimli 30 içinde (daha kararlı) eski filtrelerin hepsi (10 günlük gidiş, yer 2R, 1s yapı, günlük limit) hâlâ faydalı: kapatınca kötüleşiyor. Yer filtresi yine en önemlisi.
+- Fonlama filtresi: geniş evrende kapatmak iyi (en hacimli 30'da iki dönemde de), ama 60 coinde (d6 −%18) ve eski 5 sette (toplam 28 / 74) kötü. En fazla 7 pozisyon: 32 günde iyi, son 7 günde ve 60 coinde kötü. 2 ATR stop: karışık.
+- Karar: ölçütü (32 gün + son 7 gün + eski setler) geçen değişiklik yok; canlı kurallar ve laboratuvar aynen kalıyor. Varyant adları: `${pre}n30nm/nr/nf/ntf/nd/tp25`, `${pre}n30t2`; hacim tabanı varyantları `vm5…vm50` olarak yeniden adlandırıldı (`m5` 5 günlük gidiş varyantıyla çakışıyordu).
+- Sıradaki: Araştırma 23 = gürültüyü azaltan test yöntemi. Tek dönem yerine kaydırılmış birçok başlangıç/bitişte (ör. 24 günlük pencereler, 2 gün arayla 5 pencere) çalıştırıp "kaç pencerede tabanı geçti" ve ortalamaya bakmak; önce top30, tp25, max3, fonlama filtresi yok ve 7 pozisyon için.

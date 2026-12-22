@@ -492,8 +492,11 @@ function run(S, { from, to }) {
     V[`${pre}rvh`] = { ...base, volRiskLo: 0.5 };
     // Research 21 (22 Dec 2026): wide universe (150 OKX coins): top-n by OKX 24h $ volume, or an absolute volume floor
     for (const n of [30, 50, 75, 100]) V[`${pre}n${n}`] = { ...base, vol: { n } };
-    for (const m of [5, 10, 20, 50]) V[`${pre}m${m}`] = { ...base, vol: { min: m * 1e6 } };
+    for (const m of [5, 10, 20, 50]) V[`${pre}vm${m}`] = { ...base, vol: { min: m * 1e6 } };   // vm, not m: ${pre}m5 is the 5-day momentum variant
     V[`${pre}n50tp25`] = { ...base, tpR: 2.5, vol: { n: 50 } };
+    // Research 22 (22 Dec 2026): the old entry/exit rules again on the wide universe, alone and with the top-30 filter
+    for (const x of ['nm', 'nr', 'nf', 'ntf', 'nd', 'tp25']) V[`${pre}n30${x}`] = { ...V[`${pre}${x}`], vol: { n: 30 } };
+    V[`${pre}n30t2`] = { ...base, trailAtr: 2, vol: { n: 30 } };
   }
   Object.assign(VARIANTS, V);
 }
