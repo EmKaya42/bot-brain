@@ -719,3 +719,24 @@ K/Z % (bugünkü canlı kurallar r7t15/n7t15 üzerine):
 - h0 bugünkü kurallarla 5 setin 5'inde kötü. Canlıdaki öndeliği birkaç işlemden geliyor (32 işlemde 5.5 puan, tek işlem farkı ~2 puan): şans payı.
 - Karar: terfi yok. h0 defteri laboratuvarda kalıyor; 60 işlemde yine öndeyse yeniden bakılır.
 - Sıradaki: Araştırma 20 = örneklem dışı kontrol. 5 set 12–14 Ara'da bitiyor ve 19 araştırma bu setlerde yapıldı (aşırı uydurma riski). Yeni veri indirip (son ~30 gün, aynı 60 coin) yeni bir setle canlı kuralları ve izlenen fikri (hedef 2.5R) dene. Ayrıca 15 Ara'dan beri canlı ana botun kapanan işlemlerini aynı dönemin backtest işlemleriyle karşılaştır: backtest canlıyı ne kadar doğru taklit ediyor?
+
+## Araştırma 20: örneklem dışı kontrol ve canlı/backtest karşılaştırması (22 Ara, sessiz takip turu)
+Yeni veri seti `bt/d6`: aynı 60 coin, 2 Kas–22 Ara (mumlar, fonlama, para akışı; Korku & Açgözlülük güncellendi). 2 Kas–14 Ara kısmı d3/dall ile çakışıyor; 15–22 Ara'daki 7 gün hiçbir araştırmada kullanılmadı.
+
+K/Z % (canlı kurallar = r7t15 para akışıyla, n7t15 para akışısız):
+
+| dönem | r7t15 | hedef 2.5R (r7tp25) | n7t15 | hedef 2.5R (n7tp25) |
+|---|---|---|---|---|
+| 2 Kas–22 Ara (50 gün) | 71.3 (397) | 119.4 (406) | 45.6 (391) | 67.0 (412) |
+| 15–22 Ara (7 gün, yeni) | −10.3 (46) | −4.8 (53) | −6.1 (56) | −3.7 (61) |
+
+- Hedef 2.5R yeni veride de iki ölçüde ve iki yarıda da önde. Eski 5 setle birlikte 6 dönemin 4'ünde canlı kurallardan iyi (eski toplam 81.9 / 74.2).
+- Karar: laboratuvara `tp25` defteri eklendi (ctrl kuralları, sadece hedef 2.5R). Canlı ana bot değişmedi; 30 işlemde ctrl ile karşılaştırılacak.
+
+Canlı/backtest karşılaştırması (15–22 Ara girişleri; scratchpad `cmp20.mjs`):
+- Canlı ana bot 44 işlem, toplam +9.4R. Aynı günlerde backtest (r7t15) 46 işlem, −8.7R; para akışısız (n7t15) 56 işlem, −6.5R.
+- Aynı coin + yön ±3 saat içinde eşleşen sadece 10 işlem (ortalama giriş farkı ~20 dk). Para akışısız testte bunların 9/10'u aynı işaretli ve R'leri yakın: stop, yarı kapama ve iz süren stop mekaniği canlıyla uyumlu.
+- En büyük fark coin evreni: canlı bot OKX'teki bütün kripto vadelileri tarıyor (~300 coin), backtest 60 coin. Canlı işlemlerin 23'ü (toplam +5.1R) backtest'te hiç olmayan coinlerde (TRB, JTO, SOON, EGLD, AERO, PENDLE, HBAR…).
+- İkinci fark başlangıç etkisi: boş başlayan backtest 15 Ara 00:00–01:30'da 6 SHORT açıp hepsinde stop oldu (−6R). Kısa dönem testlerinde ilk saatler yanıltıcı; uzun dönemlerde etkisi küçük.
+- Sonuç: backtest kuralları doğru taklit ediyor ama canlıdan daha dar bir coin evreninde. Kısa dönem sonuçları (7 gün) karar için zayıf.
+- Sıradaki: Araştırma 21 = geniş evrenli backtest. Hacmi ≥1 M$ olan OKX kripto vadelilerinden en hacimli ~150 coin, son ~30 gün; canlı kurallar ve tp25 bu evrende de aynı sonucu veriyor mu?
