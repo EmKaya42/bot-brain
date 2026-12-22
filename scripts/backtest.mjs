@@ -361,6 +361,8 @@ function run(S, { from, to }) {
       if (S.brMin && br[r.dir] < S.brMin) continue;                                        // Research 25: only with enough coins agreeing
       if (S.brMaj && br[r.dir] < br[r.dir === 'LONG' ? 'SHORT' : 'LONG'] * S.brMaj) continue;  // ... and not against the majority
       if (S.brSkip && br[r.dir] >= S.brSkip[0] && br[r.dir] < S.brSkip[1]) continue;
+      // Research 29: S.brOSkip [lo, hi]: skip while the share agreeing in the OPPOSITE direction is in this band
+      if (S.brOSkip) { const o = br[r.dir === 'LONG' ? 'SHORT' : 'LONG']; if (o >= S.brOSkip[0] && o < S.brOSkip[1]) continue; }
       // S.brTrend 'up' / 'down': market-wide signals (share >= 20%) only while breadth is rising / falling vs 4h ago
       if (S.brTrend && br[r.dir] >= 0.2 && brD(r.dir) != null && (S.brTrend === 'up' ? brD(r.dir) < -(S.brTol || 0) : brD(r.dir) > 0)) continue;   // S.brTol: falling by more than this
       if (S.rsMin != null && rsOf(r) < S.rsMin) continue;                                        // Research 26: only coins stronger than BTC in the trade's direction             // ... skip the middle band (neither alone nor market-wide)
@@ -501,6 +503,11 @@ function run(S, { from, to }) {
     for (const x of [2, 3, 4, 99]) { V[`${pre}bw${x}`] = { ...bl, tpWide: x }; V[`${pre}bl${x}`] = { ...bl, tpLone: x }; }
     V[`${pre}bup`] = { ...bl, brTrend: 'up' }; V[`${pre}bdn`] = { ...bl, brTrend: 'down' };
     for (const h of [2, 3, 6, 8]) V[`${pre}bup${h}h`] = { ...bl, brTrend: 'up', brLb: h };
+    for (const [lo, hi] of [[5, 10], [4, 10], [3, 10], [5, 8], [5, 15], [6, 12]]) V[`${pre}bo${lo}_${hi}`] = { ...bl, brTrend: 'up', brOSkip: [lo / 100, hi / 100] };
+    // Research 30: older ideas re-tested on top of brup in the wide universe: no trade against BTC's chart, longer wait after closing a coin
+    const bu = { ...bl, brTrend: 'up' };
+    V[`${pre}bub4`] = { ...bu, btcTf: '4H' }; V[`${pre}bub1`] = { ...bu, btcTf: '1H' };
+    for (const m of [0, 15, 120, 240, 720]) V[`${pre}buc${m}`] = { ...bu, coolMin: m };
     for (const x of [2, 5]) V[`${pre}bupt${x}`] = { ...bl, brTrend: 'up', brTol: x / 100 };
     for (const n of [50, 100]) V[`${pre}bt${n}`] = { ...b, brSkip: [0.05, 0.2], brLone: 0.05, tpR: 2.5, brTop: n };
     V[`${pre}bx`] = { ...b, brSkip: [0.05, 0.2] }; V[`${pre}bx8`] = { ...b, brSkip: [0.08, 0.2] }; V[`${pre}bx3`] = { ...b, brSkip: [0.03, 0.2] };

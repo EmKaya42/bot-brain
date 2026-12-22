@@ -941,3 +941,29 @@ Evrene göre ters sonuç → değişiklik yok (2.5R kalıyor).
 3–4 saatlik geriye bakışta sağlam, 6 saat ve üstünde işe yaramıyor (hareketin son birkaç saati önemli). Eski tek dönemlik setlerde brx25'e göre: d3 −7.6, dall −14.4, d4 +1.9, d5 −9.0, d90 +5.7 (2/5 iyi; eski setler 60 coin, pay 1 coinde %1.7 oynuyor).
 - Karar: laboratuvara `brup` defteri (brx25 + piyasa geneli sinyalde genişlik ~4 saat öncesine göre azalıyorsa girmez). Canlıda genişlik okumaları `lab.brHist`'te 6 saat tutuluyor, 4 saat öncesine en yakın okuma (±45 dk) ile karşılaştırılıyor; yoksa kural uygulanmıyor. Eski setler karışık olduğu için brx25'in yerine geçmez; 30 işlemde ikisi karşılaştırılır.
 - Yan bulgu (tüm sinyaller): karşı yöndeki genişlik %5–10 iken işlemler −0.09R (128 işlem), diğer aralıklarda +0.14…+0.25R. Sıradaki araştırma.
+
+## Araştırma 29: karşı yöndeki genişlik (22 Ara)
+Soru: Araştırma 28'deki tüm sinyallerde karşı yöndeki pay (brO) %5–10 iken işlemler −0.09R (128 işlem). Bu bandı atlamak brup'u iyileştirir mi? Backtest'e `brOSkip [alt, üst]` eklendi; brup üzerine, 24 günlük 5+5 pencere, brup'a göre:
+| atlanan karşı pay | 150 coin | 60 coin | toplam |
+|---|---|---|---|
+| %5–10 | 0/5, −6.8 | 4/5, +1.8 | 4/10 |
+| %4–10 | 1/5 | 4/5, +1.8 | 5/10 |
+| %3–10 | 0/5, −16.1 | 5/5, +8.7 | 5/10 |
+| %5–8 | 1/5 | 1/5 | 2/10 |
+| %5–15 | 5/5, +7.0 | 1/5, −4.5 | 6/10 |
+| %6–12 | 1/5 | 0/5 | 1/10 |
+- Komşular tutarsız, evrene göre ters → kural yok. Tek değişkenli işlem ortalamaları (−0.09R gibi) pencere testinde tutmuyor: 5 pozisyonluk yer başka sinyale gidiyor ve sonuç yol bağımlı.
+
+## Araştırma 30: eski fikirler yeni tabanla (brup) geniş evrende (22 Ara)
+brup üzerine, 24 günlük 5+5 pencere, brup'a göre:
+| varyant | 150 coin | 60 coin |
+|---|---|---|
+| BTC'nin 4H grafiğine ters işlem yok | 0/5, −28.8 | 0/5, −24.6 |
+| BTC'nin 1H grafiğine ters işlem yok | 0/5, −39.0 | 0/5, −25.1 |
+| coin kapandıktan sonra bekleme 0 dk | 0/5, −18.9 | 0/5, −6.0 |
+| bekleme 15 dk | 0/5, −35.0 | 0/5, −25.9 |
+| bekleme 120 dk | 0/5, −23.7 | 0/5, −6.5 |
+| bekleme 240 dk | 0/5, −33.9 | 0/5, −12.9 |
+| bekleme 720 dk | 0/5, −40.9 | 0/5, −31.4 |
+- BTC yönü filtresi çok kötü (altcoinler BTC'den bağımsız trend yapıyor; 21 Ara'daki açık madde kapandı: yapılmayacak). Bekleme süresinde 30 dk (canlıdaki) en iyisi → değişiklik yok.
+- Ders: tek bir küçük ayar değişikliği (bekleme 30 → 15 dk) pencere sonucunu 25–35 puan oynatabiliyor (5 pozisyonluk yer yol bağımlı). Bir değişikliğe karar verirken komşu ayarların da iyi olması şart (Araştırma 27–29'daki gibi); tek ayar sonucu yetmez.
