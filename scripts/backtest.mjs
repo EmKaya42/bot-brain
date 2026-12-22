@@ -222,6 +222,10 @@ const usdVol = (coin, T, n) => {
     return k.slice(Math.max(0, lo - n), lo).reduce((a, x) => a + x.v, 0); }
   return slice(coin, '1H', T, n).reduce((a, x) => a + (OKXC.has(coin) ? x.v : x.c * x.v), 0);
 };
+// Research 31: SEED=<n> shuffles the order of equally ranked signals (repeatable, FNV-1a hash of seed, coin and bar time),
+// to measure how much a result depends on which of several equal signals got the free position slot. No SEED: unchanged.
+const SEED = process.env.SEED || '';
+function tieKey(coin, T) { let h = 2166136261; for (const ch of `${SEED}:${coin}:${T}`) { h ^= ch.charCodeAt(0); h = Math.imul(h, 16777619); } return h >>> 0; }
 const rankCache = new Map();
 function volRank(T) {
   let m = rankCache.get(T);
@@ -334,7 +338,7 @@ function run(S, { from, to }) {
     const brD = d => br4 ? br[d] - br4[d] : null;
     const cands = rows.filter(r => r.dir && !open.some(p => p.coin === r.coin) && (cooldown[r.coin] || 0) <= T)
       .sort((a, b) => (S.brSort ? br[b.dir] - br[a.dir] : 0) || (S.brLone ? (br[a.dir] < S.brLone ? 0 : 1) - (br[b.dir] < S.brLone ? 0 : 1) : 0)
-        || (S.rsSort ? rsOf(b) - rsOf(a) : 0) || Math.max(b.longs, b.shorts) - Math.max(a.longs, a.shorts));
+        || (S.rsSort ? rsOf(b) - rsOf(a) : 0) || Math.max(b.longs, b.shorts) - Math.max(a.longs, a.shorts) || (SEED ? tieKey(a.coin, T) - tieKey(b.coin, T) : 0));
     // Research 6: how many positions may be open. S.maxOpen overrides MAXOPEN; S.eqFilter = { n, open }: when the last n closed
     // trades sum below 0R, at most `open` positions (trading the bot's own equity curve); S.maxDir: at most this many in one direction.
     const maxBase = S.maxOpen || MAXO;

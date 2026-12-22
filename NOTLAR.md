@@ -967,3 +967,22 @@ brup üzerine, 24 günlük 5+5 pencere, brup'a göre:
 | bekleme 720 dk | 0/5, −40.9 | 0/5, −31.4 |
 - BTC yönü filtresi çok kötü (altcoinler BTC'den bağımsız trend yapıyor; 21 Ara'daki açık madde kapandı: yapılmayacak). Bekleme süresinde 30 dk (canlıdaki) en iyisi → değişiklik yok.
 - Ders: tek bir küçük ayar değişikliği (bekleme 30 → 15 dk) pencere sonucunu 25–35 puan oynatabiliyor (5 pozisyonluk yer yol bağımlı). Bir değişikliğe karar verirken komşu ayarların da iyi olması şart (Araştırma 27–29'daki gibi); tek ayar sonucu yetmez.
+
+## Araştırma 31: gürültü tabanı (22 Ara)
+Soru: aynı anda birden fazla eşit sinyal geldiğinde 5 pozisyonluk yer hangisine gidiyor, bu sonuçları ne kadar oynatıyor? Backtest'te eşit sıralı sinyaller şimdiye kadar coin adının alfabetik sırasıyla seçiliyordu (anlamsız bir sıra). `SEED` eklendi: eşit sinyallerin sırası tohuma göre karışıyor (tekrarlanabilir). `scripts/windows.mjs` artık `SEEDS=<n>` ile her pencereyi n tohumla çalıştırıyor (pencere başına ortalama, "geçti" = pencere×tohum çifti, "tohum" = ortalaması tabanı geçen tohum sayısı).
+
+150 coin (w1), 10 tohum, 24 günlük 5 pencere (K/Z %, ortalama ± standart sapma):
+| varyant | pencere başına | 5 pencere ortalaması |
+|---|---|---|
+| canlı kurallar (r7t15) | −5.7…+6.0, ±8–10 | 0.0 ± 8.6 (−12…+12) |
+| brx25 | +24.8…+49.3, ±10–12 | 36.4 ± 9.7 (23…53) |
+| brup | +31.0…+54.2, ±10–14 | 40.8 ± 10.9 (24…55) |
+60 coin (d6), 5 tohum: canlı 33.3 ± 6.1, brx25 46.1 ± 7.1, brup 55.4 ± 6.9.
+
+Karşılaştırmalar (pencere×tohum çiftleri):
+- brx25 > canlı: 150 coinde 50/50 (ort. +36.5), 60 coinde 23/25 (+12.8). brup > canlı: 50/50 (+40.8) ve 25/25 (+22.1). Bu üstünlük şans değil.
+- brup > brx25: 150 coinde 32/50 (+4.3, tohumların 6/10'u), 60 coinde 22/25 (+9.3, 5/5). 60 coinde tutarlı, 150 coinde belirsiz.
+- Tohumsuz (alfabetik) sonuçlar iyimsermiş: brx25'in canlıya üstünlüğü 150 coinde +56 değil ~+36, 60 coinde +19 değil ~+13.
+- Gürültü: tek bir pencerenin sonucu sadece sinyal sırası yüzünden ±8–12 puan (150 coin) / ±6–7 puan (60 coin) oynuyor. Araştırma 29–30'daki 25–35 puanlık oynamaların bir kısmı buydu.
+- Yeni karar ölçütü: varyantları `SEEDS=5` ile çalıştır; tabanı pencere×tohum çiftlerinin en az %70'inde geçmeli, ortalama fark 150 coinde ≥10, 60 coinde ≥5 puan olmalı (yaklaşık bir pencerenin gürültüsü), komşu ayarlar da iyi olmalı.
+- Kararlar değişmedi: brx25 ve brup laboratuvarda kalıyor; ikisi de canlı kuralları açıkça geçiyor. brup'un brx25'e üstünlüğü küçük; terfide 30 canlı işlemde ikisinden iyi olan seçilir.
