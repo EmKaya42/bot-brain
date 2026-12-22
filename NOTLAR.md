@@ -868,3 +868,23 @@ Genişlik = aynı anda grafikleri aynı yönde uyumlu (3+/4, 1s ve 4s dahil) coi
 
 - Karar: `bx` 10 pencerenin 7'sinde tabanı geçti, ortalama fark artı ve iki sette de düşüşü azalttı (ölçüt geçti) → laboratuvara `brx` defteri. Ama eski 60 coinlik setlerin 2'sinde (d3, dall) kârı yarıya indirdi ve pay eşikleri evrenin büyüklüğüne bağlı olabilir → ana bota terfi yok; 30 işlemde ctrl'yi belirgin geçerse ve yeni geniş sette (w2, ~29 Ara) de iyiyse değerlendirilir.
 - Canlıda genişlik `scan.breadth` ve `lab.breadth` alanlarında (22 Ara 09:00: LONG %4.4, SHORT %7.6; 170 yeterli hacimli coin).
+
+## Araştırma 26: birleşimler, tek başına sinyaller, göreli güç (22 Ara)
+Yeni backtest seçenekleri: `brLone` (aynı yön payı eşiğin altındaki "tek başına" sinyalleri öne al), `rsSort` (BTC'ye göre 24 saatlik göreli güce göre sırala), `rsMin` (sadece işlemin yönünde BTC'den güçlü coinler). Taban r7t15, 24 günlük 5 pencere:
+
+| varyant | 150 coin (w1) | 60 coin (d6) | toplam | eski setler d3/dall/d4/d5/d90 (taban 43/45/8/−20/−2) |
+|---|---|---|---|---|
+| bx + hedef 2.5R (`bxtp25`) | +52.6 (5/5), düşüş 9.3 / 23.8 | +16.3 (5/5), düşüş 8.4 / 11.7 | 10/10 | 54 / 48 / 7 / −18 / −3: 3/5 iyi |
+| bx + önce tek başına + 2.5R (`bxlftp25`) | +56.0 (5/5), düşüş 9.4 | +19.1 (5/5), düşüş 8.4 | 10/10 | 60 / 69 / 4 / −19 / −3: 3/5 iyi |
+| bx + önce tek başına (`bxlf`) | +67.4 (5/5), düşüş 7.4 | +4.0 (4/5) | 9/10 | 22 / 27 / 1 / −18 / 0 |
+| önce tek başına (`blf`) | +12.3 (5/5) | +1.4 (5/5) | 10/10 (küçük) | 43 / 47 / 8 / −20 / −2 (aynı) |
+| önce tek başına + 2.5R (`blftp25`) | +18.5 (5/5) | +18.8 (5/5) | 10/10 | – |
+| hedef 2.5R (`tp25`) | +10.6 (4/5) | +25.0 (5/5) | 9/10 | 52 / 49 / −11 / −5 / −3 |
+| bx + en hacimli 30 (`n30bx`) | +27.5 (5/5) | −6.7 (0/5) | 5/10 | – |
+| bx + göreli güce göre sırala (`bxrs`) | +59.2 (5/5) | −3.4 (1/5) | 6/10 | – |
+| göreli güce göre sırala (`rs`) | −7.3 (0/5) | −16.3 (0/5) | 0/10 | – |
+| sadece BTC'den güçlüler (`rs0`) | +9.3 (5/5) | −2.5 (1/5) | 6/10 | – |
+
+- Orta bandı atlamak (bx) tek başına 60 coinde ve eski setlerde zayıftı; hedef 2.5R ile birlikte her iki evrende de tutarlı (10/10) ve düşüş yarıya iniyor. Eski setlerde d4 (Ağu–Eki) ve d90'da biraz geride (−1…−4 puan), d3/dall'da belirgin önde.
+- Göreli güce göre sıralamak kötü (0/10): güçlü coini kovalamak işe yaramıyor.
+- Karar: laboratuvara `brx25` defteri (bx + önce tek başına + hedef 2.5R). 30 kapanan işlemde ctrl'yi ve tp25/brx'i belirgin geçerse ve yeni geniş sette (w2) de iyiyse ana bota terfi en güçlü aday.
