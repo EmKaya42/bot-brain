@@ -1033,8 +1033,19 @@ Komşu ayarlar, 150 coin, taban L1 (fark puan, geçti, maxDD, kötü gün):
 | %3, 24 saat | +19.1 | 14/15 | 12.2 | −3.5/−4.5 |
 | %2 risk + %3 / %5 | +27.0 / +26.3 | 13/15 | 18.1 / 20.9 | −6.6/−8.0 · −5.9/−6.7 |
 | brx25 %1 + %3 | +37.9 | 15/15 | 10.8 | −3.0/−3.4 |
-- Kârda %3 bir tepe (%2 ve %4 daha az), ama %2–4 arası hepsi tabandan iyi ve hepsi en kötü günü küçültüyor; bekleme 12–24 saat iyi, 6 saat kötü. Asıl amaç (büyük gün kaybını önlemek) komşularda da sağlam.
-- Karar (22 Ara ~23:10 UTC, kullanıcının "böyle kayıp olmaz" isteğiyle): ana bot RISK 0.01, DAY_LOSS 0.02, GIVEBACK {%3, 12 saat}. Motor: zirve, ayar değiştiği anda sıfırlanıyor (`st.gbReset`), böylece eski 1.132 $ zirvesi korumayı hemen tetiklemiyor. Risk tavanı (HEAT) ve BTC şoku (BTC_SHOCK) kodda kaldı, kapalı.
+- 150 coinde kârda %3 bir tepe (%2 ve %4 daha az), ama %2–4 arası hepsi tabandan iyi ve hepsi en kötü günü küçültüyor; bekleme 12–24 saat iyi, 6 saat kötü. Asıl amaç (büyük gün kaybını önlemek) komşularda da sağlam.
+Aynı komşular 60 coinde (d6, güçlü trend), taban L1 +37.2:
+| koruma | fark | geçti | maxDD | kötü gün |
+|---|---|---|---|---|
+| %2 / %3 / %4 / %5, 12 saat | −8.2 / −5.1 / −20.8 / −10.0 | 2 / 3 / 0 / 0 (15'te) | 7.4 / 10.2 / 11.7 / 11.8 | −3.1…−4.3 |
+| %3, 6 saat | −16.5 | 0/15 | 11.2 | −3.2/−4.1 |
+| %3, 24 saat | +1.0 | 9/15 | 7.5 | −3.1/−3.2 |
+| %2 risk + %5, 24 saat | +20.5 | 10/15 | 18.0 | −5.5/−6.3 |
+| brx25 %1 + %3 | +11.5 | 15/15 | 7.8 | −3.2/−3.5 |
+| brx25 %2 + %5 | +85.4 | 15/15 | 15.4 | −5.5/−5.9 |
+- Güçlü trendde her koruma biraz kâr kaybettiriyor (beklenen); 24 saat beklemek kaybettirmiyor (+1.0) ve iki sette de en kötü pencere ile maxDD'si 12 saatten iyi (150 coin: en kötü pencere +15.6 / +9.6, maxDD 12.2 / 12.5; 60 coin: −7.2 / −12.3, 7.5 / 10.2) → 24 saat seçildi.
+- brx25 + koruma iki sette de canlı kuralları her pencere×tohumda geçiyor (+37.9 / +11.5): terfi edince koruma onunla da kalmalı.
+- Karar (22 Ara ~23:20 UTC, kullanıcının "böyle kayıp olmaz" isteğiyle): ana bot RISK 0.01, DAY_LOSS 0.02, GIVEBACK {%3, 24 saat} (ilk yayında 12 saatti; 60 coin sonucu gelince 24 yapıldı). Motor: zirve, ayar değiştiği anda sıfırlanıyor (`st.gbReset`), böylece eski 1.132 $ zirvesi korumayı hemen tetiklemiyor. Risk tavanı (HEAT) ve BTC şoku (BTC_SHOCK) kodda kaldı, kapalı.
 - Beklenti: güçlü trendde %2 riske göre daha az kâr (60 coinde 24 günde +82 yerine ~+32), ama tek günde −%10'luk kayıp yerine en kötü gün ~−%3…−4.5. 22 Ara akşamı bu kurallarla zarar yaklaşık −%3…−4 olurdu (stoplar %1 riskte yarı büyüklükte, koruma 3. stop civarında hepsini kapatırdı).
 
 ## Araştırma 33: dünyadaki benzer projeler ve yayınlanmış trend kuralları (22 Ara)
