@@ -325,8 +325,10 @@ function run(S, { from, to }) {
     const btcRet = S.rsSort || S.rsMin != null ? ret24(COINS.includes('BTC') ? 'BTC' : COINS[0]) : null;
     const rsOf = r => { if (r.rs !== undefined) return r.rs; const x = ret24(r.coin); return (r.rs = x == null || btcRet == null ? 0 : (r.dir === 'LONG' ? 1 : -1) * (x - btcRet)); };
     // Research 25: market breadth = share of coins whose charts agree (3+/4) in each direction right now (causal, no look-ahead)
-    const brN = { LONG: 0, SHORT: 0 }; for (const r of rows) if (r.dir) brN[r.dir]++;
-    const br = { LONG: brN.LONG / rows.length, SHORT: brN.SHORT / rows.length };
+    // S.brTop: measure breadth among the N most traded coins only (Research 27: is the share tied to the universe size?)
+    const brRows = S.brTop ? rows.filter(r => (volRank(T).get(r.coin) ?? 999) < S.brTop) : rows;
+    const brN = { LONG: 0, SHORT: 0 }; for (const r of brRows) if (r.dir) brN[r.dir]++;
+    const br = { LONG: brN.LONG / (brRows.length || 1), SHORT: brN.SHORT / (brRows.length || 1) };
     const cands = rows.filter(r => r.dir && !open.some(p => p.coin === r.coin) && (cooldown[r.coin] || 0) <= T)
       .sort((a, b) => (S.brSort ? br[b.dir] - br[a.dir] : 0) || (S.brLone ? (br[a.dir] < S.brLone ? 0 : 1) - (br[b.dir] < S.brLone ? 0 : 1) : 0)
         || (S.rsSort ? rsOf(b) - rsOf(a) : 0) || Math.max(b.longs, b.shorts) - Math.max(a.longs, a.shorts));
@@ -484,6 +486,10 @@ function run(S, { from, to }) {
     V[`${pre}bxtp25`] = { ...b, brSkip: [0.05, 0.2], tpR: 2.5 }; V[`${pre}n30bx`] = { ...b, brSkip: [0.05, 0.2], vol: { n: 30 } };
     V[`${pre}blf`] = { ...b, brLone: 0.05 }; V[`${pre}rs`] = { ...b, rsSort: true }; V[`${pre}rs0`] = { ...b, rsMin: 0 };
     V[`${pre}bxrs`] = { ...b, brSkip: [0.05, 0.2], rsSort: true }; V[`${pre}bxlf`] = { ...b, brSkip: [0.05, 0.2], brLone: 0.05 }; V[`${pre}bxlftp25`] = { ...b, brSkip: [0.05, 0.2], brLone: 0.05, tpR: 2.5 }; V[`${pre}blftp25`] = { ...b, brLone: 0.05, tpR: 2.5 };
+    // Research 27: neighbouring thresholds of brx25 (lone = below the skipped band) and breadth among the most traded coins only
+    for (const [lo, hi] of [[3, 20], [4, 20], [6, 20], [5, 15], [5, 25], [4, 25], [6, 15], [7, 20]])
+      V[`${pre}bq${lo}_${hi}`] = { ...b, brSkip: [lo / 100, hi / 100], brLone: lo / 100, tpR: 2.5 };
+    for (const n of [50, 100]) V[`${pre}bt${n}`] = { ...b, brSkip: [0.05, 0.2], brLone: 0.05, tpR: 2.5, brTop: n };
     V[`${pre}bx`] = { ...b, brSkip: [0.05, 0.2] }; V[`${pre}bx8`] = { ...b, brSkip: [0.08, 0.2] }; V[`${pre}bx3`] = { ...b, brSkip: [0.03, 0.2] };
   }
   V.r7nb = { ...R7, flowNoBin: true }; V.r7bi = { ...R7, flowBinInv: true };

@@ -888,3 +888,26 @@ Yeni backtest seçenekleri: `brLone` (aynı yön payı eşiğin altındaki "tek 
 - Orta bandı atlamak (bx) tek başına 60 coinde ve eski setlerde zayıftı; hedef 2.5R ile birlikte her iki evrende de tutarlı (10/10) ve düşüş yarıya iniyor. Eski setlerde d4 (Ağu–Eki) ve d90'da biraz geride (−1…−4 puan), d3/dall'da belirgin önde.
 - Göreli güce göre sıralamak kötü (0/10): güçlü coini kovalamak işe yaramıyor.
 - Karar: laboratuvara `brx25` defteri (bx + önce tek başına + hedef 2.5R). 30 kapanan işlemde ctrl'yi ve tp25/brx'i belirgin geçerse ve yeni geniş sette (w2) de iyiyse ana bota terfi en güçlü aday.
+
+## Araştırma 27: brx25 sağlamlık kontrolü (22 Ara)
+Soru: brx25'in iyi sonucu tam %5 / %20 eşiklerine mi bağlı (aşırı uydurma), yoksa yakın değerlerde de geçerli mi? Komşu eşikler (tek başına sınırı = atlanan bandın alt ucu, hepsi hedef 2.5R), 24 günlük 5 pencere, taban r7t15. Backtest'e `brTop` eklendi (genişliği sadece en hacimli N coin içinde ölç).
+
+| atlanan band | 150 coin (w1) | 60 coin (d6) | toplam |
+|---|---|---|---|
+| %5–20 (brx25) | +56.0 (5/5) | +19.1 (5/5) | 10/10 |
+| %4–20 | +53.7 (5/5) | +19.1 (5/5)* | 10/10 |
+| %4–25 | +52.6 (5/5) | +10.3 (5/5) | 10/10 |
+| %5–25 | +48.1 (5/5) | +10.3 (5/5)* | 10/10 |
+| %6–20 | +45.8 (5/5) | +2.1 (2/5) | 7/10 |
+| %6–15 | +20.9 (5/5) | −5.8 (2/5) | 7/10 |
+| %3–20 | +45.4 (5/5) | −11.2 (0/5) | 5/10 |
+| %7–20 | +43.8 (5/5) | −2.6 (0/5) | 5/10 |
+| %5–15 | +39.7 (5/5) | −7.3 (0/5) | 5/10 |
+| %5–20, genişlik en hacimli 100 içinde | +53.9 (5/5) | +19.1 (5/5)* | 10/10 |
+| %5–20, genişlik en hacimli 50 içinde | +47.4 (5/5) | +7.3 (5/5) | 10/10 |
+
+\* 60 coinde pay 1.67'lik adımlarla değişiyor (1 coin = %1.7), bu yüzden bazı eşikler aynı sonucu veriyor.
+- 150 coinde bütün komşular tabanı her pencerede geçiyor (+21…+56): sonuç tek bir eşiğe bağlı değil.
+- 60 coinde hassas: üst sınır %15 kötü (%20–25 iyi); alt sınır %4–5 iyi, %3 ve %6–7 zayıf (60 coinde 2 coine kadar "tek başına" iyi, 1 veya 3 coin kötü). Yani dar evrende kısmen uydurma riski var.
+- Genişliği en hacimli 100 veya 50 coin içinde ölçmek de iyi: canlıdaki 170 coinlik evrende ölçmek sorun değil.
+- Karar: `brx25` olduğu gibi kalıyor (%5–20 güvenli bölgenin içinde; %4–25 de aynı iyilikte). Terfi ölçütü değişmedi: 30 kapanan işlemde ctrl'yi belirgin geçmeli ve w2'de (yeni günler) de iyi olmalı. Lab özeti artık `lab.breadth` alanını da gösteriyor.
