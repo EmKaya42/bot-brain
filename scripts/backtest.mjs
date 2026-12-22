@@ -214,7 +214,14 @@ function tmCheck(coin, dir, T, stopPct, { days = 10, ...o } = {}) {
 // Research 17: dollar volume. Binance spot candles have base volume (c×v); OKX fallback candles already hold quote (USDT) volume.
 // okxcoins.json (next to the data folders) lists the coins fetched from OKX.
 const OKXC = (() => { try { return new Set(JSON.parse(fs.readFileSync(`${dir}/../okxcoins.json`, 'utf8'))); } catch { return new Set(); } })();
-const usdVol = (coin, T, n) => slice(coin, '1H', T, n).reduce((a, x) => a + (OKXC.has(coin) ? x.v : x.c * x.v), 0);
+// Research 21: <coin>_ovol.json (OKX perpetual 1H quote volume, scratchpad bt/fetchOvol.mjs) is what the live bot ranks by; use it when present.
+const OVOL = Object.fromEntries(COINS.map(c => { try { return [c, JSON.parse(fs.readFileSync(`${dir}/${c}_ovol.json`))]; } catch { return [c, null]; } }));
+const usdVol = (coin, T, n) => {
+  const k = OVOL[coin];
+  if (k) { let lo = 0, hi = k.length; while (lo < hi) { const mid = (lo + hi) >> 1; if (k[mid].t + 3.6e6 <= T) lo = mid + 1; else hi = mid; }
+    return k.slice(Math.max(0, lo - n), lo).reduce((a, x) => a + x.v, 0); }
+  return slice(coin, '1H', T, n).reduce((a, x) => a + (OKXC.has(coin) ? x.v : x.c * x.v), 0);
+};
 const rankCache = new Map();
 function volRank(T) {
   let m = rankCache.get(T);
@@ -228,8 +235,10 @@ function volRank(T) {
 }
 // o.top: keep only the top fraction by 24h $ volume · o.half 'hi'/'lo': upper / lower half · o.rv: 24h volume vs its own 20-day daily average (>0: at least, <0: below)
 function volOk(coin, T, o) {
-  if (o.top != null || o.half) {
+  if (o.min && usdVol(coin, T, 24) < o.min) return false;   // Research 21: absolute 24h $ volume floor
+  if (o.top != null || o.half || o.n) {
     const i = volRank(T).get(coin), n = COINS.length;
+    if (o.n && i >= o.n) return false;                        // Research 21: only the o.n most traded coins
     if (o.top != null && i >= Math.ceil(o.top * n)) return false;
     if (o.half === 'hi' && i >= n / 2) return false;
     if (o.half === 'lo' && i < n / 2) return false;
@@ -481,6 +490,10 @@ function run(S, { from, to }) {
     V[`${pre}vt33`] = { ...base, vol: { top: 1 / 3 } }; V[`${pre}vhi`] = { ...base, vol: { half: 'hi' } }; V[`${pre}vlo`] = { ...base, vol: { half: 'lo' } };
     V[`${pre}rv10`] = { ...base, vol: { rv: 1 } }; V[`${pre}rv15`] = { ...base, vol: { rv: 1.5 } }; V[`${pre}rvlo`] = { ...base, vol: { rv: -1 } };
     V[`${pre}rvh`] = { ...base, volRiskLo: 0.5 };
+    // Research 21 (22 Dec 2026): wide universe (150 OKX coins): top-n by OKX 24h $ volume, or an absolute volume floor
+    for (const n of [30, 50, 75, 100]) V[`${pre}n${n}`] = { ...base, vol: { n } };
+    for (const m of [5, 10, 20, 50]) V[`${pre}m${m}`] = { ...base, vol: { min: m * 1e6 } };
+    V[`${pre}n50tp25`] = { ...base, tpR: 2.5, vol: { n: 50 } };
   }
   Object.assign(VARIANTS, V);
 }

@@ -740,3 +740,28 @@ Canlı/backtest karşılaştırması (15–22 Ara girişleri; scratchpad `cmp20.
 - İkinci fark başlangıç etkisi: boş başlayan backtest 15 Ara 00:00–01:30'da 6 SHORT açıp hepsinde stop oldu (−6R). Kısa dönem testlerinde ilk saatler yanıltıcı; uzun dönemlerde etkisi küçük.
 - Sonuç: backtest kuralları doğru taklit ediyor ama canlıdan daha dar bir coin evreninde. Kısa dönem sonuçları (7 gün) karar için zayıf.
 - Sıradaki: Araştırma 21 = geniş evrenli backtest. Hacmi ≥1 M$ olan OKX kripto vadelilerinden en hacimli ~150 coin, son ~30 gün; canlı kurallar ve tp25 bu evrende de aynı sonucu veriyor mu?
+
+## Araştırma 21: geniş coin evreni (22 Ara, sessiz takip turu)
+Canlı bot OKX'teki ~290 kripto vadeliyi tarıyor, hacmi ≥1 M$ olan ~155'inde işlem açabiliyor; eski testler 60 coindeydi. Yeni set `bt/w/w1`: hacmi ≥1 M$ olan en hacimli 150 OKX coini (22 Ara'daki sıraya göre), 17 Kas–22 Ara, mumlar + fonlama + para akışı + OKX vadeli saatlik hacmi (`_ovol.json`, canlının sıraladığı hacim). Binance spot mumu sadece son fiyat OKX ile %3 içinde uyuşuyorsa kullanıldı (aynı isimli farklı token riskine karşı); 47 coin OKX'ten. Test 20 Kas–22 Ara (32 gün), son 7 gün (15–22 Ara) ayrıca.
+
+K/Z % (en büyük düşüş), para akışısız (n7) ve canlı kurallar (r7, para akışıyla):
+
+| evren / filtre | n7, 32 gün | r7, 32 gün | r7, son 7 gün |
+|---|---|---|---|
+| 60 coin (d6) | 35.6 (11.4) | – | −10.3 |
+| aynı 53 coin (w1 içinde) | 30.9 (9.4) | – | – |
+| 150 coin, hepsi (canlının yaptığı) | 10.9 (16.6) | 2.0 (23.7) | −0.4 |
+| en hacimli 30 | 29.3 (11.3) | 26.1 (11.3) | 4.2 |
+| en hacimli 50 | 39.6 (15.2) | 20.0 (16.2) | −10.2 |
+| en hacimli 75 / 100 | 18.1 / 13.2 | – | – |
+| hacim ≥5 / 10 / 20 / 50 M$ | 7.8 / 30.2 / 22.3 / 14.2 | – / 31.7 / – / – | – / −11.1 / −0.4 / – |
+| hedef 2.5R | 10.2 | 2.5 | – |
+| en hacimli 50 + hedef 2.5R | 51.6 | 27.3 | – |
+
+- Eski 60 coinlik setler canlıdan iyimser: aynı kurallar 150 coinde çok daha az kazandırıyor (32 günde +%2 / 60 coinde +%36), düşüş daha büyük. Eski araştırmaların "kural iyi/kötü" kararları dar evrende verildi.
+- Az işlem gören coinler zarar ettiriyor: hacim sırasına göre filtrelerin hepsi 32 günde "hepsi"den iyi. En tutarlısı en hacimli 30 coin: 32 günde iki ölçüde de önde, son 7 günde de önde, en büyük düşüş en küçük. ≥10 M$ ve en hacimli 50 son 7 günde kötü.
+- Hedef 2.5R geniş evrende tek başına fark yaratmıyor (+2.5 / +2.0); sadece hacim filtresiyle birlikte önde.
+- Canlı/backtest: geniş evrende 15–22 Ara backtest +1.9R, canlı +8.4R (60 coinde backtest −8.6R): geniş evren canlıya daha yakın. Eşleşen işlem yine 10/45: 5 pozisyon sınırı yüzünden küçük zaman farkları hangi coinin yer bulacağını değiştiriyor. Canlıda 15–22 Ara: bugünkü ilk 50 coin +6.0R, 50–150 +6.6R, 150 dışı (hacmi düşük) 6 işlem −4.2R.
+- Karar: tek dönem (32 gün) ve son hafta karışık; ana bot değişmedi. Laboratuvara `top30` defteri eklendi (ctrl kuralları, sadece OKX 24s hacmine göre en hacimli 30 coin; `lib/engine.js` laboratuvar satırlarına hacim sırasını ekliyor). 30 işlemde ctrl ile karşılaştır.
+- Bundan sonraki araştırmalar geniş evrende (`bt/w/w1`, gerekirse yeni tarihle `w2`) yapılmalı; eski 5 set ikinci kontrol olarak kalır. Backtest'te yeni varyantlar: `n30/n50/n75/n100` (hacim sırası), `m5/m10/m20/m50` (hacim tabanı), `n50tp25`.
+- Sıradaki: Araştırma 22 = eski kuralların (10 günlük gidiş, yer 2R, fonlama, iz süren stop 1.5/2 ATR, en fazla 3/5 pozisyon, "çok emin") geniş evrende yeniden kontrolü; özellikle 150 coinde en fazla 5 pozisyon sınırı ve "en iyi sinyal önce" sıralaması.
