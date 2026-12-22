@@ -511,7 +511,9 @@ console.log(`test: ${new Date(start).toISOString().slice(0, 16)} → ${new Date(
 console.log('variant'.padEnd(13), 'işlem kazanç%  K/Z%   maxDD   PF   ortR   longR shortR  komis değiş(R) | 1.yarı K/Z% 2.yarı K/Z%');
 for (const n of names) {
   const S = VARIANTS[n];
-  const r = run(S, { from: start, to }), a = run(S, { from: start, to: half }), b = run(S, { from: half, to });
+  // NOHALF=1 skips the two half-period runs (3x faster; Research 23 window runs only need the whole period)
+  const r = run(S, { from: start, to }), skip = { pnlPct: '-' };
+  const a = process.env.NOHALF ? skip : run(S, { from: start, to: half }), b = process.env.NOHALF ? skip : run(S, { from: half, to });
   console.log(n.padEnd(13), String(r.trades).padStart(5), String(r.win).padStart(6), String(r.pnlPct).padStart(7), String(r.maxDD).padStart(6), String(r.pf).padStart(6), String(r.avgR).padStart(7), String(r.longR).padStart(6), String(r.shortR).padStart(6), String(r.fees).padStart(6), `${r.swaps}(${r.swapR})`.padStart(9), '|', String(a.pnlPct).padStart(9), String(b.pnlPct).padStart(10), S.regime ? `| yatay ${r.chopN} işlem ${r.chopR}R (ort ${r.chopN ? (r.chopR / r.chopN).toFixed(2) : '-'}) · diğer ${r.trades - r.chopN} işlem ${+(r.avgR * r.trades - r.chopR).toFixed(1)}R` : '');
   if (process.env.DUMP === n) fs.writeFileSync(`${dir}/../trades_${dir.replace(/\/$/, "").split("/").pop()}_${n}.json`, JSON.stringify(r.list, null, 1));
 }

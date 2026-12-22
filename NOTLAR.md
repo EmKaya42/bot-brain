@@ -786,3 +786,27 @@ Set `bt/w/w1` (150 OKX coini), canlı kurallar (r7t15, para akışıyla). Her va
 - Fonlama filtresi: geniş evrende kapatmak iyi (en hacimli 30'da iki dönemde de), ama 60 coinde (d6 −%18) ve eski 5 sette (toplam 28 / 74) kötü. En fazla 7 pozisyon: 32 günde iyi, son 7 günde ve 60 coinde kötü. 2 ATR stop: karışık.
 - Karar: ölçütü (32 gün + son 7 gün + eski setler) geçen değişiklik yok; canlı kurallar ve laboratuvar aynen kalıyor. Varyant adları: `${pre}n30nm/nr/nf/ntf/nd/tp25`, `${pre}n30t2`; hacim tabanı varyantları `vm5…vm50` olarak yeniden adlandırıldı (`m5` 5 günlük gidiş varyantıyla çakışıyordu).
 - Sıradaki: Araştırma 23 = gürültüyü azaltan test yöntemi. Tek dönem yerine kaydırılmış birçok başlangıç/bitişte (ör. 24 günlük pencereler, 2 gün arayla 5 pencere) çalıştırıp "kaç pencerede tabanı geçti" ve ortalamaya bakmak; önce top30, tp25, max3, fonlama filtresi yok ve 7 pozisyon için.
+
+## Araştırma 23: kaydırılmış pencerelerle test (22 Ara)
+Tek dönem çok gürültülü olduğu için yeni yöntem: `scripts/windows.mjs` aynı varyantları birkaç kaydırılmış pencerede çalıştırıp her pencerede tabanla farkı, "kaç pencerede geçti", ortalama farkı ve en kötü pencereyi yazar (backtest'e `NOHALF=1` eklendi: yarı dönemleri atlar, 3 kat hızlı). Örnek, scratchpad `bt/` klasöründen: `node /home/user/bot-brain/scripts/windows.mjs w/w1 24 0.125,2.125,4.125,6.125,8.125 r7t15 r7tp25 3:r7t15` (`3:` = en fazla 3 pozisyon).
+24 günlük 5 pencere, 2 gün arayla (pencereler büyük ölçüde örtüşüyor, bağımsız değil). Taban r7t15 (canlı kurallar). Ortalama fark, puan (tabanı geçtiği pencere):
+
+| değişiklik | 150 coin (w1) | 60 coin (d6) | toplam |
+|---|---|---|---|
+| hedef 2.5R | +10.6 (4/5) | +25.0 (5/5) | 9/10 |
+| en hacimli 30 | +20.4 (5/5) | −33.7 (0/5) | 5/10 |
+| en hacimli 30 + hedef 2.5R | +19.2 (5/5) | −24.2 (0/5) | 5/10 |
+| fonlama filtresi yok | +23.7 (5/5) | −7.5 (0/5) | 5/10 |
+| iz süren stop 2 ATR | +19.1 (5/5) | −1.5 (1/5) | 6/10 |
+| 1s yapı filtresi yok | +15.0 (5/5) | −0.8 (2/5) | 7/10 |
+| 10 günlük gidiş yok | +5.5 (4/5) | −12.8 (0/5) | 4/10 |
+| en fazla 3 pozisyon | +9.9 (5/5) | −8.2 (0/5) | 5/10 |
+| en fazla 7 pozisyon | +25.5 (5/5) | −3.3 (1/5) | 6/10 |
+| en hacimli 30 + 3 pozisyon | +27.9 (5/5) | −25.5 (0/5) | 5/10 |
+
+- Tabanın kendisi iki sette çok farklı: 150 coinde 5 pencerenin 4'ünde −%9…−%15, 60 coinde hep +%28…+%49. 150 coinde neredeyse her değişiklik tabanı geçiyor, 60 coinde neredeyse hiçbiri. Sonuç evrene çok bağlı.
+- İki sette de tutarlı olan tek değişiklik hedef 2.5R (10 pencerenin 9'u, Araştırma 20'de de 6 dönemin 4'ü) → laboratuvardaki `tp25` defteri en güçlü aday; 30 işlemde ctrl'yi geçerse ana bota terfi.
+- "En hacimli 30" 60 coinde (en hacimli 30/60, karışık hacim kaynağıyla) çok kötü: Araştırma 21'deki sonuç evrene özgü olabilir. `top30` defteri laboratuvarda kalıyor (maliyeti yok), ama terfi için laboratuvar sonucu şart.
+- 1s yapı filtresi yok 7/10 ama 60 coinde ortalama eksi ve Araştırma 14'te eski setlerde kötü → eklenmedi.
+- Canlı bot (15–22 Ara +8.4R) hem 150 coinlik backtestten (+1.9R) hem 60 coinlikten (−8.6R) iyi: backtest canlıyı tam taklit etmiyor.
+- Sıradaki: Araştırma 24 = canlı/backtest farkı, sinyal düzeyinde. Backtest'i pozisyon sınırı olmadan (tüm sinyaller) çalıştırıp her canlı işlemin backtest'te aynı sinyali (coin + yön, ±1 saat) üretip üretmediğine bak; üretmediyse hangi filtrenin ayırdığını bul. Canlının seçtiği sinyallerle seçmediklerinin ortalama R'sini karşılaştır (canlı daha iyi sinyal mi seçiyor?).
