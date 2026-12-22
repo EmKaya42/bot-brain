@@ -264,6 +264,7 @@ function slice(coin, tf, T, n = 150) {
 function run(S, { from, to }) {
   let balance = C.START, peak = C.START, maxDD = 0, feeSum = 0, swaps = 0, dayKey = -1, dayStart = C.START, blocked = 0, dayHit = false, regimeBars = 0;
   const open = [], trades = [], cooldown = {}, stopRule = {}, brHist = new Map();
+  let worstDay = 0, pauseUntil = 0; const rollEq = [], btcBlock = { LONG: 0, SHORT: 0 };   // Research 32
   // maker = a resting limit order (take-profit, partial): maker fee, no slippage. Entry fee is p.feeIn (taker unless a limit entry).
   const fill = (p, price, qty, maker = false) => {
     const d = p.dir === 'LONG' ? 1 : -1, f = maker ? price : price * (1 - d * C.SLIP);
@@ -323,6 +324,25 @@ function run(S, { from, to }) {
     let dayStop = S.dayLoss && equity - dayStart <= -S.dayLoss * dayStart;
     if (dayStop) dayHit = true;
     if (S.daySticky && dayHit) dayStop = true;  // once hit, no new entries until the next UTC day
+    worstDay = Math.min(worstDay, (equity - dayStart) / dayStart);   // the worst point of any UTC day vs that day's start
+    // Research 32 (22 Dec 2026, after the evening BTC squeeze took all five SHORTs at once): drawdown protections.
+    // S.dayClose: the day limit also closes the open positions · S.gb { pct, h }: equity pct below its 24h high → close all, no entries for h hours
+    // S.btcExit { h, pct, block }: BTC moved pct within h hours → close the positions on the losing side, no entries that way for `block` hours
+    // S.btcShock { h, pct }: no new entries against a BTC move of pct within h hours · S.heat: total open risk cap (share of equity)
+    const pxOf = coin => rows.find(x => x.coin === coin)?.price;
+    const closeWhere = (f, why) => { for (const p of [...open]) if (f(p)) { const q = pxOf(p.coin); if (q != null) close(p, q, why, T); } };
+    if (S.dayClose && dayStop && open.length) closeWhere(() => true, 'koruma: günlük limit');
+    if (S.gb) {
+      rollEq.push({ T, eq: equity }); while (rollEq.length && rollEq[0].T < T - 864e5) rollEq.shift();
+      const hi = rollEq.reduce((a, x) => Math.max(a, x.eq), 0);
+      if (open.length && equity < hi * (1 - S.gb.pct)) { closeWhere(() => true, 'koruma: 24s zirveden düşüş'); pauseUntil = T + S.gb.h * 3.6e6; rollEq.length = 0; rollEq.push({ T, eq: balance }); }
+    }
+    const btcRetH = h => { const k = slice(COINS.includes('BTC') ? 'BTC' : COINS[0], '5m', T, h * 12 + 1); return k.length > h * 12 ? k[k.length - 1].c / k[0].c - 1 : 0; };
+    if (S.btcExit) {
+      const x = btcRetH(S.btcExit.h);
+      for (const [dir, bad] of [['SHORT', x >= S.btcExit.pct], ['LONG', x <= -S.btcExit.pct]]) if (bad) { closeWhere(p => p.dir === dir, 'koruma: BTC ani hareket'); btcBlock[dir] = T + (S.btcExit.block ?? S.btcExit.h) * 3.6e6; }
+    }
+    const shockRet = S.btcShock ? btcRetH(S.btcShock.h) : 0;
     const btc = S.btcTf ? rows.find(x => x.coin === 'BTC')?.charts[S.btcTf]?.vote : null;
     // Research 26: relative strength = the coin's 24h return minus BTC's, in the trade's direction
     const ret24 = coin => { const k = slice(coin, '1H', T, 25); return k.length >= 25 ? k[k.length - 1].c / k[0].c - 1 : null; };
@@ -358,6 +378,9 @@ function run(S, { from, to }) {
     const maxReg = choppy && S.regime.open ? Math.min(maxNow, S.regime.open) : maxNow;
     for (const r of cands) {
       if (dayStop) { blocked++; break; }
+      if (pauseUntil > T) break;
+      if (btcBlock[r.dir] > T) continue;
+      if (S.btcShock && (r.dir === 'SHORT' ? shockRet >= S.btcShock.pct : shockRet <= -S.btcShock.pct)) continue;
       if (choppy && (S.regime.skip || open.length >= maxReg)) break;
       if (btc && r.coin !== 'BTC' && btc === (r.dir === 'LONG' ? 'SHORT' : 'LONG')) continue;
       if (open.length >= maxNow && !S.swap) break;
@@ -413,6 +436,7 @@ function run(S, { from, to }) {
       // Research 28: target by breadth group: S.tpWide for market-wide signals (>= 20%), S.tpLone for lone ones (< brLone)
       const Sp = S.tpWide && br[r.dir] >= 0.2 ? { ...S, tpR: S.tpWide } : S.tpLone && br[r.dir] < (S.brLone ?? 0.05) ? { ...S, tpR: S.tpLone } : S;
       const p = newPosition({ coin: r.coin, dir: r.dir, price: r.price, stopDist: plan.stopDist, equity, risk: riskNow() * riskX * (choppy && S.regime.risk ? S.regime.risk : 1), now: T, S: Sp, maxLev });
+      if (S.heat) { const heat = open.reduce((a, q) => a + Math.max(0, (q.dir === 'LONG' ? q.entry - q.sl : q.sl - q.entry) * q.qty), 0); if ((heat + p.r * p.qty) / equity > S.heat + 1e-9) continue; }
       // Research 8: how stretched the entry is: distance from the 15m and 1H EMA20 in ATRs (in the trade's direction)
       const extOf = (k, a) => { if (!k || k.length < 21 || !a) return null; let e = k[0].c; const m = 2 / 21; for (const c of k) e = c.c * m + e * (1 - m); return +((r.dir === 'LONG' ? 1 : -1) * (r.price - e) / a).toFixed(2); };
       const k1h = slice(r.coin, '1H', T, 60);
@@ -443,7 +467,7 @@ function run(S, { from, to }) {
   const longs = trades.filter(t => t.dir === 'LONG'), shorts = trades.filter(t => t.dir === 'SHORT');
   return {
     trades: trades.length, win: trades.length ? +(wins.length / trades.length * 100).toFixed(0) : 0,
-    pnlPct: +((balance - C.START) / C.START * 100).toFixed(2), maxDD: +maxDD.toFixed(1),
+    pnlPct: +((balance - C.START) / C.START * 100).toFixed(2), maxDD: +maxDD.toFixed(1), worstDay: +(worstDay * 100).toFixed(1),
     pf: gl ? +(gw / gl).toFixed(2) : null, avgR: trades.length ? +(sumR / trades.length).toFixed(3) : 0,
     longR: +longs.reduce((a, t) => a + t.R, 0).toFixed(1), shortR: +shorts.reduce((a, t) => a + t.R, 0).toFixed(1),
     fees: +feeSum.toFixed(1), swaps, blocked, regimeBars,
@@ -559,6 +583,19 @@ function run(S, { from, to }) {
     for (const x of ['nm', 'nr', 'nf', 'ntf', 'nd', 'tp25']) V[`${pre}n30${x}`] = { ...V[`${pre}${x}`], vol: { n: 30 } };
     V[`${pre}n30t2`] = { ...base, trailAtr: 2, vol: { n: 30 } };
   }
+  // Research 32 (22 Dec 2026): drawdown protections on the live settings (2% risk, 4% day limit) and on brx25 at 2%
+  V.L2 = { ...V.r7t15, risk: 0.02, dayLoss: 0.04 }; V.L1 = { ...V.r7t15, risk: 0.01, dayLoss: 0.02 };
+  V.B2 = { ...V.r7bxlftp25, risk: 0.02, dayLoss: 0.04 }; V.B1 = { ...V.r7bxlftp25, risk: 0.01, dayLoss: 0.02 };
+  for (const [pre, b] of [['L2', V.L2], ['B2', V.B2], ['L1', V.L1], ['B1', V.B1]]) {
+    for (const x of [2, 3, 4, 6, 8]) V[`${pre}h${x}`] = { ...b, heat: x / 100 };
+    for (const x of [2, 3, 4, 6]) V[`${pre}gb${x}`] = { ...b, gb: { pct: x / 100, h: 12 } };
+    for (const x of [3, 5]) for (const h of [6, 24]) V[`${pre}gb${x}p${h}`] = { ...b, gb: { pct: x / 100, h } };
+    for (const x of [2, 3]) V[`${pre}d${x}`] = { ...b, maxDir: x };
+    V[`${pre}bs`] = { ...b, btcShock: { h: 1, pct: 0.015 } }; V[`${pre}bs2`] = { ...b, btcShock: { h: 2, pct: 0.02 } };
+    V[`${pre}bx`] = { ...b, btcExit: { h: 1, pct: 0.02, block: 4 } }; V[`${pre}bx3`] = { ...b, btcExit: { h: 2, pct: 0.03, block: 4 } };
+    for (const x of [5, 8]) V[`${pre}gb${x}`] = { ...b, gb: { pct: x / 100, h: 12 } };
+    V[`${pre}dc`] = { ...b, dayClose: true };
+  }
   Object.assign(VARIANTS, V);
 }
 
@@ -569,12 +606,12 @@ const start = to - days * 864e5;
 const names = process.argv.slice(3).length ? process.argv.slice(3) : Object.keys(VARIANTS);
 const half = (start + to) / 2;
 console.log(`test: ${new Date(start).toISOString().slice(0, 16)} → ${new Date(to).toISOString().slice(0, 16)} (${days} gün), ${COINS.length} coin, en fazla ${MAXO} açık pozisyon`);
-console.log('variant'.padEnd(13), 'işlem kazanç%  K/Z%   maxDD   PF   ortR   longR shortR  komis değiş(R) | 1.yarı K/Z% 2.yarı K/Z%');
+console.log('variant'.padEnd(13), 'işlem kazanç%  K/Z%   maxDD   PF   ortR   longR shortR  komis değiş(R) | 1.yarı K/Z% 2.yarı K/Z%  kötü gün%');
 for (const n of names) {
   const S = VARIANTS[n];
   // NOHALF=1 skips the two half-period runs (3x faster; Research 23 window runs only need the whole period)
   const r = run(S, { from: start, to }), skip = { pnlPct: '-' };
   const a = process.env.NOHALF ? skip : run(S, { from: start, to: half }), b = process.env.NOHALF ? skip : run(S, { from: half, to });
-  console.log(n.padEnd(13), String(r.trades).padStart(5), String(r.win).padStart(6), String(r.pnlPct).padStart(7), String(r.maxDD).padStart(6), String(r.pf).padStart(6), String(r.avgR).padStart(7), String(r.longR).padStart(6), String(r.shortR).padStart(6), String(r.fees).padStart(6), `${r.swaps}(${r.swapR})`.padStart(9), '|', String(a.pnlPct).padStart(9), String(b.pnlPct).padStart(10), S.regime ? `| yatay ${r.chopN} işlem ${r.chopR}R (ort ${r.chopN ? (r.chopR / r.chopN).toFixed(2) : '-'}) · diğer ${r.trades - r.chopN} işlem ${+(r.avgR * r.trades - r.chopR).toFixed(1)}R` : '');
+  console.log(n.padEnd(13), String(r.trades).padStart(5), String(r.win).padStart(6), String(r.pnlPct).padStart(7), String(r.maxDD).padStart(6), String(r.pf).padStart(6), String(r.avgR).padStart(7), String(r.longR).padStart(6), String(r.shortR).padStart(6), String(r.fees).padStart(6), `${r.swaps}(${r.swapR})`.padStart(9), '|', String(a.pnlPct).padStart(9), String(b.pnlPct).padStart(10), String(r.worstDay).padStart(7), S.regime ? `| yatay ${r.chopN} işlem ${r.chopR}R (ort ${r.chopN ? (r.chopR / r.chopN).toFixed(2) : '-'}) · diğer ${r.trades - r.chopN} işlem ${+(r.avgR * r.trades - r.chopR).toFixed(1)}R` : '');
   if (process.env.DUMP === n) fs.writeFileSync(`${dir}/../trades_${dir.replace(/\/$/, "").split("/").pop()}_${n}.json`, JSON.stringify(r.list, null, 1));
 }

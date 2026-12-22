@@ -27,7 +27,7 @@ function runJob(j) {
         const m = line.trim().split(/\s+/);
         if (j.names.includes(m[0])) {
           const label = (j.mo ? j.mo + ':' : '') + m[0];
-          (((res[j.off] ||= {})[label] ||= {}))[j.seed] = { n: +m[1], pnl: +m[3], dd: +m[4] };
+          (((res[j.off] ||= {})[label] ||= {}))[j.seed] = { n: +m[1], pnl: +m[3], dd: +m[4], wd: m[14] != null && !isNaN(+m[14]) ? +m[14] : null };
         }
       }
       if (!out.includes('variant')) console.error('FAIL', j, out.slice(0, 300));
@@ -43,7 +43,7 @@ const base = vars[0];
 const mean = a => a.reduce((x, y) => x + y, 0) / (a.length || 1);
 const cell = (o, v, k) => seeds.map(sd => res[o]?.[v]?.[sd]?.[k]).filter(x => x != null && !isNaN(x));
 console.log(`set ${set} · ${days} gün · pencereler (OFFSET) ${offsets.join(' ')} · taban ${base}${NS ? ` · ${NS} tohum (pencere başına ortalama)` : ''}`);
-console.log('varyant'.padEnd(14), offsets.map(o => String(o).padStart(7)).join(''), ' | geçti  ort.fark  en kötü  ort.maxDD' + (NS ? '  tohum' : ''));
+console.log('varyant'.padEnd(14), offsets.map(o => String(o).padStart(7)).join(''), ' | geçti  ort.fark  en kötü  ort.maxDD' + (NS ? '  tohum' : '') + '  kötü gün ort/en');
 for (const v of vars) {
   const row = offsets.map(o => { const c = cell(o, v, 'pnl'); return c.length ? +mean(c).toFixed(2) : null; });
   const d = [], bySeed = {};
@@ -56,5 +56,6 @@ for (const v of vars) {
   const worst = offsets.map((o, i) => row[i] == null || cell(o, base, 'pnl').length === 0 ? NaN : row[i] - mean(cell(o, base, 'pnl'))).filter(x => !isNaN(x));
   const add = mean(offsets.flatMap(o => cell(o, v, 'dd')));
   const sw = Object.values(bySeed).filter(a => mean(a) > 0).length;
-  console.log(v.padEnd(14), row.map(x => String(x ?? '-').padStart(7)).join(''), ' |', v === base ? '   -       -        -   ' : `${wins}/${d.length}`.padStart(5) + avg.toFixed(1).padStart(9) + Math.min(...worst).toFixed(1).padStart(9), add.toFixed(1).padStart(9) + (NS && v !== base ? `${sw}/${Object.keys(bySeed).length}`.padStart(7) : ''));
+  const wds = offsets.flatMap(o => cell(o, v, 'wd')).filter(x => x != null), wdTxt = wds.length ? `  ${mean(wds).toFixed(1)}/${Math.min(...wds).toFixed(1)}` : '';
+  console.log(v.padEnd(14), row.map(x => String(x ?? '-').padStart(7)).join(''), ' |', v === base ? '   -       -        -   ' : `${wins}/${d.length}`.padStart(5) + avg.toFixed(1).padStart(9) + Math.min(...worst).toFixed(1).padStart(9), add.toFixed(1).padStart(9) + (NS && v !== base ? `${sw}/${Object.keys(bySeed).length}`.padStart(7) : NS ? '       ' : '') + wdTxt);
 }

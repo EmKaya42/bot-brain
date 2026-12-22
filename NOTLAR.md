@@ -986,3 +986,77 @@ Karşılaştırmalar (pencere×tohum çiftleri):
 - Gürültü: tek bir pencerenin sonucu sadece sinyal sırası yüzünden ±8–12 puan (150 coin) / ±6–7 puan (60 coin) oynuyor. Araştırma 29–30'daki 25–35 puanlık oynamaların bir kısmı buydu.
 - Yeni karar ölçütü: varyantları `SEEDS=5` ile çalıştır; tabanı pencere×tohum çiftlerinin en az %70'inde geçmeli, ortalama fark 150 coinde ≥10, 60 coinde ≥5 puan olmalı (yaklaşık bir pencerenin gürültüsü), komşu ayarlar da iyi olmalı.
 - Kararlar değişmedi: brx25 ve brup laboratuvarda kalıyor; ikisi de canlı kuralları açıkça geçiyor. brup'un brx25'e üstünlüğü küçük; terfide 30 canlı işlemde ikisinden iyi olan seçilir.
+
+## Araştırma 32: düşüş korumaları (22 Ara)
+Olay: 22 Ara 20:00–21:50 UTC arasında BTC 45.400'den 48.000'e çıktı (+%6, kısa sıkışması). Ana botun 5 SHORT'u (RAVE, ZRO, CASHCAT, KAITO, POL) ~75 dakikada tek tek stop oldu, her biri ~22 $ (risk %2). Bakiye 1.098'den 991'e düştü (−%9.8); günlük limit (%4) ancak zarar oluştuktan sonra yeni girişleri durdurdu. Kullanıcı: "Ne yapıyorsan yap böyle kayıp olmaz".
+
+Denenenler (`scripts/backtest.mjs` yeni varyantları; `windows.mjs` yeni sütun "kötü gün ort/en": UTC gün başına göre en kötü gün içi nokta):
+- risk %1 / %2 (günlük limit %2 / %4),
+- açık pozisyonların toplam riski tavanı (heat %2–8),
+- hesap 24 saatlik zirvesinden %X düşerse hepsini kapat ve h saat bekle (giveback, gb),
+- BTC 1–2 saatte %1.5–3 hareket ederse o yöne ters girişleri durdur (bs) veya ters pozisyonları kapat (bx),
+- aynı yönde en fazla 2–3 pozisyon, günlük limit dolunca hepsini kapat.
+
+150 coin (w1), 3 tohum × 5 pencere, 24 gün (K/Z %, maxDD %, kötü gün ort/en %):
+| varyant | K/Z | maxDD | kötü gün |
+|---|---|---|---|
+| canlı %2 (L2) | −7.3 | 36.4 | −9.8/−15.6 |
+| canlı %1 (L1) | −2.5 | 19.8 | −4.9/−7.9 |
+| L2 + heat %4 / %6 | −5.9 / −3.4 | 28.7 / 32.8 | |
+| L2 + koruma %5 | +23.7 (14/15) | 20.9 | −5.9/−6.7 |
+| L2 + BTC şoku (bs) / BTC çıkışı (bx) | −16.7 / −6.8 | | |
+| L1 + heat %3 | +2.1 | 17.7 | −3.7/−4.1 |
+| L1 + koruma %3 | +21.5 (14/15) | 12.5 | −3.8/−4.5 |
+| brx25 %1 (B1) | +31.7 | 11.1 | −4.8/−7.3 |
+| B1 + koruma %3 | +35.4 | 10.8 | −3.0/−3.4 |
+| brx25 %2 (B2) | +69 | 21.0 | −9.4/−14.4 |
+60 coin (d6, güçlü trend dönemi), aynı düzen:
+| varyant | K/Z | maxDD | kötü gün |
+|---|---|---|---|
+| L2 | +82.3 | 22.5 | −9.1/−12.2 |
+| L1 | +37.2 | 11.7 | −4.5/−6.1 |
+| L2 + koruma %5 | +39.6 | 28.7 | |
+| L2 + bx | +103 (15/15) | | |
+| L1 + koruma %3 | +32.1 | 10.2 | −2.9/−3.2 |
+| B1 / B1 + koruma %3 | +49.6 / +48.7 | 8.7 / 7.8 | −4.7/−5.6 · −3.2/−3.5 |
+| B2 | +118 | 16.0 | −9.1/−11.0 |
+- BTC şoku ve BTC çıkışı tutarsız (bir sette çok iyi, diğerinde kötü) → yok. Risk tavanı (heat) zayıf. %2 riskte koruma 150 coinde iyi, 60 coinde kötü.
+- Tutarlı olan: risk %1 + koruma %3. İki sette de en kötü gün −%3…−4.5 (canlıdaki %2 riskte −%9…−15), maxDD %10–12 (%22–36 yerine). Zor dönemde kâr artıyor (150 coinde +24 puan), güçlü trendde biraz azalıyor (60 coinde −5 puan; %2 riske göre −50 puan).
+Komşu ayarlar, 150 coin, taban L1 (fark puan, geçti, maxDD, kötü gün):
+| koruma | fark | geçti | maxDD | kötü gün |
+|---|---|---|---|---|
+| %2 düşüş, 12 saat bekle | +7.5 | 12/15 | 14.0 | −3.1/−4.0 |
+| %3, 12 saat | +24.0 | 14/15 | 12.5 | −3.8/−4.5 |
+| %4, 12 saat | +4.2 | 10/15 | 17.1 | −4.1/−4.9 |
+| %5, 12 saat | −4.2 | 4/15 | 22.5 | −4.6/−7.0 |
+| %3, 6 saat | −0.7 | 7/15 | 17.7 | −3.8/−4.5 |
+| %3, 24 saat | +19.1 | 14/15 | 12.2 | −3.5/−4.5 |
+| %2 risk + %3 / %5 | +27.0 / +26.3 | 13/15 | 18.1 / 20.9 | −6.6/−8.0 · −5.9/−6.7 |
+| brx25 %1 + %3 | +37.9 | 15/15 | 10.8 | −3.0/−3.4 |
+- Kârda %3 bir tepe (%2 ve %4 daha az), ama %2–4 arası hepsi tabandan iyi ve hepsi en kötü günü küçültüyor; bekleme 12–24 saat iyi, 6 saat kötü. Asıl amaç (büyük gün kaybını önlemek) komşularda da sağlam.
+- Karar (22 Ara ~23:10 UTC, kullanıcının "böyle kayıp olmaz" isteğiyle): ana bot RISK 0.01, DAY_LOSS 0.02, GIVEBACK {%3, 12 saat}. Motor: zirve, ayar değiştiği anda sıfırlanıyor (`st.gbReset`), böylece eski 1.132 $ zirvesi korumayı hemen tetiklemiyor. Risk tavanı (HEAT) ve BTC şoku (BTC_SHOCK) kodda kaldı, kapalı.
+- Beklenti: güçlü trendde %2 riske göre daha az kâr (60 coinde 24 günde +82 yerine ~+32), ama tek günde −%10'luk kayıp yerine en kötü gün ~−%3…−4.5. 22 Ara akşamı bu kurallarla zarar yaklaşık −%3…−4 olurdu (stoplar %1 riskte yarı büyüklükte, koruma 3. stop civarında hepsini kapatırdı).
+
+## Araştırma 33: dünyadaki benzer projeler ve yayınlanmış trend kuralları (22 Ara)
+Kullanıcı: "Dünya çapında bu projeye benzer bişey yokmu… deneme ortamına eklesen". Sadece fikirler alındı; başka bot, fork veya kopya kurulmadı.
+Bakılanlar:
+- Açık kaynak botlar: Freqtrade, Jesse, OctoBot (çerçeve; strateji kullanıcının), Hummingbot (piyasa yapıcılık: emir defterinde sürekli emir, 15 dakikalık sanal kontrolle taklit edilemez), Passivbot (vadelide ızgara/ortalama düşürme; büyük düşüşte hesabı silebiliyor). Kopyalanacak hazır bir kural yok.
+- Bui & Nguyen 2026, "Systematic Trend-Following with Adaptive Portfolio Construction" (arXiv 2602.11708): 6 saatlik mumlarda L mumluk getiri > eşik ise LONG, < −eşik ise SHORT; iz süren stop α×ATR (α ≈ 2.5); piyasa değerine göre ilk 15 coin; ayda bir parametre arama. Rapor: 2022–24 Sharpe 2.41, maxDD −%12.7. Zayıf yanlar: aylık yeniden ayar ileriye bakma riski (yazarlar da söylüyor), tablodaki sayılar Sharpe ile tutmuyor, tarih aralığı yerine göre değişiyor.
+- Zarattini, Pagani & Barbon 2025, "Catching Crypto Trends" (SFI 25-80): günlük kapanışlarda 5–360 günlük Donchian kırılımları birleşik, sadece LONG, oynaklık hedefli, en likit 20 coin.
+- Han, Kang & Ryu; Gbadebo 2026: kriptoda zaman serisi momentumu güçlü, coinler arası (göreli) momentum zayıf ve riskli. Bizim Araştırma 26'daki "göreli güç kötü (0/10)" sonucuyla uyumlu.
+
+Test: `scripts/trend-backtest.mjs` (yeni): bu kurallar bizim verimizde, 4 saatlik mumlarla (setlerde 6s yok), botun ücret, kayma ve fonlamasıyla, risk %1 (stop α×ATR'ye göre), en fazla 5 pozisyon, 24 hacme göre ilk N coin, stoplar 1s mumlarda. Pencere başına ortalama K/Z %:
+| kural | w1 (150) | d6 (60) | d3 | dall | d4 | d5 (yatay) | d90 |
+|---|---|---|---|---|---|---|---|
+| momentum 7 gün (makale, m42) | −8.8 | −12.5 | | | | | |
+| momentum 3.5 / 14 gün, eşik 0 / %8, α 2 / 3.5, ilk 30 / 50, sadece LONG, 10 pozisyon | −16…−4 | −18…−4 | | | | | |
+| momentum birleşik (1–14 gün hepsi aynı yönde) | −9.3 | −11.8 | | | | | |
+| 10 günlük kırılım, 150/60 coin (dc60) | −2.9 | −6.2 | −0.4 | +3.7 | −0.7 | −12.6 | +10.1 |
+| 20 günlük kırılım (dc120) | −3.8 | −2.2 | +6.9 | +8.4 | +3.6 | −11.6 | +11.9 |
+| 10 günlük kırılım, en hacimli 30 (dc60t30) | +1.4 | +6.9 | +10.4 | +10.6 | +6.0 | −13.2 | +10.1 |
+| aynısı + stopu %15'ten geniş coin atlanır (s15) | +16.2 | +9.4 | +10.6 | +10.3 | +4.8 | −12.3 | +10.1 |
+- Makalenin momentum kuralı bizim dönemde her ayarda zararda (LONG'lar kaybediyor). Kırılım kuralı en hacimli 30 coinde 7 setin 6'sında kârda, sadece yatay dönemde (d5) zararda; maxDD %9–17, kötü gün −%3…−4.5.
+- Komşu ayarlar (dc60t30 etrafında): ilk 20 coin, 12 gün, α 3, 3 pozisyon çoğu sette kârda; 8 günlük kırılım, ilk 40 coin ve α 2 kötü. Sağlamlık orta.
+- Ana botun kuralları güçlü trendde çok daha iyi (d6: %1 riskte +37), zor dönemde (w1) kırılım daha iyi (+16 / −2.5). Farklı zaman ölçeği (10 günlük kırılım, 4 saatlik mum), farklı sinyal: çeşitlendirme adayı.
+- Karar: ana bota yok. Laboratuvara `dc60` defteri ("Dünyadan: 10 günlük kırılım"): en hacimli 30 likit coin, son kapanan 4s mum 10 günlük en yüksek/en düşük kapanışı geçerse giriş, stop 2.5 ATR(4s) iz süren, ters kırılımda çıkış, stopu %15'ten geniş olan atlanır, en fazla 5 pozisyon, risk %1. 30 işlemde ctrl ile karşılaştır.
+- Sınır: setlerde ~60–80 günlük veri var; makalelerdeki 150–360 günlük uzun kırılımlar test edilemedi.

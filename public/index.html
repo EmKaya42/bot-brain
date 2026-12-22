@@ -477,7 +477,8 @@ function render() {
   $('s-news').textContent = s.newsScore ? sg(s.newsScore.market, 1) + ' · ' + s.news.length + ' haber' : '—';
   $('r-conf').textContent = s.config.strat ? `${s.config.minAgree}/${s.config.tfs.length} uyum · 1s ve 4s aynı yön · önünde ${s.config.strat.roomR}R boşluk` : `sadece ${s.config.minAgree}/${s.config.tfs.length} uyumda açar`;
   $('s-conf').textContent = `${cands} coin`;
-  $('r-risk').textContent = s.config.strat ? `%${s.config.risk * 100} risk · stop son dip/tepe ötesi · 1R’de yarısı kâr · iz süren stop · hedef ${s.config.strat.tpR}R` : `%${s.config.risk * 100} risk · kâr al 2R · 1R’de başa baş`;
+  $('r-risk').textContent = (s.config.strat ? `%${+(s.config.risk * 100).toFixed(1)} risk · stop son dip/tepe ötesi · 1R’de yarısı kâr · iz süren stop · hedef ${s.config.strat.tpR}R` : `%${+(s.config.risk * 100).toFixed(1)} risk · kâr al 2R · 1R’de başa baş`)
+    + (s.config.gb ? ` · koruma: hesap 24 saatlik zirvesinden %${+(s.config.gb.pct * 100).toFixed(1)} düşerse hepsini kapatır, ${s.config.gb.h} saat bekler` : '');
   $('s-risk').textContent = 'sermayenin %' + (nOpen * s.config.risk * 100).toFixed(0);
   $('s-open').textContent = nOpen; $('s-max').textContent = s.maxNow ?? s.config.maxOpen; $('s-fees').textContent = usd(s.stats.feesPaid || 0);
   if (s.learn) {
