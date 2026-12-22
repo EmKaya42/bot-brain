@@ -911,3 +911,33 @@ Soru: brx25'in iyi sonucu tam %5 / %20 eşiklerine mi bağlı (aşırı uydurma)
 - 60 coinde hassas: üst sınır %15 kötü (%20–25 iyi); alt sınır %4–5 iyi, %3 ve %6–7 zayıf (60 coinde 2 coine kadar "tek başına" iyi, 1 veya 3 coin kötü). Yani dar evrende kısmen uydurma riski var.
 - Genişliği en hacimli 100 veya 50 coin içinde ölçmek de iyi: canlıdaki 170 coinlik evrende ölçmek sorun değil.
 - Karar: `brx25` olduğu gibi kalıyor (%5–20 güvenli bölgenin içinde; %4–25 de aynı iyilikte). Terfi ölçütü değişmedi: 30 kapanan işlemde ctrl'yi belirgin geçmeli ve w2'de (yeni günler) de iyi olmalı. Lab özeti artık `lab.breadth` alanını da gösteriyor.
+
+## Araştırma 28: genişliğe göre hedef ve genişliğin yönü (22 Ara)
+Backtest'e eklenenler: `tpWide` / `tpLone` (piyasa geneli ≥%20 veya tek başına <%5 sinyallere ayrı kâr al hedefi), `brTrend` 'up'/'down' (piyasa geneli sinyallerde genişlik X saat öncesine göre azalıyor/artıyorsa girme), `brLb` (geriye bakış, saat), `brTol` (tolerans); işlem kayıtlarında `brD` (genişlik değişimi).
+
+(a) brx25'in 150 coinlik 32 günlük işlemleri (w1, 272 işlem): tek başına sinyaller ort. +0.25R (%60 kazanç), piyasa geneli +0.22R (%59). Piyasa genelinde genişlik 4 saat öncesine göre artıyorken +0.20R (116 işlem), azalıyorken −0.04R (21 işlem). Tüm sinyallerde (r7all, 1430 işlem) aynı yön: artan +0.19R, azalan +0.06R. Tek başına sinyallerde genişliğin yönü fark yaratmıyor.
+
+(b) Gruba göre hedef (brx25'e göre, 24 günlük 5+5 pencere):
+| varyant | 150 coin | 60 coin |
+|---|---|---|
+| piyasa geneli 2R | 5/5, +13.5 | 0/5, −3.4 |
+| piyasa geneli 3R | 5/5, +12.7 | 0/5, −6.0 |
+| piyasa geneli 4R / hedefsiz | kötü | kötü |
+| tek başına 2R | 5/5, +14.9 | 0/5, −4.1 |
+| tek başına 4R | kötü | 4/5, +0.8 |
+Evrene göre ters sonuç → değişiklik yok (2.5R kalıyor).
+
+(c) Genişliğin yönü: piyasa geneli sinyalde pay 4 saat öncesine göre azalıyorsa girme (`bup`), brx25'e göre:
+| geriye bakış / tolerans | 150 coin | 60 coin | toplam |
+|---|---|---|---|
+| 2 saat | 4/5, +4.1 | 2/5, −0.8 | 6/10 |
+| 3 saat | 4/5, +7.9 | 5/5, +11.1 | 9/10 |
+| **4 saat** | **5/5, +9.2** | **4/5, +3.8** | **9/10** |
+| 4 saat, 2 puan tolerans | 4/5, +8.2 | 4/5, +2.8 | 8/10 |
+| 4 saat, 5 puan tolerans | 5/5, +6.4 | 5/5, +3.3 | 10/10 |
+| 6 saat | 0/5, −14.7 | 2/5, −8.6 | 2/10 |
+| 8 saat | 2/5, −2.0 | 2/5, −1.7 | 4/10 |
+| ters kural (sadece azalırken gir) | çok kötü | kötü | – |
+3–4 saatlik geriye bakışta sağlam, 6 saat ve üstünde işe yaramıyor (hareketin son birkaç saati önemli). Eski tek dönemlik setlerde brx25'e göre: d3 −7.6, dall −14.4, d4 +1.9, d5 −9.0, d90 +5.7 (2/5 iyi; eski setler 60 coin, pay 1 coinde %1.7 oynuyor).
+- Karar: laboratuvara `brup` defteri (brx25 + piyasa geneli sinyalde genişlik ~4 saat öncesine göre azalıyorsa girmez). Canlıda genişlik okumaları `lab.brHist`'te 6 saat tutuluyor, 4 saat öncesine en yakın okuma (±45 dk) ile karşılaştırılıyor; yoksa kural uygulanmıyor. Eski setler karışık olduğu için brx25'in yerine geçmez; 30 işlemde ikisi karşılaştırılır.
+- Yan bulgu (tüm sinyaller): karşı yöndeki genişlik %5–10 iken işlemler −0.09R (128 işlem), diğer aralıklarda +0.14…+0.25R. Sıradaki araştırma.

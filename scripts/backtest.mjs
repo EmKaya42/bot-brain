@@ -259,7 +259,7 @@ function slice(coin, tf, T, n = 150) {
 
 function run(S, { from, to }) {
   let balance = C.START, peak = C.START, maxDD = 0, feeSum = 0, swaps = 0, dayKey = -1, dayStart = C.START, blocked = 0, dayHit = false, regimeBars = 0;
-  const open = [], trades = [], cooldown = {}, stopRule = {};
+  const open = [], trades = [], cooldown = {}, stopRule = {}, brHist = new Map();
   // maker = a resting limit order (take-profit, partial): maker fee, no slippage. Entry fee is p.feeIn (taker unless a limit entry).
   const fill = (p, price, qty, maker = false) => {
     const d = p.dir === 'LONG' ? 1 : -1, f = maker ? price : price * (1 - d * C.SLIP);
@@ -268,7 +268,7 @@ function run(S, { from, to }) {
   };
   const close = (p, price, why, t, maker = false) => {
     fill(p, price, p.qty, maker);
-    trades.push({ coin: p.coin, dir: p.dir, pnl: p.realized, R: p.rSum, why, t, openedAt: p.openedAt, sizePct: p.sizePct, agree: p.agree, flow: p.flow, riskX: p.riskX, added: !!p.added, choppy: !!p.choppy, ext15: p.ext15, ext1h: p.ext1h, parts: p.parts, pull: p.pull, brS: p.brS, brO: p.brO });
+    trades.push({ coin: p.coin, dir: p.dir, pnl: p.realized, R: p.rSum, why, t, openedAt: p.openedAt, sizePct: p.sizePct, agree: p.agree, flow: p.flow, riskX: p.riskX, added: !!p.added, choppy: !!p.choppy, ext15: p.ext15, ext1h: p.ext1h, parts: p.parts, pull: p.pull, brS: p.brS, brO: p.brO, brD: p.brD });
     open.splice(open.indexOf(p), 1); cooldown[p.coin] = t + (S.coolMin ?? C.COOLDOWN_MIN) * 6e4;
     const sh = S.stopRuleH || S.flow?.stopH; if (sh && p.rSum <= -0.8) stopRule[p.coin + p.dir] = t + sh * 3.6e6;
   };
@@ -329,6 +329,9 @@ function run(S, { from, to }) {
     const brRows = S.brTop ? rows.filter(r => (volRank(T).get(r.coin) ?? 999) < S.brTop) : rows;
     const brN = { LONG: 0, SHORT: 0 }; for (const r of brRows) if (r.dir) brN[r.dir]++;
     const br = { LONG: brN.LONG / (brRows.length || 1), SHORT: brN.SHORT / (brRows.length || 1) };
+    // Research 28: breadth 4 hours ago, to see whether the move is widening or fading
+    brHist.set(T, br); const br4 = brHist.get(T - (S.brLb || 4) * 3600e3) || null;   // S.brLb: look-back in hours
+    const brD = d => br4 ? br[d] - br4[d] : null;
     const cands = rows.filter(r => r.dir && !open.some(p => p.coin === r.coin) && (cooldown[r.coin] || 0) <= T)
       .sort((a, b) => (S.brSort ? br[b.dir] - br[a.dir] : 0) || (S.brLone ? (br[a.dir] < S.brLone ? 0 : 1) - (br[b.dir] < S.brLone ? 0 : 1) : 0)
         || (S.rsSort ? rsOf(b) - rsOf(a) : 0) || Math.max(b.longs, b.shorts) - Math.max(a.longs, a.shorts));
@@ -358,6 +361,8 @@ function run(S, { from, to }) {
       if (S.brMin && br[r.dir] < S.brMin) continue;                                        // Research 25: only with enough coins agreeing
       if (S.brMaj && br[r.dir] < br[r.dir === 'LONG' ? 'SHORT' : 'LONG'] * S.brMaj) continue;  // ... and not against the majority
       if (S.brSkip && br[r.dir] >= S.brSkip[0] && br[r.dir] < S.brSkip[1]) continue;
+      // S.brTrend 'up' / 'down': market-wide signals (share >= 20%) only while breadth is rising / falling vs 4h ago
+      if (S.brTrend && br[r.dir] >= 0.2 && brD(r.dir) != null && (S.brTrend === 'up' ? brD(r.dir) < -(S.brTol || 0) : brD(r.dir) > 0)) continue;   // S.brTol: falling by more than this
       if (S.rsMin != null && rsOf(r) < S.rsMin) continue;                                        // Research 26: only coins stronger than BTC in the trade's direction             // ... skip the middle band (neither alone nor market-wide)
       const plan = planTrade(r.dir, r.price, slice(r.coin, '15m', T), slice(r.coin, '1H', T), S, { now: T, funding: fundAt(r.coin, T), fundingAvg: fundAvg(r.coin, T) });
       if (!plan.ok || (S.noLong && r.dir === 'LONG')) continue;
@@ -399,11 +404,13 @@ function run(S, { from, to }) {
         if (agree >= 4 && fl >= 3) [riskX, maxLev] = S.tier.top; else if (agree >= 4 && fl >= 2) [riskX, maxLev] = S.tier.mid;
       }
       if (S.volRiskLo && !volOk(r.coin, T, { rv: 1 })) riskX *= S.volRiskLo; // Research 17: smaller risk when the coin trades below its own average volume
-      const p = newPosition({ coin: r.coin, dir: r.dir, price: r.price, stopDist: plan.stopDist, equity, risk: riskNow() * riskX * (choppy && S.regime.risk ? S.regime.risk : 1), now: T, S, maxLev });
+      // Research 28: target by breadth group: S.tpWide for market-wide signals (>= 20%), S.tpLone for lone ones (< brLone)
+      const Sp = S.tpWide && br[r.dir] >= 0.2 ? { ...S, tpR: S.tpWide } : S.tpLone && br[r.dir] < (S.brLone ?? 0.05) ? { ...S, tpR: S.tpLone } : S;
+      const p = newPosition({ coin: r.coin, dir: r.dir, price: r.price, stopDist: plan.stopDist, equity, risk: riskNow() * riskX * (choppy && S.regime.risk ? S.regime.risk : 1), now: T, S: Sp, maxLev });
       // Research 8: how stretched the entry is: distance from the 15m and 1H EMA20 in ATRs (in the trade's direction)
       const extOf = (k, a) => { if (!k || k.length < 21 || !a) return null; let e = k[0].c; const m = 2 / 21; for (const c of k) e = c.c * m + e * (1 - m); return +((r.dir === 'LONG' ? 1 : -1) * (r.price - e) / a).toFixed(2); };
       const k1h = slice(r.coin, '1H', T, 60);
-      Object.assign(p, { agree, flow, riskX, choppy, brS: +br[r.dir].toFixed(3), brO: +br[r.dir === 'LONG' ? 'SHORT' : 'LONG'].toFixed(3), parts: S.flow ? flowParts : null, ext15: extOf(slice(r.coin, '15m', T, 60), plan.atrS), ext1h: extOf(k1h, atr(k1h, 14)) });
+      Object.assign(p, { agree, flow, riskX, choppy, brS: +br[r.dir].toFixed(3), brO: +br[r.dir === 'LONG' ? 'SHORT' : 'LONG'].toFixed(3), brD: brD(r.dir) == null ? null : +brD(r.dir).toFixed(3), parts: S.flow ? flowParts : null, ext15: extOf(slice(r.coin, '15m', T, 60), plan.atrS), ext1h: extOf(k1h, atr(k1h, 14)) });
       // Research 9 (label only): would a resting limit order k×ATR(15m) better than the signal price have filled within
       // h 15-minute bars? pull[`${k}_${h}`] = entry gain in R if filled, else null (the trade would have been missed).
       {
@@ -489,6 +496,12 @@ function run(S, { from, to }) {
     // Research 27: neighbouring thresholds of brx25 (lone = below the skipped band) and breadth among the most traded coins only
     for (const [lo, hi] of [[3, 20], [4, 20], [6, 20], [5, 15], [5, 25], [4, 25], [6, 15], [7, 20]])
       V[`${pre}bq${lo}_${hi}`] = { ...b, brSkip: [lo / 100, hi / 100], brLone: lo / 100, tpR: 2.5 };
+    // Research 28: brx25 with a different target for market-wide (w) or lone (l) signals, and breadth direction for wide ones
+    const bl = { ...b, brSkip: [0.05, 0.2], brLone: 0.05, tpR: 2.5 };
+    for (const x of [2, 3, 4, 99]) { V[`${pre}bw${x}`] = { ...bl, tpWide: x }; V[`${pre}bl${x}`] = { ...bl, tpLone: x }; }
+    V[`${pre}bup`] = { ...bl, brTrend: 'up' }; V[`${pre}bdn`] = { ...bl, brTrend: 'down' };
+    for (const h of [2, 3, 6, 8]) V[`${pre}bup${h}h`] = { ...bl, brTrend: 'up', brLb: h };
+    for (const x of [2, 5]) V[`${pre}bupt${x}`] = { ...bl, brTrend: 'up', brTol: x / 100 };
     for (const n of [50, 100]) V[`${pre}bt${n}`] = { ...b, brSkip: [0.05, 0.2], brLone: 0.05, tpR: 2.5, brTop: n };
     V[`${pre}bx`] = { ...b, brSkip: [0.05, 0.2] }; V[`${pre}bx8`] = { ...b, brSkip: [0.08, 0.2] }; V[`${pre}bx3`] = { ...b, brSkip: [0.03, 0.2] };
   }
