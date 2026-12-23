@@ -1443,6 +1443,7 @@ Sepete katma kararı (OKX, 25 Şub 2024 – 22 Ara 2026, sepet payı aynı %50; 
 
 **Canlıda:** `BASKET.flow { n: 10, w: 0.5 }`, veri OKX `rubik/stat/taker-volume-contract` (günlük UTC satırı 00:05'te hazır). Veri yoksa 6 saat boyunca her kontrolde yeniden dener; sonra o yarı önceki listeyle kalır (en fazla 3 gün), sonra sepet sadece fiyat gücüne döner. `flow: null` = eski hali. Botun kodu Python araştırmasıyla karşılaştırıldı: 148 gün, 7.489 ağırlık, fark 1.6e-15; gerçek adımla 1.032 gün: 1.000 → 1.700 $ (eski kural 1.595 $), düşüş 7.6 ↔ 9.8 (fonlamasız).
 **Takip:** panelde ve `durum.py`'de iki yarının sonucu ayrı (`st.basket.parts`, `hist`'in son iki sayısı).
+**Canlı denetim:** `NODE_USE_ENV_PROXY=1 node scripts/basket-live.mjs <durum dosyası>` hedefi OKX verisinden yeniden hesaplayıp bottaki pozisyonlarla karşılaştırır. İlk denemede bir fark buldu: bot sadece o günkü hacmi 1 milyon $'ı geçen coinleri sıralıyordu, araştırma ise 30 günlük hacme göre bütün coinleri (ZETA, AT, IRYS dışarıda kalıyordu; toplam fark %19). Artık bütün coinler sıralanıyor, yerel denemede fark %0,7.
 
 ## Araştırma 59: kalabalık ve büyük hesaplar (23 Ara) → eklenmedi
 Soru: coinleri "herkesin uzun/kısa oranı", "büyük hesapların pozisyonu" ya da "açık pozisyon büyümesi" ile sıralamak bağımsız kazanç mı? 60 büyük coin, 5 günlük ortalama, sepetle aynı kurallar.
@@ -1459,3 +1460,7 @@ Soru: coinleri "herkesin uzun/kısa oranı", "büyük hesapların pozisyonu" ya 
 ## Araştırma 60–61: üçüncü parça ve büyüklük (23 Ara) → değişmedi
 - 60 (sepete üçüncü parça): adayı 59'u geçemediği için denenmedi.
 - 61: sinyal payı 0.4–0.85 × sepet payı 0.5–1.0, 16 nokta. Risk sınırı eski karışım (maxDD 7.6, en kötü dönem 12.3, kötü gün −4.1). Hiçbiri bütün şartları geçmedi; en yakını sepet 0.65: ort. +5.2 → +5.9 ama maxDD 7.7, kötü gün −4.6. Ortalama/düşüş oranı her yerde 0.71–0.81: büyütmek kârı ve düşüşü aynı oranda büyütüyor.
+
+## Araştırma 62–63: beta dengesi ve sinyalleri akışla süzmek (23 Ara) → eklenmedi
+- **62, sepetin iki tarafını piyasaya duyarlılığa (beta) göre dengelemek:** sepetin net betası zaten sıfıra yakın (ort. −0.02), çünkü sakin coinlere daha çok pay veriliyor. Sınav Sharpe 1.66 → 1.75 ama en büyük düşüş 8.7 → 9.3; SHORT sinyalleriyle birlikte fark yok (+5.2 → +5.2, düşüş 7.1 → 6.9).
+- **63, SHORT sinyalini satıcıların bastığı coinlerde almak:** 14.109 işlem, 41 dönem. 10 günlük akış sırasının alt üçte biri +0.073R, üst üçte biri +0.034R; dönem içi fark +0.065R, t 2.2 (3 ve 20 günde 2.6 ve 2.8). Yönü doğru ama önceden yazılan +0.08R ve t ≥ 3 şartını geçmedi; kural olarak getireceği dönem başına ~0,3 puan.
