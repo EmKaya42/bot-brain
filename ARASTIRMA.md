@@ -10,8 +10,13 @@ Sonuçlar ve kararlar `NOTLAR.md`'de. Burada sadece veri, komutlar ve ölçütle
 | 7 eski | `d3 dall d4 d5 d90 d6 w/w1` | d3, dall, d6, w1'de para akışı var; d6 ve w1 beşer kaydırılmış 24 günlük pencere; w1 = 150 OKX coini (17 Kas–22 Ara), canlıya en yakını |
 
 - **Kesintisiz geçmiş (Araştırma 54):** Binance vadelinin bütün USDT coinleri, listeden kalkanlar dahil, 4 saatlik mum + fonlama, Ocak 2020 – 22 Ara 2026: `python3 -I scripts/fetch-long.py list|get|build` → `long/<COIN>.npz`; `python3 scripts/r54/xs54.py build` → `long/panel.npz`. Günlük/haftalık kurallar için (saniyeler sürer), `scripts/r54/`: `xs54.py` (P = günlük panel, `ls`, `sim`, `line`), `combo54.py` (43 dönemde s20gs eğrileriyle karıştır: `curves`, `table`), `okx54.py` + `okxd.mjs` (OKX günlük mumları). 2026'daki hisse/altın kontratlarını `drop_tradfi` çıkarır (OKX enstrüman listesi `okxinst/i.json` gerekir). İş klasörü `SCRATCH` değişkeni.
+- **Alıcı/satıcı ve kalabalık verisi, günlük (Araştırma 58–61, `scripts/r58/`; betikler `$SCRATCH/r55` içinden çalışır):**
+  - Binance vadeli akışı: `python3 scripts/r58/taker.py` (fetch-long'un ham mumlarından) → `r55/taker.npz`; `flowlib.py` (flow, resid, comb), panel `lib55.py`.
+  - OKX: `cd $SCRATCH/r58 && NODE_USE_ENV_PROXY=1 node <repo>/scripts/r58/okxrub.mjs okxtk|okxls|okxlp|okxoi` (alıcı/satıcı, hesap oranı, büyük hesap pozisyonu, açık pozisyon; `coins.json` gerekir; Şubat 2024'ten önce sıfır) → `okxflow.py`, `l.py`.
+  - Binance günlük kalabalık verisi: `metrics-list.py`, sonra `python3 -I metrics-get.py list.json met <parça> <parça sayısı>` (~470 dosya/sn, 6 dk) → `t59c.py`.
+  - Karar denemeleri: `m.py` (OKX), `n.py` / `t60mix.py` (SHORT sinyalleriyle karışım), `t61.py` (büyüklük ızgarası).
 - Geniş setler: `bn/x2404 x2405 x2409 x2410 x2412 x2502 x2504 x2506 x2511 x2601 x2603 x2604` (150 coin, canlıdaki gibi; Araştırma 46).
-- Binance "metrics" arşivi (5 dk: açık pozisyon, uzun/kısa oranları, alıcı/satıcı; Aralık 2021'den beri) setlerde `<COIN>_met.json`; OKX sadece son 30 günü veriyor.
+- Binance "metrics" arşivi (5 dk: açık pozisyon, uzun/kısa oranları, alıcı/satıcı; Aralık 2021'den beri) setlerde `<COIN>_met.json`; OKX 5 dakikalık veriyi son günler için, günlüğü Şubat 2024'ten beri veriyor (`rubik/stat/contracts/…-contract`, period=1Dutc).
 - Bütün setler artık görüldü. Yeni bir fikrin temiz sınavı: yeni günler (`w2`, ~29 Aralık'tan sonra) ve henüz indirilmemiş aylar (2020, daha az coin; arşivde olup olmadığına bak).
 - Yeni dönem: `python3 -I scripts/fetch-binance.py <ad> <başlangıç YYYY-AA-GG> <bitiş> [60] [25]` → `bn/<ad>` + `bn/<ad>.meta.json` (`days` = test günü).
 - Geniş set yenileme (~haftada bir): `node fetchW1.mjs w2 150 35`, sonra `node fetchFlow.mjs w/w2 36` ve `node fetchOvol.mjs w/w2 <başlangıçtan 10 gün önce>`.

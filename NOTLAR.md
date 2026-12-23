@@ -1410,3 +1410,52 @@ Soru: SHORT sinyallerinden bağımsız kazanan bir taraf var mı? Bunun için ke
 **Canlıda (lib/basket.js):** `BASKET.share 0.5` (LONG %25 + SHORT %25), günün ilk kontrolünde (~00:10 UTC) ayarlanır, fark kadar alınıp satılır, OKX'in gerçekleşen fonlaması işlenir, bir günde %40 ters giden coin kapatılır. Kayıtları ayrı (`st.basket`): işlem sayısına, öğrenmeye, 40 işlemlik kurala girmez. İşlem başı risk 0.0025 → 0.00175; koruma sadece sinyal tarafına bakar ve eşiği %2,1 (= %3 × 0.7). Kod Python araştırmasıyla karşılaştırıldı (`scripts/basket-test.mjs`): ağırlık farkı 0, günlük sonuç korelasyonu 0.9997. `BASKET: null` sepeti kapatır.
 **Takip:** 60 günde sepetin sonucu (hist) ve günlük gidişi; testteki en kötü 55 günlük pencere canlı büyüklükte −%7. Bunun altına inerse yeniden bakılır.
 **İlk canlı kontrol (23 Ara 14:40 UTC):** hatasız, ~31 sn. Sepet açıldı: 19 LONG (LTC, HYPE, PEPE, VVV …) ve 18 SHORT (NEAR, PENGU, XRP, OP …), her taraf 240 $, maliyet 0,24 $. Aynı kontrolde yarım büyüklükte iki SHORT sinyali girdi (FET, ZRO). Hesap 960,74 $; karşılaştırmanın başlangıcı bu.
+
+## Araştırma 55–57: üçüncü bir kazanç tarafı aranıyor (23 Ara) → bulunamadı
+Kural önceden yazıldı: sınavda (2023–2026) Sharpe ≥ 1.0 ve t ≥ 3. Veri Araştırma 54'ünki (listeden kalkan coinler dahil).
+- **55, yeni listelenen coinler ilk aylarında düşer mi?** SHORT + BTC/ETH LONG: 0.53 (t 0.6; 2021'de −%69), 11 komşu ayar 0.35–0.62. Eski altcoinleri SHORT'lamak da aynı (0.62), yani "yeni coin" etkisi yok. Kullanıcıya 23 Ara'da söylenen deneme buydu.
+- Diğerleri: ilgi patlaması −0.95, piyasadan arındırılmış momentum 20/30/60 gün 0.23/0.30/0.65, artı gün payı 0.45/0.88, fonlama değişimi −0.04 (tasarımda +2.0 idi), haftanın günü −1.64. Sepeti kendi oynaklığına göre büyütüp küçültmek düşüşü 13.0'dan 14–17'ye çıkarıyor. Hiçbiri eklenmedi.
+- **56, sepetin puanıyla SHORT sinyali süzmek:** fark yok (t −0.5). Sert düşüş sonrası sıçramada sepeti yarıya indirmek iyi ama komşuların 36'da 25'i (şart %80) → eklenmedi.
+- **57, borsa endeksi, altın, gümüş, petrol, tahvil (Yahoo, 2004–2026):** trend LONG/SHORT −0.08, sadece LONG 0.19; al-tut 0.61 (t 2.1) ama kaldıraçlı tutmanın yıllık fonlaması %2–9. Eklenmedi.
+
+## Araştırma 58: alıcı ağırlığı (23 Ara) → SEPETİN YARISI OLDU
+Soru: son günlerde piyasa emriyle kim basıyor, alıcı mı satıcı mı? Ölçü = Σ(alış − satış) / Σ(alış + satış), n gün. En yüksek %20 LONG, en düşük %20 SHORT; geri kalan her şey sepetle aynı.
+
+| veri | sonuç (sınav Sharpe) |
+|---|---|
+| Binance vadeli, 2020–2026, listeden kalkanlar dahil | 3/5/10/20/40 gün: 1.36 / 1.39 / 1.38 / 1.02 / 0.99; 7 yılın 7'si artı (3–20 gün); 45 komşunun 45'i ≥ 0.6 |
+| getiri, boy ve oynaklığın payı çıkarılınca | 1.0–1.2 (yani sadece "yükseleni al" değil) |
+| **OKX'in kendi verisi ve fiyatı**, Şub 2024 – Ara 2026 | 10 gün: 2.08, t 4.0; 2024 +34, 2025 +77, 2026 +33 (brüt 1) |
+| Binance spot | −0.5…−0.04: çalışmıyor |
+| akıştaki değişim (5 gün − 60 gün) | 0.20: çalışmıyor |
+
+Sepete katma kararı (OKX, 25 Şub 2024 – 22 Ara 2026, sepet payı aynı %50; kural önceden yazıldı):
+
+| sepet | Sharpe (iki yarı) | yılda | en büyük düşüş | en kötü gün | kârda 55 günlük pencere |
+|---|---|---|---|---|---|
+| sadece fiyat gücü (23 Ara'ya kadar) | 1.73 (1.76 / 1.70) | +%20.0 | 8.8 | −3.0 | %68 |
+| **yarı fiyat gücü + yarı 10 günlük alıcı ağırlığı (canlı)** | **2.29** (2.48 / 2.11) | +%23.2 | **5.8** | −1.7 | **%76** |
+
+- 27 komşu ayarın 27'si daha iyi. En iyi 5 coin çıkarılınca 1.88, en iyi 5 gün çıkarılınca 2.10; rastgele sıralamaların en iyisi 0.67. "Daha iyi değil" olasılığı %0.2.
+- SHORT sinyalleriyle birlikte fark küçük: 43 dönemde +4.8 → +5.2, kârda 33 → 35, düşüş 7.6 → 7.1 (t 1.1). Büyük kazanç beklenmemeli.
+- **Son yarıyıl ikisi için de ekside** (2026'nın ikinci yarısı: −2.6 → −1.6). Geçmiş kâr garanti değil.
+- İki yarı birbirini kısmen götürdüğü için piyasadaki gerçek tutar biraz küçülür (hesabın ~%50'si yerine ~%42–47'si), coin sayısı ~38'den ~55'e çıkar.
+
+**Canlıda:** `BASKET.flow { n: 10, w: 0.5 }`, veri OKX `rubik/stat/taker-volume-contract` (günlük UTC satırı 00:05'te hazır). Veri yoksa 6 saat boyunca her kontrolde yeniden dener; sonra o yarı önceki listeyle kalır (en fazla 3 gün), sonra sepet sadece fiyat gücüne döner. `flow: null` = eski hali. Botun kodu Python araştırmasıyla karşılaştırıldı: 148 gün, 7.489 ağırlık, fark 1.6e-15; gerçek adımla 1.032 gün: 1.000 → 1.700 $ (eski kural 1.595 $), düşüş 7.6 ↔ 9.8 (fonlamasız).
+**Takip:** panelde ve `durum.py`'de iki yarının sonucu ayrı (`st.basket.parts`, `hist`'in son iki sayısı).
+
+## Araştırma 59: kalabalık ve büyük hesaplar (23 Ara) → eklenmedi
+Soru: coinleri "herkesin uzun/kısa oranı", "büyük hesapların pozisyonu" ya da "açık pozisyon büyümesi" ile sıralamak bağımsız kazanç mı? 60 büyük coin, 5 günlük ortalama, sepetle aynı kurallar.
+
+| ölçü | OKX (Şub/Nis 2024 –) | Binance (2022 – 2026, listeden kalkanlar dahil) | karar |
+|---|---|---|---|
+| kalabalığın tersi (hesap oranı) | 2.16, t 3.6 | **0.93, t 2.1**; 5 yılın 5'i artı, komşular 0.81–1.13 | şart 1.0 / 2.2 idi: kıl payı kaldı |
+| büyük hesaplarla aynı yön (pozisyon oranı) | 2.40, t 3.9 | **−1.00**; 5 yılın 5'i eksi | kaldı |
+| açık pozisyonu hızlı büyüyeni SHORT | −0.60 | – | kaldı |
+
+- **Ders:** OKX'te üç yılda t 3.9 ile, 24 komşunun 24'üyle geçen bir ölçü Binance'te ters işaretle çıktı. Tek borsanın üç yılına güvenme; ikinci bir borsada da aynı işareti ara. (Alıcı ağırlığı iki borsada da geçti: 2.08 ve 1.38.)
+- Kalabalığın tersi iki borsada da artı ama yarısından çoğu zaten sepetin içinde (fiyat gücü ve akıştan arındırılınca OKX'te 0.68). Yeni veri birikince (en az 6 ay) yeniden sınanabilir; şimdi eklenmez. Bybit'in oranı bu makineden okunamıyor (ülke engeli).
+
+## Araştırma 60–61: üçüncü parça ve büyüklük (23 Ara) → değişmedi
+- 60 (sepete üçüncü parça): adayı 59'u geçemediği için denenmedi.
+- 61: sinyal payı 0.4–0.85 × sepet payı 0.5–1.0, 16 nokta. Risk sınırı eski karışım (maxDD 7.6, en kötü dönem 12.3, kötü gün −4.1). Hiçbiri bütün şartları geçmedi; en yakını sepet 0.65: ort. +5.2 → +5.9 ama maxDD 7.7, kötü gün −4.6. Ortalama/düşüş oranı her yerde 0.71–0.81: büyütmek kârı ve düşüşü aynı oranda büyütüyor.
