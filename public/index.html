@@ -320,6 +320,35 @@ tr.whyrow td{white-space:normal;font:500 11px/1.45 var(--sans);color:#cfd5de;bac
   .legend2 span:nth-child(4){display:none}
 }
 @media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+/* position chart (23 Dec): candles from OKX, TradingView Lightweight Charts loaded only when opened */
+.chbtn{display:block;width:100%;margin-top:8px;padding:8px 10px;border-radius:9px;border:1px solid rgba(90,169,255,.35);background:rgba(90,169,255,.08);color:#cfe3ff;font:700 11.5px var(--sans);cursor:pointer}
+.chbtn:active{background:rgba(90,169,255,.2)}
+.chmodal{position:fixed;inset:0;z-index:100;display:flex;align-items:center;justify-content:center;padding:18px;background:rgba(4,5,8,.72);-webkit-backdrop-filter:blur(6px);backdrop-filter:blur(6px)}
+.chmodal[hidden]{display:none}
+.chbox{width:min(1100px,100%);height:min(700px,100%);display:flex;flex-direction:column;background:#14161b;border:1px solid #2c3039;border-radius:14px;overflow:hidden;box-shadow:0 30px 80px rgba(0,0,0,.6)}
+.chhead{display:flex;align-items:center;gap:8px;padding:10px 12px;border-bottom:1px solid #23272e}
+.chhead b{font:800 17px var(--mono)}
+.chtf{display:flex;gap:4px;margin-left:auto}
+.chtf button{padding:7px 10px;border-radius:8px;border:1px solid #2f343e;background:#1b1e24;color:var(--mut);font:700 11.5px var(--sans);cursor:pointer}
+.chtf button.on{color:#06140e;background:var(--green);border-color:var(--green)}
+.chx{flex:none;width:36px;height:36px;border-radius:9px;border:1px solid #2f343e;background:#1b1e24;color:var(--txt);font:700 15px var(--sans);cursor:pointer}
+.chinfo{padding:8px 12px;font:500 11.5px/1.55 var(--mono);color:var(--mut)}.chinfo b{font-weight:800;color:var(--txt)}
+.chwrap{position:relative;flex:1;min-height:0;margin:0 6px}
+#chWrap{position:absolute;inset:0}
+.chmsg{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;text-align:center;padding:20px;font:600 12px/1.5 var(--mono);color:var(--mut);background:#0f1115}
+.chmsg[hidden]{display:none}
+.chleg{display:flex;flex-wrap:wrap;gap:6px 14px;padding:8px 12px 10px;font:600 10.5px var(--mono);color:var(--mut)}
+.chleg i{display:inline-block;width:16px;height:3px;border-radius:2px;margin-right:5px;vertical-align:middle}
+.chleg i.e{background:#c7ccd5}.chleg i.s{background:var(--red)}.chleg i.h{background:var(--green)}.chleg .r{margin-left:auto;color:var(--dim)}
+body.chopen{overflow:hidden}
+@media (max-width:900px){
+  .chmodal{padding:0}
+  .chbox{width:100%;height:100%;border-radius:0;border:0;padding-top:env(safe-area-inset-top);padding-bottom:env(safe-area-inset-bottom)}
+  .chhead{flex-wrap:wrap;row-gap:8px}
+  .chtf{order:3;margin-left:0;width:100%}.chtf button{flex:1;padding:9px 6px;font-size:12.5px}
+  .chx{margin-left:auto;width:42px;height:42px}
+  .chinfo{font-size:12px}
+}
 </style>
 </head>
 <body>
@@ -415,6 +444,15 @@ tr.whyrow td{white-space:normal;font:500 11px/1.45 var(--sans);color:#cfd5de;bac
     </section>
   </div>
 </div>
+
+<div class="chmodal" id="chModal" hidden><div class="chbox" role="dialog" aria-modal="true" aria-labelledby="chTitle">
+  <div class="chhead"><b id="chTitle">—</b><span class="bd" id="chSide"></span>
+    <div class="chtf" id="chTf"><button data-tf="15m">15 dakika</button><button data-tf="1H">1 saat</button><button data-tf="4H">4 saat</button></div>
+    <button class="chx" id="chClose" aria-label="Grafiği kapat">✕</button></div>
+  <div class="chinfo" id="chInfo"></div>
+  <div class="chwrap"><div id="chWrap"></div><div class="chmsg" id="chMsg" hidden></div></div>
+  <div class="chleg"><span><i class="e"></i>GİRİŞ</span><span><i class="s"></i>STOP</span><span><i class="h"></i>HEDEF</span><span class="r">mumlar OKX · yerel saat · fiyat canlı</span></div>
+</div></div>
 
 <script>
 (() => {
@@ -530,8 +568,10 @@ function render() {
       <div><small>AÇILIŞ</small><b>${hms(p.openedAt)}</b></div><div><small>GRAFİKLER</small><b>${esc(p.votes.replace(/:(.)/g, ':$1'))}</b></div></div>
     <div class="rng" id="pr-${p.id}" style="--e:${rngPct(p, p.entry)}%;--m:${rngPct(p, p.mark)}%"><i class="e"></i><i class="m"></i></div><div class="rngl"><span>STOP</span><span>GİRİŞ → FİYAT</span><span>HEDEF</span></div>
     <div class="prg" id="pg-${p.id}">${progText(p, p.mark)}</div>
+    <button class="chbtn" data-id="${esc(p.id)}">📈 Grafikte gör</button>
     <div class="why">${esc(p.reason)}</div></div>`).join('') || `<div class="empty">açık pozisyon yok<br>${tfs.length} grafikten ${s.config.minAgree}’ünün aynı yönü göstermesi bekleniyor</div>`;
   prevPos = new Set(s.positions.map(p => p.id));
+  if (PCH.on) chartLines(s.positions.find(x => x.id === PCH.id));
   // news
   $('newsInfo').textContent = `${s.news.length} başlık · 12 saat`;
   $('newsList').innerHTML = s.news.map(a => `<a class="nitem" href="${esc(a.link)}" target="_blank" rel="noopener">
@@ -579,7 +619,7 @@ $('mxBody').addEventListener('click', e => {
   const nx = tr.nextElementSibling; if (nx && nx.classList.contains('whyrow')) { nx.remove(); return; }
   const r = document.createElement('tr'); r.className = 'whyrow'; r.innerHTML = `<td colspan="10">${tr.dataset.why || 'bu coin için not yok'}</td>`; tr.after(r);
 });
-$('posList').addEventListener('click', e => { const c = e.target.closest('.pcard'); if (c) c.classList.toggle('open'); });
+$('posList').addEventListener('click', e => { const b = e.target.closest('.chbtn'); if (b) { openChart(b.dataset.id); return; } const c = e.target.closest('.pcard'); if (c) c.classList.toggle('open'); });
 function renderSummary(s, eq, dayPnl) {
   const d = eq - s.startBalance, tot = s.stats.wins + s.stats.losses, open = s.positions;
   const up = open.reduce((a, p) => a + (p.upnl || 0), 0);
@@ -635,6 +675,7 @@ function paintLive() {
     const pg = $('pg-' + p.id); if (pg) pg.innerHTML = progText(p, px);
     if (c) { c.textContent = sg(pc) + '%'; c.className = 'num ' + (pc >= 0 ? 'pos' : 'neg'); }
   }
+  if (PCH.on) chartLive();
   const eq = S.balance + up, d = eq - S.startBalance, eqEl = $('equity'), prevEq = +eqEl.dataset.v || 0;
   if (prevEq && Math.abs(eq - prevEq) >= 0.01) { eqEl.classList.remove('flashU', 'flashD'); void eqEl.offsetWidth; eqEl.classList.add(eq > prevEq ? 'flashU' : 'flashD'); }
   eqEl.dataset.v = eq;
@@ -694,6 +735,111 @@ function drawCurve() {
   for (const c of S.closed) { cx.fillStyle = c.pnl >= 0 ? '#3ddc97' : '#ff5d5d'; const pt = S.curve.find(p => Math.abs(p[0] - c.closedAt) < 1000) || null; if (pt) { cx.beginPath(); cx.arc(X(pt[0]), Y(pt[1]), 2, 0, 7); cx.fill(); } }
   const lp = pts[pts.length - 1]; cx.fillStyle = col; cx.beginPath(); cx.arc(X(lp[0]), Y(lp[1]), 3, 0, 7); cx.fill();
 }
+
+/* position chart: candles straight from OKX in the browser (like the live prices); the chart library loads only when a chart is opened */
+const PCH = {on: false, id: null, coin: null, tf: localStorage.getItem('bb.chtf') || '1H', chart: null, series: null, lines: [], lv: [], bars: [], markers: null, seq: 0};
+const TF_SEC = {'15m': 900, '1H': 3600, '4H': 14400};
+const tzs = s => s - new Date(s * 1000).getTimezoneOffset() * 60;   // the library labels times as UTC: shift to the phone's local time
+const prec = p => Math.min(8, Math.max(1, 4 - Math.floor(Math.log10(Math.abs(p) || 1))));
+const dhm = t => new Date(t).toLocaleString('tr-TR', {day: '2-digit', month: 'short', hour: '2-digit', minute: '2-digit'});
+function loadLWC() {
+  if (window.LightweightCharts) return Promise.resolve();
+  return PCH.lib || (PCH.lib = new Promise((ok, no) => {
+    const s = document.createElement('script'); s.src = 'vendor/lightweight-charts/lightweight-charts.standalone.production.js';
+    s.onload = ok; s.onerror = () => { PCH.lib = null; s.remove(); no(new Error('grafik dosyası yüklenemedi')); };
+    document.head.appendChild(s);
+  }));
+}
+async function getCandles(coin, tf) {
+  try {   // OKX allows this page to read its public candles directly
+    const r = await fetch(`https://www.okx.com/api/v5/market/candles?instId=${encodeURIComponent(coin)}-USDT-SWAP&bar=${tf}&limit=300`, {cache: 'no-store'});
+    const j = await r.json();
+    if (j.code === '0' && j.data && j.data.length) return j.data.map(x => ({time: tzs(Math.floor(+x[0] / 1000)), open: +x[1], high: +x[2], low: +x[3], close: +x[4]})).reverse();
+  } catch (e) {}
+  const r = await fetch(`api/candles?coin=${encodeURIComponent(coin)}&tf=${tf}`, {cache: 'no-store'});   // same data through the site
+  const j = await r.json();
+  if (!r.ok || !j.data || !j.data.length) throw new Error(j.error || 'mum verisi yok');
+  return j.data.map(x => ({time: tzs(Math.floor(x.t / 1000)), open: x.o, high: x.h, low: x.l, close: x.c}));
+}
+function openChart(id) {
+  const p = S && S.positions.find(x => String(x.id) === String(id));
+  if (!p) return;
+  Object.assign(PCH, {on: true, id: p.id, coin: p.coin});
+  $('chTitle').textContent = p.coin; $('chSide').textContent = p.dir; $('chSide').className = 'bd ' + p.dir; $('chInfo').innerHTML = '';
+  $('chModal').hidden = false; document.body.classList.add('chopen');
+  history.pushState({bbChart: 1}, '');   // the phone's back gesture closes the chart instead of leaving the page
+  drawChart();
+}
+function closeChart(fromBack) {
+  if (!PCH.on) return;
+  PCH.on = false; PCH.seq++; $('chModal').hidden = true; document.body.classList.remove('chopen');
+  if (PCH.chart) { PCH.chart.remove(); Object.assign(PCH, {chart: null, series: null, lines: [], markers: null, bars: []}); }
+  if (!fromBack && history.state && history.state.bbChart) history.back();
+}
+async function drawChart() {
+  const seq = ++PCH.seq, tf = PCH.tf, msg = $('chMsg');
+  document.querySelectorAll('#chTf button').forEach(b => b.classList.toggle('on', b.dataset.tf === tf));
+  msg.textContent = 'grafik yükleniyor…'; msg.hidden = false;
+  try {
+    const [, bars] = await Promise.all([loadLWC(), getCandles(PCH.coin, tf)]);
+    if (seq !== PCH.seq || !PCH.on) return;
+    const LW = window.LightweightCharts, p = S.positions.find(x => x.id === PCH.id), pr = prec(p ? p.entry : bars[bars.length - 1].close);
+    if (PCH.chart) { PCH.chart.remove(); Object.assign(PCH, {chart: null, series: null, lines: [], markers: null}); }
+    PCH.chart = LW.createChart($('chWrap'), {autoSize: true,
+      layout: {background: {type: 'solid', color: '#0f1115'}, textColor: '#8f97a5', fontSize: 11, attributionLogo: true},
+      grid: {vertLines: {color: '#1b1f26'}, horzLines: {color: '#1b1f26'}},
+      rightPriceScale: {borderColor: '#2a2f38', scaleMargins: {top: 0.08, bottom: 0.08}},
+      timeScale: {borderColor: '#2a2f38', timeVisible: true, secondsVisible: false, rightOffset: 4},
+      crosshair: {mode: 0}, localization: {locale: 'tr-TR', priceFormatter: v => v.toFixed(pr)}});
+    PCH.series = PCH.chart.addSeries(LW.CandlestickSeries, {upColor: '#3ddc97', downColor: '#ff5d5d', borderVisible: false, wickUpColor: '#3ddc97', wickDownColor: '#ff5d5d',
+      priceFormat: {type: 'price', precision: pr, minMove: Math.pow(10, -pr)},
+      autoscaleInfoProvider: orig => {   // keep the stop and the target on screen
+        const r = orig();
+        if (r && PCH.lv.length) { r.priceRange.minValue = Math.min(r.priceRange.minValue, ...PCH.lv); r.priceRange.maxValue = Math.max(r.priceRange.maxValue, ...PCH.lv); }
+        return r;
+      }});
+    PCH.bars = bars; PCH.series.setData(bars);
+    chartLines(p);
+    const n = bars.length, te = p ? tzs(Math.floor(p.openedAt / 1000)) : null, ie = te == null ? -1 : bars.findIndex(b => b.time + TF_SEC[tf] > te);
+    PCH.chart.timeScale().setVisibleLogicalRange({from: ie >= 0 ? Math.max(0, Math.min(ie - 30, n - 60)) : Math.max(0, n - 120), to: n + 3});
+    msg.hidden = true;
+    chartLive();
+  } catch (e) {
+    if (seq === PCH.seq) { msg.textContent = 'grafik açılamadı: ' + e.message + ' · biraz sonra tekrar dene'; msg.hidden = false; }
+  }
+}
+function chartLines(p) {
+  if (!PCH.series) return;
+  for (const l of PCH.lines) PCH.series.removePriceLine(l);
+  PCH.lines = [];
+  if (!p) { PCH.lv = []; if (PCH.markers) PCH.markers.setMarkers([]); $('chInfo').innerHTML = '<b>pozisyon kapandı</b> · ayrıntısı kayıtlarda'; return; }
+  const add = (price, color, title, style) => { if (price > 0) PCH.lines.push(PCH.series.createPriceLine({price, color, lineWidth: 2, lineStyle: style, axisLabelVisible: true, title})); };
+  add(p.entry, '#c7ccd5', 'GİRİŞ', 2);
+  add(p.sl, '#ff5d5d', p.trail ? 'STOP (İZ SÜREN)' : 'STOP', 0);
+  add(p.tp, '#3ddc97', 'HEDEF', 0);
+  PCH.lv = [p.entry, p.sl, p.tp].filter(x => x > 0);
+  const te = tzs(Math.floor(p.openedAt / 1000)), bar = PCH.bars.filter(b => b.time <= te).pop(), L = p.dir === 'LONG';
+  const mk = bar ? [{time: bar.time, position: L ? 'belowBar' : 'aboveBar', color: L ? '#3ddc97' : '#ff5d5d', shape: L ? 'arrowUp' : 'arrowDown'}] : [];
+  if (PCH.markers) PCH.markers.setMarkers(mk); else PCH.markers = window.LightweightCharts.createSeriesMarkers(PCH.series, mk);
+  const mv = x => sg((x / p.entry - 1) * 100 * (L ? 1 : -1), 1) + '%';
+  $('chInfo').innerHTML = `giriş <b>${fp(p.entry)}</b> · stop <b style="color:var(--red)">${fp(p.sl)}</b> (${mv(p.sl)}) · hedef <b style="color:var(--green)">${fp(p.tp)}</b> (${mv(p.tp)})<br>açılış ${dhm(p.openedAt)} · ${p.dir === 'LONG' ? 'yükselişe (LONG)' : 'düşüşe (SHORT)'} oynuyor · ok = giriş mumu`;
+}
+function chartLive() {   // the last candle follows the live price from the websocket
+  const px = LIVE[PCH.coin];
+  if (!PCH.on || !PCH.series || !px || !PCH.bars.length) return;
+  const step = TF_SEC[PCH.tf], now = tzs(Math.floor(Date.now() / 1000)), last = PCH.bars[PCH.bars.length - 1];
+  if (now >= last.time + step) {
+    const b = {time: last.time + Math.floor((now - last.time) / step) * step, open: last.close, high: Math.max(last.close, px), low: Math.min(last.close, px), close: px};
+    PCH.bars.push(b); PCH.series.update(b);
+  } else {
+    last.high = Math.max(last.high, px); last.low = Math.min(last.low, px); last.close = px; PCH.series.update({...last});
+  }
+}
+$('chClose').onclick = () => closeChart();
+$('chModal').addEventListener('click', e => { if (e.target === $('chModal')) closeChart(); });
+$('chTf').addEventListener('click', e => { const b = e.target.closest('button'); if (!b || b.dataset.tf === PCH.tf) return; PCH.tf = b.dataset.tf; localStorage.setItem('bb.chtf', PCH.tf); drawChart(); });
+window.addEventListener('popstate', () => closeChart(true));
+document.addEventListener('keydown', e => { if (e.key === 'Escape') closeChart(); });
 
 /* wake lock (keeps a phone or wall screen on) */
 let wantWake = localStorage.getItem('bb.wake') !== '0', lock = null;

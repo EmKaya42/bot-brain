@@ -4,7 +4,7 @@ Claude Code bu dosyayı her oturumun başında kendiliğinden okur. Ayrıntılı
 
 ## Ne bu
 - Sanal parayla (paper) çalışan kripto vadeli işlem botu. **Gerçek emir yok, hiçbir zaman.** Başlangıç bakiyesi 1.000 $.
-- Arayüz Türkçe: https://bot-brain-ruby.vercel.app · `/` ana panel · `/lab.html` deneme laboratuvarı · `/borsa.html` hisse paneli · `/turev.html` opsiyon/vadeli paneli (Defter sekmesi: OKX BTC/ETH opsiyonlarıyla sanal defterler ic15, ic25, yon; `lib/optbook.js`, api/cron.js'den 15 dk'da bir) · `/pump.html` pump.fun meme coin botu (sanal 15 $, Python `pumpbot/` + `api/pump.py`, durum tarayıcıda, sadece panel açıkken çalışır; ayrıntı `pumpbot/README.md`).
+- Arayüz Türkçe: https://bot-brain-ruby.vercel.app · `/` ana panel (pozisyon kartında "Grafikte gör": mum grafiği + giriş/stop/hedef çizgileri; kütüphane `public/vendor/lightweight-charts`, sadece açılınca yüklenir; mumlar tarayıcıdan OKX'ten, olmazsa `api/candles`) · `/lab.html` deneme laboratuvarı · `/borsa.html` hisse paneli · `/turev.html` opsiyon/vadeli paneli (Defter sekmesi: OKX BTC/ETH opsiyonlarıyla sanal defterler ic15, ic25, yon; `lib/optbook.js`, api/cron.js'den 15 dk'da bir) · `/pump.html` pump.fun meme coin botu (sanal 15 $, Python `pumpbot/` + `api/pump.py`, durum tarayıcıda, sadece panel açıkken çalışır; ayrıntı `pumpbot/README.md`).
 - Kullanıcı Samsung S25 Ultra'dan bakıyor: sayfalar telefonda düzgün görünmeli.
 
 ## Kullanıcının kuralları
@@ -26,6 +26,7 @@ Claude Code bu dosyayı her oturumun başında kendiliğinden okur. Ayrıntılı
 ## Yayın
 - Vercel projesi GitHub'a bağlı: `main`'e push = production yayını. `create_deployment` kullanma.
 - Push'tan sonra Vercel MCP `list_deployments` (sha filtresi) ile READY olduğunu doğrula.
+- `public/` altına `.gz` kopya koyma: 18–23 Ara arası derleme komutu eski `index.html.gz`'yi açıp yeni ana panelin üstüne yazıyordu. Panel değişikliğinden sonra canlı sayfayı (`web_fetch_vercel_url`) repodaki dosyayla karşılaştır.
 - Commit: `git -c user.name=Claude -c user.email=noreply@anthropic.com`.
 
 ## Durumu okuma

@@ -1,6 +1,6 @@
 {
   "$schema": "https://openapi.vercel.sh/vercel.json",
-  "buildCommand": "node scripts/icons.mjs && (test -f public/index.html.gz && gunzip -f public/index.html.gz || true)",
+  "buildCommand": "node scripts/icons.mjs",
   "outputDirectory": "public",
   "functions": {
     "api/state.js": {
