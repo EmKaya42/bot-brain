@@ -307,6 +307,7 @@ tr.whyrow td{white-space:normal;font:500 11px/1.45 var(--sans);color:#cfd5de;bac
   table{table-layout:auto}
   .mxc tr.extra{display:none}
   .more{display:block;margin:0 10px 12px;padding:11px;border-radius:12px;border:1px solid var(--gl2);background:rgba(255,255,255,.05);color:var(--txt);font:700 12px var(--sans);cursor:pointer}
+  .poslist:not(.all) .pcard:nth-child(n+7){display:none}
   .pcard .t b{font-size:16px}.pcard .t .u{font-size:15px}
   .pcard .why{display:none}.pcard.open .why{display:block}
   .pcard{cursor:pointer}
@@ -438,7 +439,7 @@ body.chopen{overflow:hidden}
     </section>
 
     <section class="right">
-      <div class="panel pos"><div class="ph">AÇIK POZİSYONLAR <span class="r" id="posInfo">0/5</span></div><div class="poslist" id="posList"><div class="empty">açık pozisyon yok<br>4 grafikten 3’ünün aynı yönü göstermesi bekleniyor</div></div></div>
+      <div class="panel pos"><div class="ph">AÇIK POZİSYONLAR <span class="r" id="posInfo">0/5</span></div><div class="poslist" id="posList"><div class="empty">açık pozisyon yok<br>4 grafikten 3’ünün aynı yönü göstermesi bekleniyor</div></div><button class="more" id="posMore" style="display:none"></button></div>
       <div class="panel news"><div class="ph">HABERLER <span class="r" id="newsInfo">—</span></div><div class="nlist" id="newsList"></div></div>
       <div class="panel log"><div class="ph">KAYITLAR <span class="pill">$ tail -f bot.log</span><span class="r" id="logInfo">—</span></div><div class="term" id="term"></div></div>
     </section>
@@ -513,16 +514,16 @@ function render() {
   const lastFlow = s.matrix.find(r => r.flowText);
   $('s-flow').textContent = lastFlow ? `${lastFlow.coin} ${sg(lastFlow.flow, 0)}` : 'sadece sinyalde';
   $('s-news').textContent = s.newsScore ? sg(s.newsScore.market, 1) + ' · ' + s.news.length + ' haber' : '—';
-  $('r-conf').textContent = s.config.strat ? `${s.config.minAgree}/${s.config.tfs.length} uyum · 1s ve 4s aynı yön · önünde ${s.config.strat.roomR}R boşluk` : `sadece ${s.config.minAgree}/${s.config.tfs.length} uyumda açar`;
+  $('r-conf').textContent = s.config.strat ? `${s.config.noLong ? 'sadece SHORT · ' : ''}${s.config.minAgree}/${s.config.tfs.length} uyum · 1s ve 4s aynı yön · önünde ${s.config.strat.roomR}R boşluk` : `sadece ${s.config.minAgree}/${s.config.tfs.length} uyumda açar`;
   $('s-conf').textContent = `${cands} coin`;
-  $('r-risk').textContent = (s.config.strat ? `%${+(s.config.risk * 100).toFixed(1)} risk · stop son dip/tepe ötesi · 1R’de yarısı kâr · iz süren stop · hedef ${s.config.strat.tpR}R` : `%${+(s.config.risk * 100).toFixed(1)} risk · kâr al 2R · 1R’de başa baş`)
+  $('r-risk').textContent = (s.config.strat ? `%${+(s.config.risk * 100).toFixed(2)} risk · stop son dip/tepe ötesi · 1R’de yarısı kâr · iz süren stop · hedef ${s.config.strat.tpR}R` : `%${+(s.config.risk * 100).toFixed(1)} risk · kâr al 2R · 1R’de başa baş`)
     + (s.config.gb ? ` · koruma: hesap 24 saatlik zirvesinden %${+(s.config.gb.pct * 100).toFixed(1)} düşerse hepsini kapatır, ${s.config.gb.h} saat bekler` : '');
-  $('s-risk').textContent = 'sermayenin %' + (nOpen * s.config.risk * 100).toFixed(0);
+  $('s-risk').textContent = 'sermayenin %' + +(nOpen * s.config.risk * 100).toFixed(1);
   $('s-open').textContent = nOpen; $('s-max').textContent = s.maxNow ?? s.config.maxOpen; $('s-fees').textContent = usd(s.stats.feesPaid || 0);
   if (s.learn) {
     const Lr = s.learn, nr = Lr.rules.length + Lr.weak.length + (Lr.contraFlow ? 1 : 0);
     $('s-learn').textContent = `${Lr.lessons.length} ders · ${nr} kural`;
-    $('s-learn2').textContent = `${Lr.reviewed} işlem${Lr.riskMult < 1 ? ' · risk %' + +(s.config.risk * Lr.riskMult * 100).toFixed(1) : ''}`;
+    $('s-learn2').textContent = `${Lr.reviewed} işlem${Lr.riskMult < 1 ? ' · risk %' + +(s.config.risk * Lr.riskMult * 100).toFixed(2) : ''}`;
     $('r-learn').textContent = Lr.lessons[0] ? Lr.lessons[0].text : 'hatalardan ders çıkarır';
     $('ag-learn').title = Lr.lessons.map(l => hms(l.t) + ' · ' + l.text).join('\n');
   }
@@ -570,6 +571,8 @@ function render() {
     <div class="prg" id="pg-${p.id}">${progText(p, p.mark)}</div>
     <button class="chbtn" data-id="${esc(p.id)}">📈 Grafikte gör</button>
     <div class="why">${esc(p.reason)}</div></div>`).join('') || `<div class="empty">açık pozisyon yok<br>${tfs.length} grafikten ${s.config.minAgree}’ünün aynı yönü göstermesi bekleniyor</div>`;
+  $('posList').classList.toggle('all', posAll); $('posMore').style.display = nOpen > 6 ? '' : 'none';   // phones show six cards first
+  $('posMore').textContent = posAll ? 'Daha az göster' : `Tüm ${nOpen} pozisyonu göster (+${nOpen - 6})`;
   prevPos = new Set(s.positions.map(p => p.id));
   if (PCH.on) chartLines(s.positions.find(x => x.id === PCH.id));
   // news
@@ -612,7 +615,8 @@ function progText(p, px) {
   if (room <= 0) return '<b class="num pos">Stop kârda: bu işlem artık zararla kapanamaz</b>';
   const k = Math.min(100, -move / room * 100); return `<b class="num neg">Stopa giden yolun %${k.toFixed(0)}'i</b> · henüz stop olmadı`;
 }
-let mxAll = false;
+let mxAll = false, posAll = false;
+$('posMore').onclick = () => { posAll = !posAll; render(); };
 $('mxMore').onclick = () => { mxAll = !mxAll; render(); };
 $('mxBody').addEventListener('click', e => {
   const tr = e.target.closest('tr[data-why]'); if (!tr || innerWidth > 900) return;

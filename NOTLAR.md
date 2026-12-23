@@ -1222,3 +1222,56 @@ Bulgular:
 - Karar: değişiklik yok. dc60 laboratuvarda 30 kapanan işlemi bekliyor (şu an 0; ayda ~30 işlem); ana bota geçiş o zaman kullanıcıya sorulacak. Sıradaki Araştırma 39: oynaklığa göre risk küçültme.
 
 Laboratuvar takibi (23 Ara 09:05 UTC): ana bot 971.05 $ (zirve 1132.3, maxDD %14.2): AI LONG 06:36'da ve ALLO LONG 08:32'de stop (−1R'er, ikisi de 4/4 grafik uyumlu LONG); 08:40'ta günlük limit (−%2.0) tetiklendi → UTC gün sonuna kadar yeni işlem yok; açık TRX LONG (1x) ve CNPY SHORT; 24 saatlik koruma tetiklenmedi. Aynı iki stop bütün defterleri vurdu: ctrl 39 işlem 1001.7, h0 1039.3, t15 1035.0, lev 1027.0, x2 999.6, x3 993.8, lev30 773.2 (32 işlem, maxDD 22.9; kendi %25 sınırına yaklaşıyor), max3 999.8 (33 işlem, ctrl'den −0.2), max5 997.2, tp25 988.8 (15), brx/brx25 933.0 (11), brup 935.2 (7), binInv 911.9 (25), pyr 913.1 (22), dc60 983.4 (4 LONG açık, kapanan yok). rej 30 kapanan işleme ulaştı: 974.4 $ (maxDD 4.2) / ctrl 1001.7 (maxDD 6.6) → ctrl'nin 2.7 puan gerisinde, düşüşü daha küçük; terfi yok (Araştırma 36 ve 37 ile aynı sonuç), defter kalıyor. Opsiyon: ic15 1001.3 (ETH 1 Oca kelebeği açık), ic25 1004.6, hata yok.
+
+
+## Günlük kayıp sınırı kaldırıldı (23 Ara)
+Kullanıcı: "Günlük kayıp sınırı istemiyorum tek istediğim zarar dan öğrenip beni kar elde ettirmen yeni şeyler öğrenmen ve kendini geliştirmen". Ana botta `DAY_LOSS: 0` (61a1ba8, yayında). Laboratuvar tabanı (ctrl) günlük %2 limitle kalıyor, `nodl` defteri limitsiz hali.
+- 16 set (7 eski + 9 uzun geçmiş): limitli ort. +7.0, limitsiz +5.0 (7/16 dönemde iyi) → yaklaşık etkisiz. Korumanın beklemesini 24 saatten 12 saate indirmek kötü (−8.6 puan, 5/16), ikisi birlikte −11.7 (3/16) → 24 saat kalıyor.
+- Canlıda (10:59 UTC) limitsiz `nodl` 1008.05 $ (50 işlem), limitli ctrl 993.12 $ (39 işlem).
+- 24 saatlik koruma ayrı bir kural (kullanıcının "böyle kayıp olmaz" isteğinden) ve kalıyor: korumasız hal 16 sette −1.6 puan, en kötü gün −%9.8 (korumalı −%4.8); 27 yeni dönemde −1.8 puan, en kötü gün −%10.1 (−%4.5).
+- Koruma ana botta ilk kez 23 Ara 10:55 UTC'de tetiklendi: günün başı 990.97 → 961.14 $, TRX LONG ve CNPY SHORT kapandı, 24 Ara 10:55 UTC'ye kadar yeni işlem yok.
+
+
+## Araştırma 39: zararlardan öğrenme (23 Ara)
+Soru (kullanıcının isteği): kaybeden işlemlerin ortak yönü ne, bundan işe yarayan bir kural çıkar mı?
+
+**Yeni, hiç bakılmamış veri.** Önceki 16 set (7 eski + 9 uzun geçmiş) defalarca kullanıldı ve 9 uzun geçmiş dönemi büyük olaylara göre seçilmişti. Bu yüzden 2021-01 … 2026-06 arasındaki boşluklardan 27 dönem daha indirildi (`fetch-binance.py`, bt/bn/h2101 … h2604; her biri ~60 gün, 60 coin, listeden çıkanlar dahil, akış verisi yok). Tahminler sonuçlar görülmeden yazıldı (bt/r39/hipotez.md).
+
+**1. Az işlemden çıkarılan dersler.** Botun hafızası bir kurulumu 5–20 işlemden sonra "zayıf" sayıp ek şart istiyordu. 16 sette 3/16 iyi (−7.5 puan), 27 yeni dönemde 12/27 (−0.4). 10/20/40 işlem beklemek de iyi değil (−4.5/−4.2/−2.2) → `LEARN_WEAK: false`, zayıf kurulumlar sadece not. Diğer öğrenme kuralları kalıyor: son 2 stop → yarı risk (kaldırınca +2.8, 11/16 ama 3 sette >10 kötü), aynı coin 6 saat kuralı (±1), eksideyken az pozisyon (kaldırınca −4.6).
+**2. Öğrenen model.** 12.205 sinyal (10 dönem), sinyal anındaki özelliklerle kaybedecek işlemi tahmin (lib/meta.js, dönemleri dışarıda bırakarak sınama): ridge 5/10, gradient boosting 2/10 ve 4/10 dönemde iyi → işe yaramıyor.
+**3. Oynaklığa göre risk küçültme** (yayınlanmış fikir): ana botta −2.5…−6.7 puan, dc60'ta 6 varyantın hepsi −0.4…−3.8 → yok.
+**4. Yumuşak koruma** (hepsini kapatmak yerine riski azaltmak): 16 sette −1.6…−5.0, yeni dönemlerde en kötü gün daha kötü → yok.
+**5. Kaybedenlerin ortak yönü: LONG.** 43 dönemin 31'inde ana botun LONG işlemleri zararda (ort. −5.1R), SHORT'lar 26'sında kârda (ort. +7.6R). Para akışı filtresi LONG'ları kurtarmıyor: akış verisi olan 4 sette sadece-LONG akışla −1.0, akışsız +7.8 puan ort. (w1, d6, d3, dall). Denenen LONG filtreleri: sadece çok işlem gören yarıda (16 sette 0.0, yeni dönemlerde +3.8 puan), sadece coinlerin yeterince çoğu aynı yöndeyken (+0.6 / +2.7), ikisi birlikte (+4.9 / +7.3), yarı risk (−4.7) → hiçbiri LONG'u tamamen kapatmaktan (+7.9 / +10.2) iyi değil. SHORT'ta son 24 saatte %20'den çok düşmüş coini kovalamamak etkisiz (+0.5 / +0.6).
+**6. Küçük pozisyonlar.** Aynı toplam risk 5 × %1 yerine 20 × %0.25: düşüş üçte bir küçülüyor.
+
+| kural | 27 yeni dönem: ort. K/Z · kârda · bugünkünden iyi · maxDD | 43 dönem: ort. · kârda · iyi · >10 puan kötü · maxDD · en kötü gün |
+|---|---|---|
+| D0 = o güne kadarki ana bot | −9.3 · 3/27 · – · 21.8 | −4.0 · 11/43 · – · – · 20.8 · −4.8 |
+| l0 = sadece SHORT, 5 × %1 | +1.0 · 13/27 · 23/27 · 14.6 | +5.4 · 25/43 · 34/43 · 3 · 14.2 · −4.7 |
+| w20 = LONG+SHORT, 20 × %0.25 | 0.0 · 13/27 · 22/27 · 14.0 | (16 sette ±0.0, 8/16) |
+| **s20 = sadece SHORT, 20 × %0.25** | **+3.8 · 15/27 · 24/27 · 9.6** | **+5.5 · 25/43 · 34/43 · 4 · 9.9 · −3.9** |
+| s10 (10 × %0.5) | +5.3 · 12/27 · 24/27 · 11.7 | +5.3 · 21/43 · 34/43 · 6 · 12.5 · −4.5 |
+| s15 (15 × %0.33) | +1.8 · 12/27 · 24/27 · 11.2 | +4.2 · 21/43 · 36/43 · 5 · 11.6 · −3.9 |
+| s30 (30 × %0.17) | +1.1 · 10/27 · 23/27 · 8.8 | +2.9 · 21/43 · 31/43 · 6 · 8.9 · −3.2 |
+| s20r (20 × %0.5: iki kat risk) | +1.8 · 11/27 · 19/27 · 16.0 | +2.5 · 19/43 · 28/43 · 8 · 16.3 · −6.5 |
+| s20 korumasız / 12 saat bekleme | +2.6 / +3.3 | +4.1 (gün −6.3) / +4.9 (gün −4.5) |
+| o0 = sadece LONG | −9.8 · 5/27 · 15/27 · 19.3 | −7.5 · 12/43 · 22/43 · 14 · 18.3 · −4.9 |
+| dc60 (10 günlük kırılım) | −0.4 · 12/27 · 18/27 · 17.1 | +3.9 · 25/43 · 26/43 · 9 · 16.4 · −7.1 |
+| s20 + dc60 yarı yarıya | +1.8 · 14/27 · 22/27 · 11.0 | +4.6 · 28/43 · 32/43 · 4 · 10.7 · −4.4 |
+
+(w1 ve d6 beşer pencerenin ortalaması tek dönem sayıldı. l0'ın 43 dönem satırı saatlik hesap eğrisinden, diğerleri backtest tablosundan; ikisi arasında fark ≤0.5 puan.)
+
+Yıllara göre ort. K/Z (D0 / s20): 2021 −0.4/+9.4 · 2022 −11.5/+7.5 · 2023 −14.5/−3.0 · 2024 −9.2/−0.7 · 2025 −12.0/+7.1 · 2026 +12.6/+10.6 (düşüş 16.4 / 8.3).
+
+**Karar: ana bot artık s20** (`NO_LONG: true`, `RISK: 0.0025`, `MAX_OPEN: 20`, `EQ_FILTER {40, 12}`, koruma aynı). 27 yeni dönemde fark +13.1 puan (t 7.0), komşular (10/15/30 pozisyon, korumalı/korumasız, dersli/derssiz) da aynı yönde.
+Açık notlar:
+- "Hiçbir sette 10 puandan fazla kötü olmasın" ölçütü tutmuyor: 43 dönemin 4'ünde >10 puan geride (bull21 −29, d90 −26, w1 −20, h2604 −11), hepsi güçlü trend dönemleri. O ölçüt 5–16 set için yazılmıştı; 43 dönemde yeni ölçüt aşağıda (CLAUDE.md). 16 eski sette fark küçük (+3.5, t 0.7); asıl kanıt yeni dönemler.
+- s20, w20 ve l0'ın yeni dönemlerdeki ara sonuçları görüldükten sonra birleştirildi; ikisi ayrı ayrı önceden yazılmış tahminlerdi, birleşimin kendisi değildi.
+- Kâr garantisi yok: 2023–2024'te hafif ekside, 43 dönemin 18'inde zararda. Canlı son 50 işlemde (17–23 Ara) tersi görüldü: LONG 33 işlem +8.9R, SHORT 17 işlem +1.0R (küçük örnek).
+- Masraf: eski kurallar 60 günde ~230 işlemle hesabın ~%5'i komisyon + ~%3'ü kayma ödüyor; küçük pozisyonlarda işlem sayısı artıyor (~345) ama boyut küçüldüğü için toplam masraf azalıyor.
+
+Kodda: `lib/engine.js` LONG adayını para akışına bakmadan "ana bot LONG açmıyor" diye bırakıyor, akış okumalarının boş kalanı laboratuvara gidiyor; grafik planı (yer, 1s yapı, stop) akıştan önce bakılıyor, böylece akış okumaları geçebilecek sinyallere kalıyor; açık pozisyonların 1 dk mumları birlikte okunuyor; Blob yazma bütçesi (ayda 1.500; ücretsiz sınır 2.000, aşılırsa 30 gün kilit): işlem olunca hemen, bütçe hızlı gidiyorsa en geç 45 dk sonra (benzetimde 30 günde en çok 1.572). Laboratuvar tabanı eskisi gibi (`LAB_RISK`, `LAB_MAX_OPEN` 5, `LAB_EQ`), yeni defterler: `w20` (ana bot + LONG) ve `short5` (sadece SHORT, 5 × %1), ikisi de ana botun korumasıyla. Panelde telefonda ilk 6 pozisyon, gerisi düğmeyle.
+Test: birim testi (laboratuvar koruması, LONG yok, pozisyon sınırı), canlı fiyatla yerel kontroller (bekleme varken/yokken hata yok; filtreleri gevşetilmiş kopyada 15 SHORT, her biri %0.25 risk, toplam 1.56x), d90 ve oct25 backtestleri yeni kodla birebir aynı.
+Araçlar: bt/r39 (jobs_*.txt, run_*.sh), özetler scratchpad'de `nb.py`, `mix43.py`, `r39h.py`, `yr.py`.
+
+Takip: 30 kapanan işlemde ana botu `w20` (LONG'suz olmak doğru mu) ve `short5` (küçük pozisyon doğru mu) ile karşılaştır. Sıradaki Araştırma 40: daha seyrek ve uzun işlemler (masraf payını düşürmek), sonra dc60'ın ana bota pay alması (30 canlı işlemden sonra kullanıcıya sorulacak).

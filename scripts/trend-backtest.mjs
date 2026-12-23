@@ -10,6 +10,7 @@
 // Usage (from scratchpad bt/): node /home/user/bot-brain/scripts/trend-backtest.mjs <set> <days> <offsets comma list> <variant ...>
 import fs from 'fs';
 import { CONFIG as C } from '../lib/config.js';
+import { volState, volFactor } from '../lib/meta.js';
 
 const [set, daysS, offS, ...want] = process.argv.slice(2);
 const days = +daysS, offsets = offS.split(',').map(Number);
@@ -61,6 +62,14 @@ function signal(V, k, end) {
   throw new Error('unknown signal ' + V.sig);
 }
 
+// Research 39: BTC's volatility against its own last n days (lib/meta.js): V.volTgt { h, n, min, skip, flat } shrinks the risk of new positions
+const bvCache = new Map();
+function btcVolAt(T, { h = 24, n = 20 }) {
+  const key = `${T}|${h}|${n}`, b = K1.BTC ? 'BTC' : coins[0];
+  if (!bvCache.has(key)) { const i = I1[b].get(T - H); bvCache.set(key, i == null ? null : volState(K1[b].slice(Math.max(0, i - n * 24 - h), i + 1), { h, n })); }
+  return bvCache.get(key);
+}
+
 function run(V, from, to) {
   let bal = C.START, peak = bal, maxDD = 0, dayKey = -1, dayStart = bal, worstDay = 0, fees = 0, fundSum = 0;
   let pauseUntil = 0, guards = 0, dayStop = false, dlKey = -1, dlStart = bal; const roll = [];   // Research 38: V.gb { pct, h } and V.dayLoss, as in the live bot
@@ -110,7 +119,8 @@ function run(V, from, to) {
         const sg = (sigs[p.coin] = signal(V, k, end));
         if (V.flipExit && sg.s === (p.dir === 'LONG' ? -1 : 1)) fill(p, cl, 'sinyal döndü', T);
       }
-      const uni = (T < pauseUntil || dayStop) ? [] : topN(T, V.top), cand = [];
+      const vF = V.volTgt ? volFactor(btcVolAt(T, V.volTgt), V.volTgt) : 1;
+      const uni = (T < pauseUntil || dayStop || !vF) ? [] : topN(T, V.top), cand = [];
       for (const c of uni) {
         if (open.some(p => p.coin === c)) continue;
         const k = K4[c], end = upto4(c, T); if (end < 30 || k[end - 1].t + H4 !== T) continue;
@@ -125,7 +135,7 @@ function run(V, from, to) {
         if (open.length >= V.mo) break;
         if (V.maxDir && open.filter(p => p.dir === (x.s > 0 ? 'LONG' : 'SHORT')).length >= V.maxDir) continue;
         const d = x.s, stopDist = V.a * x.a, entry = x.px * (1 + d * C.SLIP);
-        let qty = eq * V.risk / stopDist; qty = Math.min(qty, eq * C.MAX_LEV / entry);
+        let qty = eq * V.risk * vF / stopDist; qty = Math.min(qty, eq * C.MAX_LEV / entry);
         const feeIn = qty * entry * C.FEE; bal -= feeIn; fees += feeIn;
         open.push({ coin: x.c, dir: d > 0 ? 'LONG' : 'SHORT', entry, qty, sl: entry - d * stopDist, risk$: stopDist * qty, feeIn, fund: 0, t: T });
       }
@@ -163,7 +173,10 @@ const VARIANTS = {
   Dd2: { ...D, dayLoss: 0.02 }, Da2: { ...D, a: 2 }, Da3: { ...D, a: 3 }, Dt20: { ...D, top: 20 }, Dt40: { ...D, top: 40 },
   Dm3: { ...D, mo: 3 }, Dm7: { ...D, mo: 7 }, Dr05: { ...D, risk: 0.005 }, Dn48: { ...D, n: 48 }, Dn72: { ...D, n: 72 },
   Dp3: { ...D, gb: { pct: 0.03, h: 24, keep: true } }, Dp3h12: { ...D, gb: { pct: 0.03, h: 12, keep: true } }, Dp4: { ...D, gb: { pct: 0.04, h: 24, keep: true } },
-  Dg3h6: { ...D, gb: { pct: 0.03, h: 6 } }, Dg4h12: { ...D, gb: { pct: 0.04, h: 12 } } }); }
+  Dg3h6: { ...D, gb: { pct: 0.03, h: 6 } }, Dg4h12: { ...D, gb: { pct: 0.04, h: 12 } },
+  // Research 39: smaller positions (never larger) while BTC is wilder than its own last 20 days; s = no new entries beyond x times normal
+  Dv24: { ...D, volTgt: { h: 24, n: 20, min: 0.5 } }, Dv72: { ...D, volTgt: { h: 72, n: 20, min: 0.5 } }, Dv24m3: { ...D, volTgt: { h: 24, n: 20, min: 0.33 } }, Dv72m3: { ...D, volTgt: { h: 72, n: 20, min: 0.33 } },
+  Ds24x2: { ...D, volTgt: { h: 24, n: 20, skip: 2, flat: true } }, Ds24x15: { ...D, volTgt: { h: 24, n: 20, skip: 1.5, flat: true } } }); }
 const names = want.length ? want : Object.keys(VARIANTS);
 console.log(`set ${set} · ${days} gün · pencereler ${offsets.join(' ')} · ${coins.length} coin · 4s mumlarla trend kuralları (Araştırma 33)`);
 console.log('varyant'.padEnd(10), offsets.map(o => String(o).padStart(7)).join(''), ' |  ort.  ort.maxDD  kötü gün ort/en  işlem  kazanç%  longR shortR fonlama koruma');

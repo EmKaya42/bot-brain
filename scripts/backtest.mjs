@@ -6,7 +6,8 @@ import { CONFIG as C } from '../lib/config.js';
 import { readChart, atr } from '../lib/indicators.js';
 import { confluence, planTrade, newPosition, stepPosition } from '../lib/strategy.js';
 import { tmPool, timeMachine } from '../lib/timemachine.js';
-import { quality } from '../lib/learn.js';
+import { quality, freshLearn, learnFromClose, learnedGate } from '../lib/learn.js';
+import { btcState, metaFeatures, volState, volFactor } from '../lib/meta.js';
 
 const dir = process.argv[2];
 const TFMS = { '5m': 3e5, '15m': 9e5, '1H': 3.6e6, '4H': 1.44e7 };
@@ -15,7 +16,7 @@ const FILE = { '5m': '5m', '15m': '15m', '1H': '1h', '4H': '4h' };
 const COINS = process.env.COINS ? process.env.COINS.split(',')
   : [...new Set(fs.readdirSync(dir).filter(f => f.endsWith('_5m.json')).map(f => f.split('_')[0]))]
     .filter(c => Object.values(FILE).every(tf => fs.existsSync(`${dir}/${c}_${tf}.json`)));
-const MAXO = +process.env.MAXOPEN || C.MAX_OPEN;
+const MAXO = +process.env.MAXOPEN || C.LAB_MAX_OPEN;   // 5, the lab's base (the live bot has its own MAX_OPEN)
 const MAKER = 0.0002; // OKX regular maker fee
 const data = {};
 for (const coin of COINS) for (const tf of Object.keys(TFMS)) data[coin + tf] = JSON.parse(fs.readFileSync(`${dir}/${coin}_${FILE[tf]}.json`));
@@ -265,11 +266,30 @@ function slice(coin, tf, T, n = 150) {
   return k.slice(Math.max(0, lo - n), lo);
 }
 
+// Research 39 (speed): the chart vote only changes when a candle of that timeframe closes, so it is read once per closed candle and
+// shared by every variant of the run (same numbers as calling readChart every time; everything here only uses .vote)
+const voteTab = {}, VOTE = [{ vote: 'NEUTRAL' }, { vote: 'LONG' }, { vote: 'SHORT' }];
+const firstAfter = (k, t) => { let lo = 0, hi = k.length; while (lo < hi) { const m = (lo + hi) >> 1; if (k[m].t < t) lo = m + 1; else hi = m; } return lo; };   // first candle with c.t >= t
+function voteAt(coin, tf, T) {
+  const key = coin + tf, k = data[key], n = firstAfter(k, T - TFMS[tf] + 1), a = (voteTab[key] ||= new Int8Array(k.length + 1).fill(-1));
+  if (a[n] < 0) { const v = readChart(k.slice(Math.max(0, n - 150), n)).vote; a[n] = v === 'LONG' ? 1 : v === 'SHORT' ? 2 : 0; }
+  return VOTE[a[n]];
+}
+
+// Research 39: BTC volatility state, cached per hour
+const volCache = new Map();
+function volAt(T, { h = 24, n = 20 }) {
+  const t = Math.floor(T / 3.6e6) * 3.6e6, key = `${t}|${h}|${n}`;
+  if (!volCache.has(key)) volCache.set(key, volState(slice(COINS.includes('BTC') ? 'BTC' : COINS[0], '1H', t, n * 24 + h + 1), { h, n }));
+  return volCache.get(key);
+}
+
 function run(S, { from, to }) {
   let balance = C.START, peak = C.START, maxDD = 0, feeSum = 0, swaps = 0, dayKey = -1, dayStart = C.START, blocked = 0, dayHit = false, regimeBars = 0;
   const open = [], trades = [], cooldown = {}, stopRule = {}, brHist = new Map();
   let worstDay = 0, pauseUntil = 0; const rollEq = [], btcBlock = { LONG: 0, SHORT: 0 };   // Research 32
   const eqs = [];   // Research 35: hourly [time, equity] for EQOUT
+  const L = S.learn ? freshLearn(S.learn === true ? null : S.learn) : null;   // Research 39: S.learn = the live bot's own learning memory (lib/learn.js), weak setups included
   // maker = a resting limit order (take-profit, partial): maker fee, no slippage. Entry fee is p.feeIn (taker unless a limit entry).
   const fill = (p, price, qty, maker = false) => {
     const d = p.dir === 'LONG' ? 1 : -1, f = maker ? price : price * (1 - d * C.SLIP);
@@ -278,7 +298,8 @@ function run(S, { from, to }) {
   };
   const close = (p, price, why, t, maker = false) => {
     fill(p, price, p.qty, maker);
-    trades.push({ coin: p.coin, dir: p.dir, pnl: p.realized, R: p.rSum, why, t, openedAt: p.openedAt, sizePct: p.sizePct, agree: p.agree, flow: p.flow, riskX: p.riskX, added: !!p.added, choppy: !!p.choppy, ext15: p.ext15, ext1h: p.ext1h, parts: p.parts, pull: p.pull, brS: p.brS, brO: p.brO, brD: p.brD });
+    trades.push({ coin: p.coin, dir: p.dir, pnl: p.realized, R: p.rSum, why, t, openedAt: p.openedAt, sizePct: p.sizePct, agree: p.agree, flow: p.flow, riskX: p.riskX, added: !!p.added, choppy: !!p.choppy, ext15: p.ext15, ext1h: p.ext1h, parts: p.parts, pull: p.pull, brS: p.brS, brO: p.brO, brD: p.brD, ...(p.feat ? { nR: p.realized / (p.qty0 * p.r), feat: p.feat } : {}) });
+    if (L && p.ctx) learnFromClose(L, { coin: p.coin, dir: p.dir, R: p.rSum, pnl: p.realized, why, closedAt: t, ctx: p.ctx });
     open.splice(open.indexOf(p), 1); cooldown[p.coin] = t + (S.coolMin ?? C.COOLDOWN_MIN) * 6e4;
     const sh = S.stopRuleH || S.flow?.stopH; if (sh && p.rSum <= -0.8) stopRule[p.coin + p.dir] = t + sh * 3.6e6;
   };
@@ -292,7 +313,8 @@ function run(S, { from, to }) {
     // 1. walk 5m candles since the last check
     for (const p of [...open]) {
       const k5 = data[p.coin + '5m'];
-      for (const c of k5) {
+      for (let i5 = firstAfter(k5, p.lastCheck); i5 < k5.length; i5++) {
+        const c = k5[i5];
         if (c.t < p.lastCheck) continue;
         if (c.t + 3e5 > T) break;
         let done = false;
@@ -313,7 +335,7 @@ function run(S, { from, to }) {
     for (const p of [...open]) if (LAST[p.coin] < T - 36e5) close(p, data[p.coin + '5m'].at(-1).c, 'listeden çıktı', LAST[p.coin]);
     // 2. read the charts, close on signal flip, open new positions
     const rows = COINS.filter(coin => LAST[coin] >= T - 36e5).map(coin => {
-      const charts = {}; for (const tf of C.TFS) charts[tf] = readChart(slice(coin, tf, T));
+      const charts = {}; for (const tf of C.TFS) charts[tf] = voteAt(coin, tf, T);
       const price = slice(coin, '5m', T, 1)[0]?.c;
       return { coin, charts, price, ...confluence(charts, S) };
     }).filter(r => r.price != null);
@@ -342,7 +364,8 @@ function run(S, { from, to }) {
     if (S.gb) {
       rollEq.push({ T, eq: equity }); while (rollEq.length && rollEq[0].T < T - 864e5) rollEq.shift();
       const hi = rollEq.reduce((a, x) => Math.max(a, x.eq), 0);
-      if (open.length && equity < hi * (1 - S.gb.pct)) { closeWhere(() => true, 'koruma: 24s zirveden düşüş'); pauseUntil = T + S.gb.h * 3.6e6; rollEq.length = 0; rollEq.push({ T, eq: balance }); }
+      // S.gb.keep: the open positions stay (their stops go on working) · S.gb.risk: entries go on at that share of the normal risk instead of a pause
+      if (open.length && equity < hi * (1 - S.gb.pct)) { if (!S.gb.keep) closeWhere(() => true, 'koruma: 24s zirveden düşüş'); pauseUntil = T + S.gb.h * 3.6e6; rollEq.length = 0; rollEq.push({ T, eq: S.gb.keep ? equity : balance }); }
     }
     const btcRetH = h => { const k = slice(COINS.includes('BTC') ? 'BTC' : COINS[0], '5m', T, h * 12 + 1); return k.length > h * 12 ? k[k.length - 1].c / k[0].c - 1 : 0; };
     if (S.btcExit) {
@@ -389,9 +412,12 @@ function run(S, { from, to }) {
       if (choppy) regimeBars++;
     }
     const maxReg = choppy && S.regime.open ? Math.min(maxNow, S.regime.open) : maxNow;
+    let btcSt;   // Research 39: BTC's state at this bar, computed once
+    // Research 39: S.volTgt { h, n, min, skip, flat }: risk shrinks (never grows) while BTC is wilder than its own last n days
+    const vF = S.volTgt ? volFactor(volAt(T, S.volTgt), S.volTgt) : 1;
     for (const r of cands) {
       if (dayStop) { blocked++; break; }
-      if (pauseUntil > T) break;
+      if ((pauseUntil > T && !S.gb?.risk) || vF === 0) break;
       if (btcBlock[r.dir] > T) continue;
       if (S.btcShock && (r.dir === 'SHORT' ? shockRet >= S.btcShock.pct : shockRet <= -S.btcShock.pct)) continue;
       if (choppy && (S.regime.skip || open.length >= maxReg)) break;
@@ -407,7 +433,7 @@ function run(S, { from, to }) {
       if (S.brTrend && br[r.dir] >= 0.2 && brD(r.dir) != null && (S.brTrend === 'up' ? brD(r.dir) < -(S.brTol || 0) : brD(r.dir) > 0)) continue;   // S.brTol: falling by more than this
       if (S.rsMin != null && rsOf(r) < S.rsMin) continue;                                        // Research 26: only coins stronger than BTC in the trade's direction             // ... skip the middle band (neither alone nor market-wide)
       const plan = planTrade(r.dir, r.price, slice(r.coin, '15m', T), slice(r.coin, '1H', T), S, { now: T, funding: fundAt(r.coin, T), fundingAvg: fundAvg(r.coin, T) });
-      if (!plan.ok || (S.noLong && r.dir === 'LONG')) continue;
+      if (!plan.ok || (S.noLong && r.dir === 'LONG') || (S.noShort && r.dir === 'SHORT')) continue;
       const agree = Math.max(r.longs, r.shorts);
       let flow = null;
       if (S.flow) {
@@ -420,6 +446,14 @@ function run(S, { from, to }) {
         if (S.flow.fear != null && !strong) { const f = fngAt(T); if (f != null && ((r.dir === 'SHORT' && f <= S.flow.fear) || (r.dir === 'LONG' && f >= 100 - S.flow.fear)) && flow < 1) continue; }
         if (S.flow.stopH && !strong && (stopRule[r.coin + r.dir] || 0) > T) continue;
       }
+      // S.learn: sets without past money flow count as flow 1, so there a weak setup needs 4/4 charts only (as stopRuleH does)
+      if (L && learnedGate(L, r, flow ?? 1, { value: fngAt(T) }, T)) continue;
+      // Research 39, rules read off the losing signals of 10 periods: no SHORT in a coin that already fell S.d24S in 24h · LONG only in the more
+      // traded S.longVol share of coins · LONG only when at least S.longBr of the coins agree · LONG at S.longX of the normal risk (below)
+      if (S.d24S != null && r.dir === 'SHORT') { const x = ret24(r.coin); if (x != null && -x > S.d24S) continue; }
+      if (S.longVol != null && r.dir === 'LONG' && volRank(T).get(r.coin) >= COINS.length * S.longVol) continue;
+      if (S.longBr != null && r.dir === 'LONG' && br.LONG < S.longBr) continue;
+      if (S.d24Max != null) { const x = ret24(r.coin); if (x != null && (r.dir === 'LONG' ? x : -x) > S.d24Max) continue; }   // Research 39: do not chase a coin that already ran
       // live learned rules, approximated without money flow: they need 4/4 charts
       if (S.fear4 != null && agree < 4) { const f = fngAt(T); if (f != null && ((r.dir === 'SHORT' && f <= S.fear4) || (r.dir === 'LONG' && f >= 100 - S.fear4))) continue; }
       if (S.stopRuleH && agree < 4 && (stopRule[r.coin + r.dir] || 0) > T) continue;
@@ -445,15 +479,24 @@ function run(S, { from, to }) {
         const fl = flow ?? -9;
         if (agree >= 4 && fl >= 3) [riskX, maxLev] = S.tier.top; else if (agree >= 4 && fl >= 2) [riskX, maxLev] = S.tier.mid;
       }
+      if (S.longX != null && r.dir === 'LONG') riskX *= S.longX;
       if (S.volRiskLo && !volOk(r.coin, T, { rv: 1 })) riskX *= S.volRiskLo; // Research 17: smaller risk when the coin trades below its own average volume
       // Research 28: target by breadth group: S.tpWide for market-wide signals (>= 20%), S.tpLone for lone ones (< brLone)
       const Sp = S.tpWide && br[r.dir] >= 0.2 ? { ...S, tpR: S.tpWide } : S.tpLone && br[r.dir] < (S.brLone ?? 0.05) ? { ...S, tpR: S.tpLone } : S;
-      const p = newPosition({ coin: r.coin, dir: r.dir, price: r.price, stopDist: plan.stopDist, equity, risk: riskNow() * riskX * (choppy && S.regime.risk ? S.regime.risk : 1), now: T, S: Sp, maxLev });
+      const p = newPosition({ coin: r.coin, dir: r.dir, price: r.price, stopDist: plan.stopDist, equity, risk: riskNow() * riskX * vF * (pauseUntil > T && S.gb?.risk ? S.gb.risk : 1) * (choppy && S.regime.risk ? S.regime.risk : 1), now: T, S: Sp, maxLev });
       if (S.heat) { const heat = open.reduce((a, q) => a + Math.max(0, (q.dir === 'LONG' ? q.entry - q.sl : q.sl - q.entry) * q.qty), 0); if ((heat + p.r * p.qty) / equity > S.heat + 1e-9) continue; }
       // Research 8: how stretched the entry is: distance from the 15m and 1H EMA20 in ATRs (in the trade's direction)
       const extOf = (k, a) => { if (!k || k.length < 21 || !a) return null; let e = k[0].c; const m = 2 / 21; for (const c of k) e = c.c * m + e * (1 - m); return +((r.dir === 'LONG' ? 1 : -1) * (r.price - e) / a).toFixed(2); };
       const k1h = slice(r.coin, '1H', T, 60);
       Object.assign(p, { agree, flow, riskX, choppy, brS: +br[r.dir].toFixed(3), brO: +br[r.dir === 'LONG' ? 'SHORT' : 'LONG'].toFixed(3), brD: brD(r.dir) == null ? null : +brD(r.dir).toFixed(3), parts: S.flow ? flowParts : null, ext15: extOf(slice(r.coin, '15m', T, 60), plan.atrS), ext1h: extOf(k1h, atr(k1h, 14)) });
+      // Research 39: FEAT=1 adds the signal's features (lib/meta.js) and its result after fees (nR) to the DUMP list
+      if (process.env.FEAT) {
+        const B = COINS.includes('BTC') ? 'BTC' : COINS[0], v6 = usdVol(r.coin, T, 144) / 6;
+        p.feat = metaFeatures({ dir: r.dir, price: r.price, agree, brS: br[r.dir], brO: br[r.dir === 'LONG' ? 'SHORT' : 'LONG'], brD: brD(r.dir), stopDist: plan.stopDist,
+          k15: slice(r.coin, '15m', T, 60), k1: slice(r.coin, '1H', T), k4: slice(r.coin, '4H', T), btc: (btcSt ??= btcState(slice(B, '1H', T), slice(B, '4H', T))),
+          vol24: usdVol(r.coin, T, 24), volAvg: v6, vrank: volRank(T).get(r.coin), nCoins: COINS.length, funding: fundAt(r.coin, T), fng: fngAt(T), now: T });
+        for (const k in p.feat) if (typeof p.feat[k] === 'number') p.feat[k] = +p.feat[k].toPrecision(5);
+      }
       // Research 9 (label only): would a resting limit order k×ATR(15m) better than the signal price have filled within
       // h 15-minute bars? pull[`${k}_${h}`] = entry gain in R if filled, else null (the trade would have been missed).
       {
@@ -470,6 +513,7 @@ function run(S, { from, to }) {
         const k = equity * S.maxSizePct / 100 / p.notional; p.qty *= k; p.qty0 = p.qty; p.notional *= k;
       }
       p.sizePct = p.notional / equity * 100;
+      if (L) p.ctx = { v: C.STRAT.v, agree, flow: flow ?? 1, fng: fngAt(T), h4: r.charts['4H']?.vote === r.dir ? 'with' : 'neutral' };
       p.rSum = 0; p.atrS = plan.atrS; open.push(p);
     }
   }
@@ -642,6 +686,40 @@ function run(S, { from, to }) {
   // ... and is the half-risk book (rej) better because of the chop rule or only because half risk trips the 3% guard less often?
   V.Nh = { ...V.Nq, risk: 0.005 }; V.Nq4 = { ...V.Nq, gb: { pct: 0.04, h: 24 } }; V.Nq5 = { ...V.Nq, gb: { pct: 0.05, h: 24 } };
   // ... and the middle-band skip alone (brx, without brx25's lone-first order and 2.5R target), with its neighbours
+  // 23 Dec 2026, the user's request: no daily loss limit. The live rules without it (D0), and the 3% guard with a 12-hour wait (12)
+  for (const [pre, b] of [['Pq', V.Pq], ['Nq', V.Nq], ['P', V.P]]) {
+    V[`${pre}D0`] = { ...b, dayLoss: 0 }; V[`${pre}12`] = { ...b, gb: { pct: 0.03, h: 12 } };
+    V[`${pre}D012`] = { ...b, dayLoss: 0, gb: { pct: 0.03, h: 12 } }; V[`${pre}D0g0`] = { ...b, dayLoss: 0, gb: undefined };
+    // Research 39: smaller risk while BTC is wilder than usual, on the live rules without the day limit
+    const L = V[`${pre}D0`];
+    V[`${pre}v24`] = { ...L, volTgt: { h: 24, n: 20, min: 0.5 } }; V[`${pre}v72`] = { ...L, volTgt: { h: 72, n: 20, min: 0.5 } };
+    V[`${pre}v24m3`] = { ...L, volTgt: { h: 24, n: 20, min: 0.33 } }; V[`${pre}v72m3`] = { ...L, volTgt: { h: 72, n: 20, min: 0.33 } };
+    V[`${pre}s24x2`] = { ...L, volTgt: { h: 24, n: 20, skip: 2, flat: true } }; V[`${pre}s24x15`] = { ...L, volTgt: { h: 24, n: 20, skip: 1.5, flat: true } };
+    // a softer guard: after a 3% fall from the 24h high trade on at half / a quarter of the risk for 24 hours instead of a full stop
+    V[`${pre}gs`] = { ...L, gb: { pct: 0.03, h: 24, risk: 0.5 } }; V[`${pre}gs25`] = { ...L, gb: { pct: 0.03, h: 24, risk: 0.25 } }; V[`${pre}gk`] = { ...L, gb: { pct: 0.03, h: 24, risk: 0.5, keep: true } };
+    // the same total risk spread over more, smaller positions; the live learning memory; no entry into a coin that already ran x in 24h
+    V[`${pre}w10`] = { ...L, maxOpen: 10, risk: 0.005, eqFilter: { n: 20, open: 6 } }; V[`${pre}w20`] = { ...L, maxOpen: 20, risk: 0.0025, eqFilter: { n: 40, open: 12 } };
+    V[`${pre}lrn`] = { ...L, learn: { weak: true } };
+    V[`${pre}lr10`] = { ...L, learn: { weak: true, min: 10, win: 40, bad: -0.25 } }; V[`${pre}lr20`] = { ...L, learn: { weak: true, min: 20, win: 40, bad: -0.25 } }; V[`${pre}lr40`] = { ...L, learn: { weak: true, min: 40, win: 80, bad: -0.2 } };
+    // the other learned rules switched off one at a time: half risk after two full stops, 6 hours on a stopped coin + direction, 3 positions after a losing run
+    const noStop = { stopRuleH: 0, ...(L.flow ? { flow: { ...L.flow, stopH: 0 } } : {}) };
+    V[`${pre}nrh`] = { ...L, riskHalf: false }; V[`${pre}nst`] = { ...L, ...noStop }; V[`${pre}neq`] = { ...L, eqFilter: undefined }; V[`${pre}nl`] = { ...L, riskHalf: false, eqFilter: undefined, ...noStop };
+    V[`${pre}c5`] = { ...L, d24Max: 0.05 }; V[`${pre}c10`] = { ...L, d24Max: 0.10 };
+    // lessons from the losers, one at a time and together
+    V[`${pre}xs`] = { ...L, d24S: 0.2 }; V[`${pre}xs15`] = { ...L, d24S: 0.15 }; V[`${pre}xs30`] = { ...L, d24S: 0.3 };
+    V[`${pre}lv`] = { ...L, longVol: 0.5 }; V[`${pre}lv33`] = { ...L, longVol: 1 / 3 }; V[`${pre}lb`] = { ...L, longBr: 0.2 }; V[`${pre}lh`] = { ...L, longX: 0.5 }; V[`${pre}l0`] = { ...L, noLong: true };
+    V[`${pre}A`] = { ...L, d24S: 0.2, longVol: 0.5 }; V[`${pre}B`] = { ...L, d24S: 0.2, longVol: 0.5, longBr: 0.2 }; V[`${pre}C`] = { ...L, d24S: 0.2, longX: 0.5 };
+    V[`${pre}Aw`] = { ...V[`${pre}A`], maxOpen: 20, risk: 0.0025, eqFilter: { n: 40, open: 12 } }; V[`${pre}Bw`] = { ...V[`${pre}B`], maxOpen: 20, risk: 0.0025, eqFilter: { n: 40, open: 12 } };
+  }
+  // after the 27 untouched periods: SHORT signals only with more, smaller positions; LONG only for comparison
+  for (const pre of ['Pq', 'Nq', 'P']) {
+    const L = V[`${pre}D0`], small = (n, r) => ({ maxOpen: n, risk: r, eqFilter: { n: n * 2, open: Math.round(n * 0.6) } });
+    V[`${pre}s20`] = { ...L, noLong: true, ...small(20, 0.0025) }; V[`${pre}s10`] = { ...L, noLong: true, ...small(10, 0.005) };
+    V[`${pre}s20r`] = { ...L, noLong: true, ...small(20, 0.005) }; V[`${pre}o0`] = { ...L, noShort: true };
+    // ... its neighbours: 15 and 30 positions, no guard, a 12-hour guard wait, the weak-setup lessons on, no SHORT after a 20% fall in 24h
+    const s20 = V[`${pre}s20`]; V[`${pre}s15`] = { ...L, noLong: true, ...small(15, 0.00333) }; V[`${pre}s30`] = { ...L, noLong: true, ...small(30, 0.00167) };
+    V[`${pre}s20g0`] = { ...s20, gb: undefined }; V[`${pre}s20h12`] = { ...s20, gb: { pct: 0.03, h: 12 } }; V[`${pre}s20lr`] = { ...s20, learn: { weak: true } }; V[`${pre}s20xs`] = { ...s20, d24S: 0.2 };
+  }
   V.NXq = { ...V.Nq, brSkip: [0.05, 0.2] }; V.NXq4 = { ...V.Nq, brSkip: [0.04, 0.2] }; V.NXq25 = { ...V.Nq, brSkip: [0.05, 0.25] }; V.NXq15 = { ...V.Nq, brSkip: [0.05, 0.15] };
   Object.assign(VARIANTS, V);
 }
