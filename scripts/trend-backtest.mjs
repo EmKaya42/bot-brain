@@ -200,6 +200,11 @@ const VARIANTS = {
   Object.assign(VARIANTS, { lm: { ...l, mkt: m }, lm10: { ...l, mkt: { n: 60, th: 0 } }, lm24: { ...l, mkt: { n: 144, th: 0 } }, lm5: { ...l, mkt: { n: 120, th: 0.05 } }, lmx: { ...l, mkt: { ...m, exit: true } },
     ld: { ...l, mkt: { ...m, med: true } }, ld10: { ...l, mkt: { n: 60, th: 0, med: true } }, ld5: { ...l, mkt: { n: 120, th: 0.05, med: true } }, ldx: { ...l, mkt: { ...m, med: true, exit: true } },
     wm: { ...w, mkt: m }, wd: { ...w, mkt: { ...m, med: true } }, wdx: { ...w, mkt: { ...m, med: true, exit: true } }, Dm: { ...D, mkt: { ...m, both: true } }, Dd: { ...D, mkt: { ...m, med: true, both: true } } }); }
+// Research 53: neighbours of Dd / Dm (breakouts in the market's own direction), the second side of the main bot
+{ const D = VARIANTS.D, g = (n, med, x = {}) => ({ ...D, ...x, mkt: { n, th: 0, med, both: true } });
+  Object.assign(VARIANTS, { E10: g(60, true), E15: g(90, true), E24: g(144, true), F10: g(60, false), F15: g(90, false), F24: g(144, false),
+    En48: g(120, true, { n: 48 }), En72: g(120, true, { n: 72 }), Ea2: g(120, true, { a: 2 }), Ea3: g(120, true, { a: 3 }), Et20: g(120, true, { top: 20 }), Et40: g(120, true, { top: 40 }),
+    Em3: g(120, true, { mo: 3 }), Em8: g(120, true, { mo: 8 }), Fn48: g(120, false, { n: 48 }), Fn72: g(120, false, { n: 72 }), Fa2: g(120, false, { a: 2 }), Fa3: g(120, false, { a: 3 }), Ft20: g(120, false, { top: 20 }), Ft40: g(120, false, { top: 40 }) }); }
 const names = want.length ? want : Object.keys(VARIANTS);
 console.log(`set ${set} · ${days} gün · pencereler ${offsets.join(' ')} · ${coins.length} coin · 4s mumlarla trend kuralları (Araştırma 33)`);
 console.log('varyant'.padEnd(10), offsets.map(o => String(o).padStart(7)).join(''), ' |  ort.  ort.maxDD  kötü gün ort/en  işlem  kazanç%  longR shortR fonlama koruma');

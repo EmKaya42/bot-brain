@@ -1350,6 +1350,16 @@ Binance "metrics" arşivi (5 dk; açık pozisyon, bütün hesapların ve büyük
 Vadelide son 4 saatte satıcılar baskınken (alıcı/satıcı < 0.95) SHORT +0.056R, değilken +0.002R (t 2.7, dönemlerin %68'i). Kural olarak 33 dönemde (taban +5.9): sadece satıcı baskınken açmak −0.6…−1.2; riski buna göre dağıtmak (1.6 / 1.2 / 0.5) +1.7 (t 1.8, 19/33). İki risk dağılımı birlikte (Araştırma 50, 30 dönem): +1.1 (t 1.0), hafif hali +1.3 (t 1.5, 22/30), 12 saatlik hali +0.2 → toplanmıyor. İkisi de kapandı.
 - **Ders:** zayıf işlemleri atlamak kârı artırmıyor (ortalamaları sıfıra yakın, eksi değil), sadece işlem sayısını azaltıyor.
 
+## Araştırma 51: daha kısa coin listesi, uzun geçmişte (23 Ara)
+46'daki "liste kısaldıkça düşüş azalıyor" gözlemi 43 dönemde kural olarak denendi (son 24 saatin en hacimli N coini):
+
+| liste | ort. | kârda | maxDD |
+|---|---|---|---|
+| 60 (s20) | +5.5 | 25 | 9.9 |
+| 50 / 40 / 30 / 20 | +3.1 / +3.5 / +3.4 / +2.4 | 23 / 28 / 26 / 26 | 9.6 / 8.5 / 6.9 / 5.3 |
+
+Bağımsız 22 dönemde de aynı (s20 +3.5, 40 coin +2.3, 30 coin +2.2). Kısa liste kârı ve düşüşü birlikte küçültüyor, yani riski azaltmaktan farkı yok → değişmedi.
+
 ## Araştırma 52: koruma botu durdurmasın (23 Ara)
 23 Ara 10:55 UTC'de koruma devreye girdi (993,82 → 961,14 $), bot 24 saat duracaktı. Kullanıcı (13:22 UTC): "İşlem yapsın bir de kaç saat sürerse sürsün profesyonel bir şekilde beni kar a geçireceksin". 43 dönem:
 
@@ -1363,3 +1373,40 @@ Vadelide son 4 saatte satıcılar baskınken (alıcı/satıcı < 0.95) SHORT +0.
 | koruma yok | +4.1 | 26 | 11.8 | −6.3 |
 
 - Tamamen durmak geçmişte en iyisi (+1.4 puan, t 1.4: kesin değil). Kullanıcı durmasını istemediği için önceden yazılan kurala göre durmayanların en az riskli olanı seçildi. `GIVEBACK.risk: 0.5`; `risk` silinirse eski davranışa döner. Laboratuvarda w20 ve short5 aynı korumayı kullanıyor.
+
+## Araştırma 53: ikinci taraf olarak piyasa yönünde kırılımlar (23 Ara)
+Ana bot sadece SHORT açıyor ve yükselen piyasada kazanamıyor; dc60'ın kırılım kuralı "piyasanın yönünde olsun" şartıyla (50 coinin 20 günlük gidişinin ortancası) yanına kondu.
+- Ayrı iki hesap gibi toplayınca iyiydi: 0.7 × s20gs + 0.35 × kırılım = +5.3, 43 dönemin 30'u kârda, maxDD 10.1; 22 komşu ayarın hepsinde ortalama daha iyi.
+- Tek hesapta (canlıdaki gibi, koruma ve kasa ortak) 11 biçimi denendi: +3.6 … +4.9 (taban +4.1), 26–33 dönem kârda, maxDD 9.3–10.9, farkların hiçbirinde t > 0.9. Önceden yazılan "hiçbir grupta kötü olmasın" şartı 0,1 puanla kaçtı → **ana bota eklenmedi**, aynı dönemlerde üçüncü bir deneme yapılmıyor. Laboratuvardaki dc60 sürüyor.
+- Öğrenilen: koruma toplam hesaba bakarsa iki taraf birbirinin zararını saklıyor ya da birbirini kapatıyor; her taraf kendi sonucuna bakmalı (`gb.own`, Araştırma 54'te canlıya geçti).
+- Hata notu: `trend-backtest.mjs` SHORT adaylarını en zayıf kırılımdan başlayarak sıralıyor, `backtest.mjs` ve canlı laboratuvar en güçlüden. İkisi arasındaki fark ±10 puan / dönem: sıralama şansı bu kadar oynatıyor.
+
+## Araştırma 54: güçlü–zayıf sepeti (23 Ara) → ANA BOTA EKLENDİ
+Soru: SHORT sinyallerinden bağımsız kazanan bir taraf var mı? Bunun için kesintisiz geçmiş indirildi: Binance vadelinin arşivindeki **bütün** USDT coinleri, listeden kalkanlar dahil (923 coin, Ocak 2020 – 22 Aralık 2026, 4 saatlik mum + gerçekleşen fonlama; `scripts/fetch-long.py`). 2020–2022 tasarım, 2023–2026 sınav. Masraf her alışta ve satışta %0,08, fonlama dahil. Kural ve eşikler sonuçtan önce yazıldı.
+
+**Seçilen kural:** her gün 00:00 UTC'de son 30 günün en hacimli 60 coini; puan = kapanışın 20, 40 ve 60 günlük aralıktaki yerinin ortalaması (0 = dip, 1 = zirve). En yüksek %20'si LONG, en düşük %20'si SHORT; iki taraf eşit; sakin coine daha çok (1/30 günlük oynaklık, en az %3); son 5 günün sepetlerinin ortalaması tutulur (günlük değişim ~%20).
+
+| şart (önceden yazıldı) | sonuç |
+|---|---|
+| sınav Sharpe ≥ 1.0 ve bütün dönem t ≥ 3 | 1.66 ve 4.8 (2023 öncesi 2.14) |
+| 7 yılın en az 5'i kârda | brüt 1 ile +71 +75 −4 +24 +29 +50 +48 (2020 … 2026): 6'sı; ilk 50 coinle 7'si de |
+| komşu ayarların ≥%75'inde sınav Sharpe ≥ 0.6 | 19'un 19'u (0.80–1.64): 30–120 coin, %10–30, 1–10 dilim, bir gün geç, iki kat masraf |
+| SHORT sinyalleriyle günlük korelasyon ≤ 0.3 | 0.2 |
+| aynı riskte 43 dönemde birlikte daha iyi | evet, aşağıda |
+
+| 43 dönem (ort. 55 gün) | ort. | kârda | maxDD (en kötü) | en kötü gün |
+|---|---|---|---|---|
+| sadece SHORT sinyalleri (s20gs, 23 Ara 14:35'e kadar) | +4.1 | 25 | 9.1 (17) | −4.1 |
+| **0.7 × sinyaller + sepet (brüt %50) → canlı** | **+5.8** | **35** | **7.3 (12)** | −4.0 |
+| 1 × sinyaller + sepet | +7.0 | 34 | 9.4 (16) | −4.9 |
+| sadece sepet (brüt %100) | +6.0 | 31 | 8.1 (15) | −7.5 |
+
+- Canlıdaki gibi 150 coinlik 12 dönemde: +3.0 → +5.2, 6 → 8 dönem kârda, maxDD 11.7 → 9.0.
+- OKX'in kendi günlük mumlarında (Ocak 2023 –, bugün işlem gören 288 coin) botun gerçek koduyla: 1.000 → 1.706 $ (Mayıs 2023'ten beri, canlı büyüklükte, fonlamasız), yıllar +5.9 / +16.1 / +25.4 / +8.3, 44 ayın 29'u kârda, en büyük düşüş %9,8. 55 günlük pencerelerin %70'i kârda (ort. +%2,4, en kötü −%7). **Son üç ay zayıf** (Ekim −3.9, Kasım +0.1, Aralık −1.2) ve Kasım–Aralık'ın düşen piyasasında karışım tek başına SHORT'tan geride (+9 ↔ +22). Uzun süre zirve altında kalabilir: geçmişte en uzun 664 gün.
+- Hesabın saati önemli değil (00–20 UTC hepsi 1.36–1.66), fonlama süzgeci fark etmiyor, %10–15'lik stop sonucu kötüleştiriyor, %40 acil stop zararsız sigorta.
+- İşe yaramayanlar (sınav Sharpe): düz momentum 0.0–0.84, fonlama toplama 0.1–0.4, düşük oynaklık −0.3, kısa vadeli geri dönüş −1.1, coin başına trend 0.4, piyasa yönü 0.1, BTC+ETH trendi 0.7.
+- Hata notu: ilk sonuçta 2026'da Binance'e gelen hisse/altın kontratları (QQQ, SPY, XAU …) sepete girmişti; çıkarınca sonuç iyileşti. Canlıda sadece OKX'in kripto kategorisi, XAUT/PAXG/USDC hariç.
+
+**Canlıda (lib/basket.js):** `BASKET.share 0.5` (LONG %25 + SHORT %25), günün ilk kontrolünde (~00:10 UTC) ayarlanır, fark kadar alınıp satılır, OKX'in gerçekleşen fonlaması işlenir, bir günde %40 ters giden coin kapatılır. Kayıtları ayrı (`st.basket`): işlem sayısına, öğrenmeye, 40 işlemlik kurala girmez. İşlem başı risk 0.0025 → 0.00175; koruma sadece sinyal tarafına bakar ve eşiği %2,1 (= %3 × 0.7). Kod Python araştırmasıyla karşılaştırıldı (`scripts/basket-test.mjs`): ağırlık farkı 0, günlük sonuç korelasyonu 0.9997. `BASKET: null` sepeti kapatır.
+**Takip:** 60 günde sepetin sonucu (hist) ve günlük gidişi; testteki en kötü 55 günlük pencere canlı büyüklükte −%7. Bunun altına inerse yeniden bakılır.
+

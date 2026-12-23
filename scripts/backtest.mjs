@@ -332,6 +332,20 @@ function run(S, { from, to }) {
   let worstDay = 0, pauseUntil = 0; const rollEq = [], btcBlock = { LONG: 0, SHORT: 0 };   // Research 32
   const eqs = [];   // Research 35: hourly [time, equity] for EQOUT
   const L = S.learn ? freshLearn(S.learn === true ? null : S.learn) : null;   // Research 39: S.learn = the live bot's own learning memory (lib/learn.js), weak setups included
+  // Research 53: a second side in the same account. S.dc { n, a, top, mo, risk, maxStop, mkt, keep, full }: breakouts of the last n closed 4H closes among the `top` most
+  // traded coins, LONG only while the market (S.dc.mkt, see mktRet) is up and SHORT only while it is not; stop a x ATR(4H), trailed on 4H closes, out on the opposite
+  // breakout. One position per coin over both sides. keep: the guard leaves these positions to their own stops · full: they are not halved after the guard fired.
+  const D = S.dc, dcOpen = [], dcTr = [], H4 = TFMS['4H'], sigEq = []; let dcPnl = 0;   // dcPnl: booked result of this side (S.gb.own: the guard looks at the signal side alone)
+  const dcFill = (p, px, why, t) => {
+    const d = p.dir === 'LONG' ? 1 : -1, f = px * (1 - d * C.SLIP), fee = p.qty * f * C.FEE, pnl = d * (f - p.entry) * p.qty - fee; balance += pnl; dcPnl += pnl; feeSum += fee;
+    dcTr.push({ coin: p.coin, dir: p.dir, pnl: pnl - p.feeIn - p.fund, R: d * (f - p.entry) / p.r, nR: (pnl - p.feeIn - p.fund) / (p.r * p.qty), why, t, openedAt: p.openedAt, dc: true }); dcOpen.splice(dcOpen.indexOf(p), 1);
+  };
+  const dcSig = (coin, T) => {
+    const k = slice(coin, '4H', T, D.n + 16); if (k.length < D.n + 15 || k[k.length - 1].t + H4 !== T) return null;
+    const i = k.length - 1; let hi = -Infinity, lo = Infinity, tr = 0; for (let j = i - D.n; j < i; j++) { hi = Math.max(hi, k[j].c); lo = Math.min(lo, k[j].c); }
+    for (let j = i - 13; j <= i; j++) tr += Math.max(k[j].h - k[j].l, Math.abs(k[j].h - k[j - 1].c), Math.abs(k[j].l - k[j - 1].c));
+    return { c: k[i].c, s: k[i].c > hi ? 1 : k[i].c < lo ? -1 : 0, st: Math.abs((k[i].c - (hi + lo) / 2) / ((hi - lo) || 1)), a: tr / 14 };
+  };
   // maker = a resting limit order (take-profit, partial): maker fee, no slippage. Entry fee is p.feeIn (taker unless a limit entry).
   const fill = (p, price, qty, maker = false) => {
     const d = p.dir === 'LONG' ? 1 : -1, f = maker ? price : price * (1 - d * C.SLIP);
@@ -375,6 +389,21 @@ function run(S, { from, to }) {
       }
     }
     for (const p of [...open]) if (LAST[p.coin] < T - 36e5) close(p, data[p.coin + '5m'].at(-1).c, 'listeden çıktı', LAST[p.coin]);
+    if (D) for (const p of [...dcOpen]) {
+      const k5 = data[p.coin + '5m'], up = p.dir === 'LONG'; let out = false;
+      for (let i = firstAfter(k5, p.lastCheck); i < k5.length && k5[i].t + 3e5 <= T; i++) {
+        const c = k5[i]; p.lastCheck = c.t + 3e5;
+        if (up ? c.l <= p.sl : c.h >= p.sl) { dcFill(p, up ? Math.min(p.sl, c.o) : Math.max(p.sl, c.o), 'iz süren stop', c.t + 3e5); out = true; break; }
+      }
+      if (out) continue;
+      if (LAST[p.coin] < T - 36e5) { dcFill(p, k5.at(-1).c, 'listeden çıktı', LAST[p.coin]); continue; }
+      if (T % (8 * 3.6e6) === 0) { const f = fundAt(p.coin, T), px = slice(p.coin, '5m', T, 1)[0]?.c; if (f != null && px) { const pay = (up ? 1 : -1) * f * p.qty * px; balance -= pay; dcPnl -= pay; p.fund += pay; } }
+      if (T % H4 === 0) {
+        const x = dcSig(p.coin, T); if (!x) continue;
+        p.sl = up ? Math.max(p.sl, x.c - D.a * x.a) : Math.min(p.sl, x.c + D.a * x.a);
+        if (x.s === (up ? -1 : 1)) dcFill(p, x.c, 'ters yönde kırılım', T);
+      }
+    }
     // 2. read the charts, close on signal flip, open new positions
     const rows = COINS.filter(coin => LAST[coin] >= T - 36e5).map(coin => {
       const charts = {}; for (const tf of C.TFS) charts[tf] = voteAt(coin, tf, T);
@@ -386,7 +415,7 @@ function run(S, { from, to }) {
       if (!r) continue;
       if (!S.noFlip && (p.dir === 'LONG' ? r.shorts : r.longs) >= (S.flipMin || C.MIN_AGREE) && !(S.flipKeepBe && p.be)) close(p, r.price, 'sinyal döndü', T);
     }
-    const equity = balance + open.reduce((a, p) => { const r = rows.find(x => x.coin === p.coin); if (!r) return a; return a + (p.dir === 'LONG' ? 1 : -1) * (r.price - p.entry) * p.qty; }, 0);
+    const equity = balance + [...open, ...dcOpen].reduce((a, p) => { const r = rows.find(x => x.coin === p.coin); if (!r) return a; return a + (p.dir === 'LONG' ? 1 : -1) * (r.price - p.entry) * p.qty; }, 0);
     peak = Math.max(peak, equity); maxDD = Math.max(maxDD, (peak - equity) / peak * 100);
     if (T % 3.6e6 === 0) eqs.push([T, +equity.toFixed(2)]);
     // daily loss limit (UTC day): no new entries once the day's loss reaches S.dayLoss of the day's starting equity
@@ -403,11 +432,19 @@ function run(S, { from, to }) {
     const pxOf = coin => rows.find(x => x.coin === coin)?.price;
     const closeWhere = (f, why) => { for (const p of [...open]) if (f(p)) { const q = pxOf(p.coin); if (q != null) close(p, q, why, T); } };
     if (S.dayClose && dayStop && open.length) closeWhere(() => true, 'koruma: günlük limit');
-    if (S.gb) {
+    if (S.gb?.own) {
+      const q = balance - dcPnl + open.reduce((a, p) => { const x = pxOf(p.coin); return x == null ? a : a + (p.dir === 'LONG' ? 1 : -1) * (x - p.entry) * p.qty; }, 0);
+      sigEq.push({ T, q }); while (sigEq.length && sigEq[0].T < T - 864e5) sigEq.shift();
+      if (open.length && sigEq.reduce((a, x) => Math.max(a, x.q), -Infinity) - q > equity * S.gb.pct) { closeWhere(() => true, 'koruma: 24s zirveden düşüş'); pauseUntil = T + S.gb.h * 3.6e6; sigEq.length = 0; sigEq.push({ T, q: balance - dcPnl }); }
+    } else if (S.gb) {
       rollEq.push({ T, eq: equity }); while (rollEq.length && rollEq[0].T < T - 864e5) rollEq.shift();
       const hi = rollEq.reduce((a, x) => Math.max(a, x.eq), 0);
       // S.gb.keep: the open positions stay (their stops go on working) · S.gb.risk: entries go on at that share of the normal risk instead of a pause
-      if (open.length && equity < hi * (1 - S.gb.pct)) { if (!S.gb.keep) closeWhere(() => true, 'koruma: 24s zirveden düşüş'); pauseUntil = T + S.gb.h * 3.6e6; rollEq.length = 0; rollEq.push({ T, eq: S.gb.keep ? equity : balance }); }
+      if ((open.length || dcOpen.length) && equity < hi * (1 - S.gb.pct)) {
+        if (!S.gb.keep) closeWhere(() => true, 'koruma: 24s zirveden düşüş');
+        if (D && !D.keep) for (const p of [...dcOpen]) { const q = pxOf(p.coin); if (q != null) dcFill(p, q, 'koruma', T); }
+        pauseUntil = T + S.gb.h * 3.6e6; rollEq.length = 0; rollEq.push({ T, eq: S.gb.keep || dcOpen.length ? equity : balance });
+      }
     }
     const btcRetH = h => { const k = slice(COINS.includes('BTC') ? 'BTC' : COINS[0], '5m', T, h * 12 + 1); return k.length > h * 12 ? k[k.length - 1].c / k[0].c - 1 : 0; };
     if (S.btcExit) {
@@ -432,7 +469,20 @@ function run(S, { from, to }) {
     // S.volSort = charts that agree, ties by 24h volume (no flow). Both are deterministic, so seeds do not change them.
     const qOf = r => (r.q ??= quality(Math.max(r.longs, r.shorts), flowAt(r.coin, r.dir, T) ?? 0));
     const volOf = r => (r.v24 ??= usdVol(r.coin, T, 24));
-    const cands = rows.filter(r => r.dir && !open.some(p => p.coin === r.coin) && (cooldown[r.coin] || 0) <= T)
+    const dcEntries = () => {
+      if (!D || T % H4 !== 0 || (pauseUntil > T && !S.gb?.risk)) return;
+      const mk = D.mkt ? mktRet(T, D.mkt) : null, up = mk != null && mk > 0, vr = volRank(T);
+      const c4 = rows.filter(r => (vr.get(r.coin) ?? 999) < D.top && !open.some(p => p.coin === r.coin) && !dcOpen.some(p => p.coin === r.coin)).map(r => ({ r, x: dcSig(r.coin, T) }))
+        .filter(({ x }) => x && x.s && (!D.mkt || (x.s > 0) === up)).sort((a, b) => b.x.st - a.x.st);
+      for (const { r, x } of c4) {
+        if (dcOpen.length >= D.mo) break;
+        const d = x.s, stop = D.a * x.a, entry = r.price * (1 + d * C.SLIP); if (stop / r.price > D.maxStop) continue;
+        const qty = Math.min(equity * D.risk * (pauseUntil > T && S.gb?.risk && !D.full ? S.gb.risk : 1) / stop, equity * C.MAX_LEV / entry), feeIn = qty * entry * C.FEE; if (!(qty > 0)) continue;
+        balance -= feeIn; dcPnl -= feeIn; feeSum += feeIn; dcOpen.push({ coin: r.coin, dir: d > 0 ? 'LONG' : 'SHORT', entry, qty, r: stop, sl: entry - d * stop, feeIn, fund: 0, openedAt: T, lastCheck: T });
+      }
+    };
+    dcEntries();
+    const cands = rows.filter(r => r.dir && !open.some(p => p.coin === r.coin) && !dcOpen.some(p => p.coin === r.coin) && (cooldown[r.coin] || 0) <= T)
       .sort((a, b) => (S.brSort ? br[b.dir] - br[a.dir] : 0) || (S.brLone ? (br[a.dir] < S.brLone ? 0 : 1) - (br[b.dir] < S.brLone ? 0 : 1) : 0)
         || (S.qSort ? qOf(b) - qOf(a) || volOf(b) - volOf(a) : 0)
         || (S.rsSort ? rsOf(b) - rsOf(a) : 0) || Math.max(b.longs, b.shorts) - Math.max(a.longs, a.shorts)
@@ -583,6 +633,8 @@ function run(S, { from, to }) {
     }
   }
   for (const p of [...open]) close(p, slice(p.coin, '5m', to, 1)[0].c, 'test sonu', to);
+  for (const p of [...dcOpen]) dcFill(p, slice(p.coin, '5m', to, 1)[0].c, 'test sonu', to);
+  trades.push(...dcTr);
   const wins = trades.filter(t => t.pnl > 0), losses = trades.filter(t => t.pnl <= 0);
   const gw = wins.reduce((a, t) => a + t.pnl, 0), gl = -losses.reduce((a, t) => a + t.pnl, 0);
   const sumR = trades.reduce((a, t) => a + t.R, 0);
@@ -801,6 +853,13 @@ function run(S, { from, to }) {
     // Research 48: SHORT only while futures takers are net sellers (hours h, ratio below max); w = risk by the ratio, x = more risk on the fewer trades
     const x48 = { tk95: { h: 4, max: 0.95 }, tk90: { h: 4, max: 0.9 }, tk100: { h: 4, max: 1 }, tk95a: { h: 1, max: 0.95 }, tk95b: { h: 12, max: 0.95 }, tkw: { h: 4, w: [1.6, 1.2, 0.5] }, tk95r: { h: 4, max: 0.95, x: 1.8 } };
     for (const k in x48) V[`${pre}s20${k}`] = { ...s20, tk: x48[k] };
+    // Research 53: SHORT signals (70% of the risk) + breakouts in the market's own direction (5 x 0.35%) in one account
+    const gs = { ...s20, gb: { pct: 0.03, h: 24, risk: 0.5 } }, dc = { n: 60, a: 2.5, top: 30, mo: 5, risk: 0.0035, maxStop: 0.15, mkt: { n: 120, med: true } }, two = (x = {}, rs = 0.7) => ({ ...gs, risk: s20.risk * rs, dc: { ...dc, ...x } });
+    V[`${pre}P1`] = two(); V[`${pre}P2`] = two({ keep: true }); V[`${pre}P3`] = two({ keep: true, full: true }); V[`${pre}PF`] = two({ keep: true, mkt: { n: 90 } });
+    V[`${pre}P5`] = two({ keep: true, risk: 0.005 }, 0.5); V[`${pre}P0`] = two({ keep: true, mkt: null });
+    const own = (x = {}, pct = 0.021, rs = 0.7) => ({ ...two({ keep: true, full: true, ...x }, rs), gb: { pct, h: 24, risk: 0.5, own: true } });
+    V[`${pre}PD`] = { ...s20, gb: null, noShort: true, noLong: true, dc: { ...dc, risk: 0.01, keep: true, full: true } };
+    V[`${pre}P6`] = own(); V[`${pre}P7`] = own({}, 0.03); V[`${pre}PF6`] = own({ mkt: { n: 90 } }); V[`${pre}P6b`] = own({ a: 3 });
     // Research 52 (user: the bot should keep trading): after the guard's trigger go on with smaller positions instead of a pause (c = closes all, k = keeps the open ones)
     for (const [k, g] of [['gs', { risk: 0.5 }], ['gs25', { risk: 0.25 }], ['gk', { risk: 0.5, keep: true }], ['gk25', { risk: 0.25, keep: true }], ['gc', { h: 0 }]]) V[`${pre}s20${k}`] = { ...s20, gb: { pct: 0.03, h: 24, ...g } };
     // Research 50: both weak signs at once, only as a split of the same total risk (no trade is skipped)

@@ -9,6 +9,9 @@ Sonuçlar ve kararlar `NOTLAR.md`'de. Burada sadece veri, komutlar ve ölçütle
 | 9 uzun geçmiş | `bn/bull21 crash21 luna22 ftx22 calm23 bull24 aug24 chop25 oct25` | büyük olaylara göre seçildi (Araştırma 37), ~60 gün, para akışı yok |
 | 7 eski | `d3 dall d4 d5 d90 d6 w/w1` | d3, dall, d6, w1'de para akışı var; d6 ve w1 beşer kaydırılmış 24 günlük pencere; w1 = 150 OKX coini (17 Kas–22 Ara), canlıya en yakını |
 
+- **Kesintisiz geçmiş (Araştırma 54):** Binance vadelinin bütün USDT coinleri, listeden kalkanlar dahil, 4 saatlik mum + fonlama, Ocak 2020 – 22 Ara 2026: `python3 -I scripts/fetch-long.py list|get|build` → `long/<COIN>.npz`; `python3 scripts/r54/xs54.py build` → `long/panel.npz`. Günlük/haftalık kurallar için (saniyeler sürer), `scripts/r54/`: `xs54.py` (P = günlük panel, `ls`, `sim`, `line`), `combo54.py` (43 dönemde s20gs eğrileriyle karıştır: `curves`, `table`), `okx54.py` + `okxd.mjs` (OKX günlük mumları). 2026'daki hisse/altın kontratlarını `drop_tradfi` çıkarır (OKX enstrüman listesi `okxinst/i.json` gerekir). İş klasörü `SCRATCH` değişkeni.
+- Geniş setler: `bn/x2404 x2405 x2409 x2410 x2412 x2502 x2504 x2506 x2511 x2601 x2603 x2604` (150 coin, canlıdaki gibi; Araştırma 46).
+- Binance "metrics" arşivi (5 dk: açık pozisyon, uzun/kısa oranları, alıcı/satıcı; Aralık 2021'den beri) setlerde `<COIN>_met.json`; OKX sadece son 30 günü veriyor.
 - Bütün setler artık görüldü. Yeni bir fikrin temiz sınavı: yeni günler (`w2`, ~29 Aralık'tan sonra) ve henüz indirilmemiş aylar (2020, daha az coin; arşivde olup olmadığına bak).
 - Yeni dönem: `python3 -I scripts/fetch-binance.py <ad> <başlangıç YYYY-AA-GG> <bitiş> [60] [25]` → `bn/<ad>` + `bn/<ad>.meta.json` (`days` = test günü).
 - Geniş set yenileme (~haftada bir): `node fetchW1.mjs w2 150 35`, sonra `node fetchFlow.mjs w/w2 36` ve `node fetchOvol.mjs w/w2 <başlangıçtan 10 gün önce>`.
@@ -24,8 +27,10 @@ Sonuçlar ve kararlar `NOTLAR.md`'de. Burada sadece veri, komutlar ve ölçütle
 - Kaydırılmış pencere + tohum: `SEEDS=5 PAR=4 node scripts/windows.mjs w/w1 24 0.125,2.125,4.125,6.125,8.125 <taban> <varyantlar>` (d6: `d6 24 0,2,4,6,8`).
 - İşlem listesi ve özellikler: `DUMP=<varyant>` (+ `FEAT=1`, lib/meta.js).
 
-## Ölçüt (taban s20)
+## Ölçüt (taban s20gs; canlı toplam = 0.7 × s20gs + sepet)
 - Dönemlerin ≥%70'inde daha iyi, ortalama ≥5 puan, en fazla %10'unda 10 puandan çok kötü, en kötü gün kötüleşmemeli, komşu ayarlar da iyi.
+- "Küçük ama kesin" yol: t ≥ 3, dönemlerin ≥%65'i, iki yarıda da artı, komşular artı, maxDD büyümüyor.
+- Ayrı eğrileri karıştırmak ile tek hesap farklı çıkabilir (koruma ve kasa ortak, Araştırma 53): ikinci taraf ya kendi başına durmalı ya da tek hesapta denenmeli.
 - Önce tahminini yaz (hangi kural, neden iyi olmalı), sonra sonuca bak. Çok sayıda varyant deneyip en iyisini seçmek kendini kandırmaktır: 40 denemenin 1–2'si şansla geçer.
 - Geçen kural önce laboratuvara ayrı defter olarak girer; ana bota 30 kapanan canlı işlemden sonra. Riski artıran değişiklik yok.
 
@@ -33,4 +38,6 @@ Sonuçlar ve kararlar `NOTLAR.md`'de. Burada sadece veri, komutlar ve ölçütle
 - 4 işlemci var: aynı anda en fazla 4 süreç. Uzun işleri arka planda, sonunda işaret dosyasıyla (`touch …/done`) çalıştır.
 - Koşu sürerken kullanılan dosyaları değiştirme; run43.sh bu yüzden kodun kopyasıyla çalışır.
 - İndirilen dosyaları okuyan Python `-I` ile çalışır; betikler indirilen klasörlerin dışında durur.
+- `sum43.py` karşılaştırma tabanını aynı klasörde ister. EQ eğrileri saatlik.
+- Bir özelliği dönem içinde sıralama: geleceği görür (Araştırma 47).
 - Tek dönemlik fark ±8–12 puan şans olabilir (Araştırma 31).
