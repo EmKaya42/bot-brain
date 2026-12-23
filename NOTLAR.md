@@ -1409,4 +1409,4 @@ Soru: SHORT sinyallerinden bağımsız kazanan bir taraf var mı? Bunun için ke
 
 **Canlıda (lib/basket.js):** `BASKET.share 0.5` (LONG %25 + SHORT %25), günün ilk kontrolünde (~00:10 UTC) ayarlanır, fark kadar alınıp satılır, OKX'in gerçekleşen fonlaması işlenir, bir günde %40 ters giden coin kapatılır. Kayıtları ayrı (`st.basket`): işlem sayısına, öğrenmeye, 40 işlemlik kurala girmez. İşlem başı risk 0.0025 → 0.00175; koruma sadece sinyal tarafına bakar ve eşiği %2,1 (= %3 × 0.7). Kod Python araştırmasıyla karşılaştırıldı (`scripts/basket-test.mjs`): ağırlık farkı 0, günlük sonuç korelasyonu 0.9997. `BASKET: null` sepeti kapatır.
 **Takip:** 60 günde sepetin sonucu (hist) ve günlük gidişi; testteki en kötü 55 günlük pencere canlı büyüklükte −%7. Bunun altına inerse yeniden bakılır.
-
+**İlk canlı kontrol (23 Ara 14:40 UTC):** hatasız, ~31 sn. Sepet açıldı: 19 LONG (LTC, HYPE, PEPE, VVV …) ve 18 SHORT (NEAR, PENGU, XRP, OP …), her taraf 240 $, maliyet 0,24 $. Aynı kontrolde yarım büyüklükte iki SHORT sinyali girdi (FET, ZRO). Hesap 960,74 $; karşılaştırmanın başlangıcı bu.

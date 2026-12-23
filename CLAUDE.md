@@ -32,7 +32,7 @@ Claude Code bu dosyayı her oturumun başında kendiliğinden okur. Ayrıntılı
 - Commit: `git -c user.name=Claude -c user.email=noreply@anthropic.com`.
 
 ## Durumu okuma
-- `https://bot-brain-ruby.vercel.app/api/state?tick=0` (Vercel MCP `web_fetch_vercel_url` ile). JSON'da durum `text` alanının içinde.
+- `https://bot-brain-ruby.vercel.app/api/state?tick=0&r=<sayı>` (Vercel MCP `web_fetch_vercel_url` ile). Özet: `python3 -I scripts/durum.py <kaydedilen dosya> [ana sayfanın kaydı]` (hesap, açık işlemler, sepet, son olaylar, laboratuvar; ikinci dosya verilirse canlı sayfa = repo mu).
 
 ## Laboratuvardan ana bota terfi
 - En az 30 kapanmış işlem. Riski kendiliğinden artırma (20 × %0.5 geçmişte daha kötü, Araştırma 39) · karar ölçütüne kötü gün de bakılır (Araştırma 32) · lev, ctrl ve x2'yi geçmeli.
