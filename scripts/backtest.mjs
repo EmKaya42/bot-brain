@@ -266,6 +266,7 @@ function run(S, { from, to }) {
   let balance = C.START, peak = C.START, maxDD = 0, feeSum = 0, swaps = 0, dayKey = -1, dayStart = C.START, blocked = 0, dayHit = false, regimeBars = 0;
   const open = [], trades = [], cooldown = {}, stopRule = {}, brHist = new Map();
   let worstDay = 0, pauseUntil = 0; const rollEq = [], btcBlock = { LONG: 0, SHORT: 0 };   // Research 32
+  const eqs = [];   // Research 35: hourly [time, equity] for EQOUT
   // maker = a resting limit order (take-profit, partial): maker fee, no slippage. Entry fee is p.feeIn (taker unless a limit entry).
   const fill = (p, price, qty, maker = false) => {
     const d = p.dir === 'LONG' ? 1 : -1, f = maker ? price : price * (1 - d * C.SLIP);
@@ -319,6 +320,7 @@ function run(S, { from, to }) {
     }
     const equity = balance + open.reduce((a, p) => { const r = rows.find(x => x.coin === p.coin); if (!r) return a; return a + (p.dir === 'LONG' ? 1 : -1) * (r.price - p.entry) * p.qty; }, 0);
     peak = Math.max(peak, equity); maxDD = Math.max(maxDD, (peak - equity) / peak * 100);
+    if (T % 3.6e6 === 0) eqs.push([T, +equity.toFixed(2)]);
     // daily loss limit (UTC day): no new entries once the day's loss reaches S.dayLoss of the day's starting equity
     const dk = Math.floor(T / 864e5);
     if (dk !== dayKey) { dayKey = dk; dayStart = equity; dayHit = false; }
@@ -477,7 +479,7 @@ function run(S, { from, to }) {
     pnlPct: +((balance - C.START) / C.START * 100).toFixed(2), maxDD: +maxDD.toFixed(1), worstDay: +(worstDay * 100).toFixed(1),
     pf: gl ? +(gw / gl).toFixed(2) : null, avgR: trades.length ? +(sumR / trades.length).toFixed(3) : 0,
     longR: +longs.reduce((a, t) => a + t.R, 0).toFixed(1), shortR: +shorts.reduce((a, t) => a + t.R, 0).toFixed(1),
-    fees: +feeSum.toFixed(1), swaps, blocked, regimeBars,
+    fees: +feeSum.toFixed(1), swaps, blocked, regimeBars, eqs,
     chopR: +trades.filter(t => t.choppy).reduce((a, t) => a + t.R, 0).toFixed(1), chopN: trades.filter(t => t.choppy).length,
     swapR: +trades.filter(t => t.why === 'zayıf pozisyon değiştirildi').reduce((a, t) => a + t.R, 0).toFixed(1),
     list: trades,
@@ -609,6 +611,12 @@ function run(S, { from, to }) {
   for (const [pre, b] of [['P', V.P], ['PB', V.PB], ['PU', V.PU]]) { V[`${pre}q`] = { ...b, qSort: true }; V[`${pre}v`] = { ...b, volSort: true }; }
   // ... and the open lab ideas (tp25: target 2.5R, n30: only the 30 most traded coins) on the protected live settings, seeded and in live order
   for (const [pre, b] of [['P', V.P], ['Pq', V.Pq]]) { V[`${pre}tp25`] = { ...b, tpR: 2.5 }; V[`${pre}n30`] = { ...b, vol: { n: 30 } }; }
+  // Research 35: the same at 2% risk (day limit 4%, same 3%/24h guard), and the no-flow versions for the old sets d4, d5, d90 (N = n7t15)
+  V.P2 = { ...V.P, risk: 0.02, dayLoss: 0.04 }; V.P2q = { ...V.Pq, risk: 0.02, dayLoss: 0.04 };
+  V.Nq = { ...V.n7t15, risk: 0.01, dayLoss: 0.02, gb: { pct: 0.03, h: 24 }, qSort: true }; V.N2q = { ...V.Nq, risk: 0.02, dayLoss: 0.04 };
+  // ... and 2% risk with the guard scaled up (4/5/6% below the 24h high), since at 2% the 3% guard fires about twice as often
+  for (const x of [4, 5, 6]) { V[`P2q${x}`] = { ...V.P2q, gb: { pct: x / 100, h: 24 } }; V[`N2q${x}`] = { ...V.N2q, gb: { pct: x / 100, h: 24 } }; }
+  V.P2g4 = { ...V.P2, gb: { pct: 0.04, h: 24 } };   // seeded 2% with the 4% guard
   Object.assign(VARIANTS, V);
 }
 
@@ -626,5 +634,6 @@ for (const n of names) {
   const r = run(S, { from: start, to }), skip = { pnlPct: '-' };
   const a = process.env.NOHALF ? skip : run(S, { from: start, to: half }), b = process.env.NOHALF ? skip : run(S, { from: half, to });
   console.log(n.padEnd(13), String(r.trades).padStart(5), String(r.win).padStart(6), String(r.pnlPct).padStart(7), String(r.maxDD).padStart(6), String(r.pf).padStart(6), String(r.avgR).padStart(7), String(r.longR).padStart(6), String(r.shortR).padStart(6), String(r.fees).padStart(6), `${r.swaps}(${r.swapR})`.padStart(9), '|', String(a.pnlPct).padStart(9), String(b.pnlPct).padStart(10), String(r.worstDay).padStart(7), S.regime ? `| yatay ${r.chopN} işlem ${r.chopR}R (ort ${r.chopN ? (r.chopR / r.chopN).toFixed(2) : '-'}) · diğer ${r.trades - r.chopN} işlem ${+(r.avgR * r.trades - r.chopR).toFixed(1)}R` : '');
+  if (process.env.EQOUT) fs.writeFileSync(`${process.env.EQOUT}_${n}.json`, JSON.stringify(r.eqs));   // Research 35: hourly equity, for scripts/combine-eq.mjs
   if (process.env.DUMP === n) fs.writeFileSync(`${dir}/../trades_${dir.replace(/\/$/, "").split("/").pop()}_${n}.json`, JSON.stringify(r.list, null, 1));
 }

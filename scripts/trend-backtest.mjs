@@ -61,7 +61,7 @@ function signal(V, k, end) {
 
 function run(V, from, to) {
   let bal = C.START, peak = bal, maxDD = 0, dayKey = -1, dayStart = bal, worstDay = 0, fees = 0, fundSum = 0;
-  const open = [], trades = [];
+  const open = [], trades = [], eqs = [];   // eqs: hourly [time, equity] for EQOUT (Research 35)
   const fill = (p, px, why, T) => {
     const d = p.dir === 'LONG' ? 1 : -1, f = px * (1 - d * C.SLIP), fee = p.qty * f * C.FEE;
     const pnl = d * (f - p.entry) * p.qty - fee; bal += pnl; fees += fee;
@@ -116,10 +116,11 @@ function run(V, from, to) {
     peak = Math.max(peak, eq); maxDD = Math.max(maxDD, (peak - eq) / peak * 100);
     const dk = Math.floor(T / 864e5); if (dk !== dayKey) { dayKey = dk; dayStart = eq; }
     worstDay = Math.min(worstDay, (eq - dayStart) / dayStart * 100);
+    eqs.push([T, +eq.toFixed(2)]);
   }
   for (const p of [...open]) { const px = lastPx(p.coin, Math.floor(to / H) * H); if (px != null) fill(p, px, 'test sonu', to); }
   const wins = trades.filter(t => t.pnl > 0).length;
-  return { n: trades.length, win: trades.length ? Math.round(wins / trades.length * 100) : 0, pnl: +((bal - C.START) / C.START * 100).toFixed(2), dd: +maxDD.toFixed(1), wd: +worstDay.toFixed(1), fees: +fees.toFixed(1), fund: +fundSum.toFixed(1),
+  return { eqs, n: trades.length, win: trades.length ? Math.round(wins / trades.length * 100) : 0, pnl: +((bal - C.START) / C.START * 100).toFixed(2), dd: +maxDD.toFixed(1), wd: +worstDay.toFixed(1), fees: +fees.toFixed(1), fund: +fundSum.toFixed(1),
     longR: +trades.filter(t => t.dir === 'LONG').reduce((a, t) => a + t.R, 0).toFixed(1), shortR: +trades.filter(t => t.dir === 'SHORT').reduce((a, t) => a + t.R, 0).toFixed(1) };
 }
 
@@ -143,6 +144,7 @@ console.log('varyant'.padEnd(10), offsets.map(o => String(o).padStart(7)).join('
 for (const n of names) {
   const V = VARIANTS[n]; if (!V) { console.log(n, 'yok'); continue; }
   const rs = offsets.map(o => { const to = END - o * 864e5; return run(V, to - days * 864e5, to); });
+  if (process.env.EQOUT) rs.forEach((r, i) => fs.writeFileSync(`${process.env.EQOUT}_${offsets[i]}_${n}.json`, JSON.stringify(r.eqs)));   // Research 35
   const m = a => a.reduce((x, y) => x + y, 0) / a.length;
   console.log(n.padEnd(10), rs.map(r => String(r.pnl).padStart(7)).join(''), ' |', m(rs.map(r => r.pnl)).toFixed(1).padStart(5), m(rs.map(r => r.dd)).toFixed(1).padStart(9),
     `${m(rs.map(r => r.wd)).toFixed(1)}/${Math.min(...rs.map(r => r.wd)).toFixed(1)}`.padStart(16), String(Math.round(m(rs.map(r => r.n)))).padStart(6), String(Math.round(m(rs.map(r => r.win)))).padStart(8),

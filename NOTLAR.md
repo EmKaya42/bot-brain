@@ -1094,3 +1094,34 @@ Araştırma 34 (b): laboratuvardaki iki eski fikir korumalı tabanla yeniden (ta
 | en hacimli 30 coin (top30) | +4.0, 14/25 | −13.1, 6/25 | −15.5, 0/5 | −0.9, 2/5 |
 - İkisi de ölçütü geçmiyor → `tp25` ve `top30` defterleri ZAYIF (Araştırma 20/23 ve 21'deki iyi sonuçlar alfabetik sıradan ve korumasız tabandanmış). Defterler silinmedi; 30 işlemde yine bakılır ama terfi beklenmiyor.
 - Canlı sırayla brx25: 150 coinde ±0 (2/5), 60 coinde +11.1 (5/5); brup: +3.9 (3/5) ve +25.1 (5/5).
+
+## Araştırma 35: ana bot + 10 günlük kırılım birlikte, ve %2 risk (23 Ara)
+Araç: `backtest.mjs` ve `trend-backtest.mjs`'e `EQOUT=<önek>` (saatlik hesap değeri dosyası), `scripts/combine-eq.mjs` (iki eğriyi birleştirir; "yarı yarıya" = paranın yarısı her birinde, yani ikisi de %0.5 risk; "ikisi tam" = ikisi de %1 risk tek hesapta). Ana bot = korumalı canlı kurallar, canlı sıra (Pq; akış verisi olmayan d4/d5/d90'da Nq), kırılım = dc60t30s15 (laboratuvardaki dc60).
+
+Soru 1: kırılım kuralı ana botla birlikte düşüşü azaltır mı? Saatlik eğriden K/Z % · maxDD % · en kötü gün %, ve iki defterin günlük getiri korelasyonu:
+| set | ana bot | kırılım | yarı yarıya | ikisi tam | korelasyon |
+|---|---|---|---|---|---|
+| w1 (150 coin, 5 pencere ort.) | 31.6 · 7.4 · −4.5 | 16.3 · 8.8 · −3.7 | 24.0 · 6.0 · −3.5 | 47.9 · 10.9 · −7.1 | 0.77 |
+| d6 (60 coin, 5 pencere ort.) | 28.5 · 8.8 · −3.2 | 9.5 · 9.7 · −4.5 | 19.0 · 7.7 · −3.0 | 38.0 · 12.9 · −5.9 | 0.58 |
+| d3 (58 gün) | 39.7 · 11.5 · −3.1 | 6.1 · 13.5 · −4.5 | 22.9 · 9.6 · −2.7 | 45.8 · 19.2 · −5.6 | 0.61 |
+| dall (56 gün) | 45.8 · 11.9 · −3.1 | 5.7 · 13.6 · −4.5 | 25.8 · 12.5 · −2.7 | 51.5 · 24.0 · −5.4 | 0.63 |
+| d4 (58 gün) | −23.9 · 28.4 · −3.6 | 22.6 · 11.7 · −4.6 | −0.7 · 13.3 · −4.2 | −1.4 · 24.1 · −8.0 | 0.41 |
+| d5 (58 gün) | −14.0 · 24.6 · −3.2 | −19.1 · 26.5 · −3.7 | −16.5 · 22.7 · −3.0 | −33.1 · 44.5 · −6.7 | 0.16 |
+| d90 (88 gün) | 29.5 · 13.0 · −3.1 | 15.5 · 15.4 · −5.7 | 22.5 · 14.0 · −3.9 | 45.0 · 25.8 · −7.4 | 0.68 |
+- İkisi de trend takip ediyor: trendli dönemlerde günlük getirileri çok benzer (0.6–0.8). Yarı yarıya düşüşü 3 sette %12–19 azaltıyor, 2 sette artırıyor; kâr 5 sette %24–50 düşüyor; sadece d4'te (ana botun kaybettiği dönem) çok iyi. Ölçüt (düşüş ≥%20 azalsın, kâr çok düşmesin) tutmadı → "birlikte" defteri eklenmedi; dc60 laboratuvarda ayrı defter olarak devam.
+- İkisi tam, %2 riskli ana bottan (aşağıda %2 + %3) 7 setin 7'sinde daha kârlı, düşüş 4/7'de daha küçük, ama en kötü gün 7/7'de daha kötü (kırılımda koruma yok). İleride kârı artırmanın bir yolu olabilir; ancak dc60 canlıda 30 işlemde kendini kanıtlarsa ve ortak koruma ile.
+
+Soru 2 (kullanıcıya soruldu: risk %2'ye dönsün mü?): %2 risk + günlük limit %4, koruma %3/4/5/6 (24 saat). Canlı sırayla, 15 dk'lık sonuçlar, K/Z % · maxDD % · en kötü gün % (w1/d6: 5 pencere ort., kötü gün pencerelerin en kötüsü):
+| set | %1 + %3 (şimdiki) | %2 + %3 | %2 + %4 | %2 + %5 | %2 + %6 |
+|---|---|---|---|---|---|
+| w1 | 31.5 · 8.0 · −4.5 | 31.6 · 18.7 · −4.7 | 37.4 · 14.5 · −5.5 | 12.4 · 25.6 · −5.9 | 60.2 · 17.8 · −9.0 |
+| d6 | 28.5 · 10.2 · −3.2 | 30.3 · 13.3 · −4.3 | 111.8 · 10.7 · −4.9 | 74.0 · 18.9 · −6.3 | 67.5 · 18.9 · −6.3 |
+| d3 | 39.7 · 11.5 · −3.1 | 25.3 · 17.1 · −5.2 | 159.4 · 14.9 · −4.5 | 139.2 · 33.1 · −5.5 | 70.3 · 26.5 · −6.1 |
+| dall | 45.8 · 12.5 · −3.1 | 47.0 · 23.2 · −4.3 | 100.3 · 17.4 · −5.2 | 131.6 · 26.1 · −5.3 | 125.3 · 24.4 · −6.1 |
+| d4 | −23.9 · 28.8 · −3.6 | −35.2 · 40.1 · −5.6 | −23.8 · 37.1 · −6.4 | −46.1 · 52.7 · −8.2 | −44.2 · 50.5 · −7.2 |
+| d5 | −14.3 · 25.0 · −3.2 | −47.1 · 49.9 · −5.1 | −40.3 · 42.8 · −5.0 | −23.4 · 41.7 · −5.7 | −26.6 · 42.6 · −7.5 |
+| d90 | 29.5 · 13.4 · −3.1 | −26.0 · 31.1 · −4.6 | 31.3 · 30.4 · −6.3 | 70.7 · 25.1 · −6.3 | 59.8 · 26.8 · −6.3 |
+Tohumlu kontrol (5 pencere × 5 tohum, taban %1 + %3): 150 coinde %2 + %3 +3.2 (12/25, maxDD 17.8 / 10.7, kötü gün −5.3 / −4.5), %2 + %4 −0.5 (12/25, maxDD 21.7, kötü gün −6.5); 60 coinde %2 + %3 −3.5 (8/25), %2 + %4 +77.6 (25/25, maxDD 11.1 / 8.2, kötü gün −4.9 / −3.8).
+- %2 + %3 koruma kötü: %2 riskte 1–2 zarar korumayı tetikliyor, işlem sayısı %35–40 düşüyor; kâr %1 ile aynı veya çok kötü (d5 −47, d90 −26), düşüş iki katı.
+- %2 + %4: 60 coinde ve d3/dall'da kâr çok daha fazla, ama canlıya en yakın 150 coinde kazanç yok (canlı sırayla +6, tohumlu −0.5), yatayda zarar daha büyük (d5 −40 / −14), düşüş 1.5–2 kat, en kötü gün −%4.5…−6.5 (şimdi −%3…−4.5). %5 ve %6 %4'ten kötü; sonuçlar pencere başına ±50 puan oynuyor (yol bağımlı).
+- Karar: risk %1'de kalıyor (kullanıcının cevabı bekleniyor). Kullanıcı %2 derse koruma da %4'e çıkar (RISK 0.02, DAY_LOSS 0.04, GIVEBACK {pct 0.04, h 24}); %3 korumayla %2 yapılmaz.
