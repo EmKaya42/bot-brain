@@ -21,6 +21,8 @@ for (const c of coins) {
   I1[c] = new Map(K1[c].map((b, i) => [b.t, i]));
 }
 const H = 3.6e6, H4 = 4 * H;
+// Research 38: a coin whose 1H candles end before the others' was delisted (LUNA in May 2022): its open position settles at its last close
+const LAST1 = Object.fromEntries(coins.map(c => [c, K1[c].length ? K1[c][K1[c].length - 1].t + H : 0]));
 const btc15 = JSON.parse(fs.readFileSync(`${set}/${coins.includes('BTC') ? 'BTC' : coins[0]}_15m.json`));
 const END = btc15[btc15.length - 1].t + 15 * 6e4;   // the same window ends as scripts/backtest.mjs (OFFSET days before the data end)
 
@@ -61,6 +63,7 @@ function signal(V, k, end) {
 
 function run(V, from, to) {
   let bal = C.START, peak = bal, maxDD = 0, dayKey = -1, dayStart = bal, worstDay = 0, fees = 0, fundSum = 0;
+  let pauseUntil = 0, guards = 0, dayStop = false, dlKey = -1, dlStart = bal; const roll = [];   // Research 38: V.gb { pct, h } and V.dayLoss, as in the live bot
   const open = [], trades = [], eqs = [];   // eqs: hourly [time, equity] for EQOUT (Research 35)
   const fill = (p, px, why, T) => {
     const d = p.dir === 'LONG' ? 1 : -1, f = px * (1 - d * C.SLIP), fee = p.qty * f * C.FEE;
@@ -81,6 +84,22 @@ function run(V, from, to) {
       const f = fundAt(p.coin, T), px = lastPx(p.coin, T); if (f == null || px == null) continue;
       const pay = (p.dir === 'LONG' ? 1 : -1) * f * p.qty * px; bal -= pay; p.fund += pay; fundSum += pay;
     }
+    for (const p of [...open]) if (LAST1[p.coin] < T - H) fill(p, K1[p.coin][K1[p.coin].length - 1].c, 'listeden çıktı', T);
+    if (V.gb || V.dayLoss) {
+      const eqNow = bal + open.reduce((s, p) => { const px = lastPx(p.coin, T); return px == null ? s : s + (p.dir === 'LONG' ? 1 : -1) * (px - p.entry) * p.qty; }, 0);
+      const dk = Math.floor(T / 864e5); if (dk !== dlKey) { dlKey = dk; dlStart = eqNow; dayStop = false; }
+      if (V.dayLoss && eqNow - dlStart <= -V.dayLoss * dlStart) dayStop = true;   // no new entries until the next UTC day
+      if (V.gb) {   // equity pct below its 24h high → close all, no entries for h hours (scripts/backtest.mjs S.gb)
+        roll.push({ T, eq: eqNow }); while (roll.length && roll[0].T < T - 864e5) roll.shift();
+        const hi = roll.reduce((a, x) => Math.max(a, x.eq), 0);
+        if (V.gb.keep) {   // gb.keep: only pause new entries while below (and h hours after); the open positions keep their own stops
+          if (eqNow < hi * (1 - V.gb.pct)) { if (T >= pauseUntil) guards++; pauseUntil = T + V.gb.h * H; }
+        } else if (open.length && eqNow < hi * (1 - V.gb.pct)) {
+          for (const p of [...open]) { const px = lastPx(p.coin, T); if (px != null) fill(p, px, 'koruma', T); }
+          pauseUntil = T + V.gb.h * H; guards++; roll.length = 0; roll.push({ T, eq: bal });
+        }
+      }
+    }
     // 2. on 4H closes: trail the stops, exit on an opposite signal, open new positions
     if (T % H4 === 0) {
       const sigs = {};
@@ -91,7 +110,7 @@ function run(V, from, to) {
         const sg = (sigs[p.coin] = signal(V, k, end));
         if (V.flipExit && sg.s === (p.dir === 'LONG' ? -1 : 1)) fill(p, cl, 'sinyal döndü', T);
       }
-      const uni = topN(T, V.top), cand = [];
+      const uni = (T < pauseUntil || dayStop) ? [] : topN(T, V.top), cand = [];
       for (const c of uni) {
         if (open.some(p => p.coin === c)) continue;
         const k = K4[c], end = upto4(c, T); if (end < 30 || k[end - 1].t + H4 !== T) continue;
@@ -120,7 +139,7 @@ function run(V, from, to) {
   }
   for (const p of [...open]) { const px = lastPx(p.coin, Math.floor(to / H) * H); if (px != null) fill(p, px, 'test sonu', to); }
   const wins = trades.filter(t => t.pnl > 0).length;
-  return { eqs, n: trades.length, win: trades.length ? Math.round(wins / trades.length * 100) : 0, pnl: +((bal - C.START) / C.START * 100).toFixed(2), dd: +maxDD.toFixed(1), wd: +worstDay.toFixed(1), fees: +fees.toFixed(1), fund: +fundSum.toFixed(1),
+  return { eqs, n: trades.length, win: trades.length ? Math.round(wins / trades.length * 100) : 0, pnl: +((bal - C.START) / C.START * 100).toFixed(2), dd: +maxDD.toFixed(1), wd: +worstDay.toFixed(1), fees: +fees.toFixed(1), fund: +fundSum.toFixed(1), guards,
     longR: +trades.filter(t => t.dir === 'LONG').reduce((a, t) => a + t.R, 0).toFixed(1), shortR: +trades.filter(t => t.dir === 'SHORT').reduce((a, t) => a + t.R, 0).toFixed(1) };
 }
 
@@ -138,9 +157,16 @@ const VARIANTS = {
   dc60t20: { ...base, sig: 'dc', n: 60, top: 20 }, dc60t40: { ...base, sig: 'dc', n: 60, top: 40 }, dc48t30: { ...base, sig: 'dc', n: 48, top: 30 }, dc72t30: { ...base, sig: 'dc', n: 72, top: 30 },
   dc60t30a2: { ...base, sig: 'dc', n: 60, top: 30, a: 2 }, dc60t30a3: { ...base, sig: 'dc', n: 60, top: 30, a: 3 }, dc60t30m3: { ...base, sig: 'dc', n: 60, top: 30, mo: 3 }, dc60t30m8: { ...base, sig: 'dc', n: 60, top: 30, mo: 8 },
 };
+// Research 38 (23 Dec 2026): the lab rule dc60t30s15 (D) with the live bot's guards, and its neighbours with the 15% stop cap
+{ const D = VARIANTS.dc60t30s15; Object.assign(VARIANTS, {
+  D, Dg3: { ...D, gb: { pct: 0.03, h: 24 } }, Dg4: { ...D, gb: { pct: 0.04, h: 24 } }, Dg5: { ...D, gb: { pct: 0.05, h: 24 } }, Dg3h12: { ...D, gb: { pct: 0.03, h: 12 } },
+  Dd2: { ...D, dayLoss: 0.02 }, Da2: { ...D, a: 2 }, Da3: { ...D, a: 3 }, Dt20: { ...D, top: 20 }, Dt40: { ...D, top: 40 },
+  Dm3: { ...D, mo: 3 }, Dm7: { ...D, mo: 7 }, Dr05: { ...D, risk: 0.005 }, Dn48: { ...D, n: 48 }, Dn72: { ...D, n: 72 },
+  Dp3: { ...D, gb: { pct: 0.03, h: 24, keep: true } }, Dp3h12: { ...D, gb: { pct: 0.03, h: 12, keep: true } }, Dp4: { ...D, gb: { pct: 0.04, h: 24, keep: true } },
+  Dg3h6: { ...D, gb: { pct: 0.03, h: 6 } }, Dg4h12: { ...D, gb: { pct: 0.04, h: 12 } } }); }
 const names = want.length ? want : Object.keys(VARIANTS);
 console.log(`set ${set} · ${days} gün · pencereler ${offsets.join(' ')} · ${coins.length} coin · 4s mumlarla trend kuralları (Araştırma 33)`);
-console.log('varyant'.padEnd(10), offsets.map(o => String(o).padStart(7)).join(''), ' |  ort.  ort.maxDD  kötü gün ort/en  işlem  kazanç%  longR shortR fonlama');
+console.log('varyant'.padEnd(10), offsets.map(o => String(o).padStart(7)).join(''), ' |  ort.  ort.maxDD  kötü gün ort/en  işlem  kazanç%  longR shortR fonlama koruma');
 for (const n of names) {
   const V = VARIANTS[n]; if (!V) { console.log(n, 'yok'); continue; }
   const rs = offsets.map(o => { const to = END - o * 864e5; return run(V, to - days * 864e5, to); });
@@ -148,5 +174,5 @@ for (const n of names) {
   const m = a => a.reduce((x, y) => x + y, 0) / a.length;
   console.log(n.padEnd(10), rs.map(r => String(r.pnl).padStart(7)).join(''), ' |', m(rs.map(r => r.pnl)).toFixed(1).padStart(5), m(rs.map(r => r.dd)).toFixed(1).padStart(9),
     `${m(rs.map(r => r.wd)).toFixed(1)}/${Math.min(...rs.map(r => r.wd)).toFixed(1)}`.padStart(16), String(Math.round(m(rs.map(r => r.n)))).padStart(6), String(Math.round(m(rs.map(r => r.win)))).padStart(8),
-    m(rs.map(r => r.longR)).toFixed(1).padStart(6), m(rs.map(r => r.shortR)).toFixed(1).padStart(6), m(rs.map(r => r.fund)).toFixed(1).padStart(7));
+    m(rs.map(r => r.longR)).toFixed(1).padStart(6), m(rs.map(r => r.shortR)).toFixed(1).padStart(6), m(rs.map(r => r.fund)).toFixed(1).padStart(7), m(rs.map(r => r.guards)).toFixed(1).padStart(6));
 }

@@ -1183,3 +1183,42 @@ Bulgular:
 - Karar: canlı kurallarda değişiklik yok (risk %1 ve koruma %3 kalıyor). Sıradaki Araştırma 38 = dc60'ı güçlendirme ve ana bota geçiş ölçütü (dc60 + %3/24 saat koruma, ATR çarpanı, coin sayısı, pozisyon sayısı, ana bot + dc60 hesap payı; 16 sette). Oynaklığa göre risk küçültme Araştırma 39'a kaydı.
 
 Laboratuvar takibi (23 Ara 06:05 UTC): ana bot 993.75 $ (CNPY SHORT +0.6R ile kapandı, AI LONG açık; risk yeniden %1), ctrl 37 işlem 1025.1, max3 31 işlem 1023.2 (ctrl'den −0.2), h0 1063.6, t15 1059.2, lev 1061.1, dc60 978.2 (4 LONG açık, 0 kapanan). dc60 stopları 04:00 mumundan sonra yerinde kaldı: fiyatlar girişin altında, LONG stop aşağı inmez (ör. ZEC kapanış 719.6 − 2.5 ATR = 618 < stop 675) → kod doğru. ic25'in 25 Ara vadeli ETH kelebeği 03:56'da kâr al ile kapandı (+2.21 $; ic25 2 işlem 2 kazanç, 1004.6 $); açık tek opsiyon ic15 ETH 1 Oca vadeli.
+
+
+## Araştırma 38: dc60'ı güçlendirme denemesi (23 Ara)
+Soru: uzun geçmişte en güçlü aday dc60 (10 günlük kırılım, laboratuvar kuralı dc60t30s15 = D) korumasız olduğu için en kötü günü −%4.3…−6.8. Ana botun koruması (24 saatlik zirveden %3 düşüşte hepsini kapat, bekle) veya başka ayarlar onu iyileştiriyor mu?
+Test: `scripts/trend-backtest.mjs`'e eklendi: `gb {pct, h}` (ana botla aynı koruma; `keep: true` = kapatmadan sadece yeni işlem açmamak), `dayLoss` (günlük limit), listeden çıkan coinin açık pozisyonu son fiyattan kapanır (eski sonuçlar değişmedi: w1 +16.2 aynı), çıktıya koruma sayısı sütunu; varyantlar D, Dg*, Dp*, Dd2, Da2/3, Dt20/40, Dm3/7, Dr05, Dn48/72. 16 set: w1 (150 coin, 24 gün × 5 pencere), d6 (24 gün × 5 pencere), d3/dall/d4/d5/d90 (tam dönem 58/56/58/58/88 gün) ve 9 uzun geçmiş seti (tam dönem). Çalıştırma: scratchpad `bt/r38/jobs.txt` + xargs, özet `python3 -I bt/r38an.py`.
+
+| varyant | ort. K/Z | kârda | ort. maxDD | en kötü gün | tabandan iyi | ort. fark | en kötü fark | kötü gün iyi | maxDD küçük |
+|---|---|---|---|---|---|---|---|---|---|
+| D = laboratuvar kuralı (taban) | 10.9 | 13/16 | 15.2 | −6.8 | | | | | |
+| Dg3 = + koruma %3, 24 saat | 12.1 | 13/16 | 12.3 | −4.6 | 9/16 | +1.2 | −29.5 (bull21) | 15/16 | 14/16 |
+| Dg3h12 = + koruma %3, 12 saat | 14.3 | 15/16 | 12.6 | −5.9 | 11/16 | +3.4 | −19.0 (bull24) | 16/16 | 15/16 |
+| Dg3h6 = + koruma %3, 6 saat | 14.1 | 13/16 | 12.6 | −5.6 | 11/16 | +3.3 | −17.7 (crash21) | 16/16 | 13/16 |
+| Dg4 = + koruma %4, 24 saat | 7.6 | 12/16 | 15.2 | −5.4 | 6/16 | −3.3 | −31.9 (bull24) | 13/16 | 9/16 |
+| Dg4h12 = + koruma %4, 12 saat | 9.6 | 11/16 | 14.6 | −5.4 | 8/16 | −1.3 | −19.4 (crash21) | 13/16 | 9/16 |
+| Dg5 = + koruma %5, 24 saat | 12.0 | 12/16 | 14.8 | −5.6 | 7/16 | +1.2 | −21.2 (bull21) | 12/16 | 8/16 |
+| Dp3 = + %3 düşüşte sadece yeni işlem yok (kapatmaz), 24 saat | 9.0 | 12/16 | 15.0 | −5.9 | 9/16 | −1.9 | −22.1 (d4) | 11/16 | 9/16 |
+| Dp3h12 = aynısı 12 saat | 11.5 | 13/16 | 14.3 | −6.7 | 10/16 | +0.6 | −19.4 (d4) | 9/16 | 11/16 |
+| Dp4 = aynısı %4, 24 saat | 11.7 | 11/16 | 14.1 | −6.6 | 9/16 | +0.8 | −15.0 (oct25) | 9/16 | 12/16 |
+| Dd2 = + günlük limit %2 | 9.2 | 13/16 | 15.7 | −7.4 | 6/16 | −1.7 | −11.7 (d4) | 10/16 | 6/16 |
+| Da2 = stop 2 ATR | 9.5 | 11/16 | 20.2 | −7.9 | 8/16 | −1.4 | −19.5 (bull24) | 3/16 | 1/16 |
+| Da3 = stop 3 ATR | 9.3 | 12/16 | 13.7 | −8.0 | 7/16 | −1.6 | −16.2 (bull24) | 11/16 | 11/16 |
+| Dt20 = ilk 20 coin | 10.4 | 12/16 | 15.2 | −7.0 | 7/16 | −0.4 | −14.1 (chop25) | 9/16 | 9/16 |
+| Dt40 = ilk 40 coin | 8.5 | 10/16 | 15.5 | −7.7 | 4/16 | −2.4 | −22.1 (bull21) | 9/16 | 4/16 |
+| Dm3 = en fazla 3 pozisyon | 6.9 | 12/16 | 10.2 | −6.0 | 4/16 | −4.0 | −20.6 (bull21) | 15/16 | 16/16 |
+| Dm7 = en fazla 7 pozisyon | 14.2 | 13/16 | 20.3 | −9.5 | 7/16 | +3.4 | −9.7 (oct25) | 0/16 | 0/16 |
+| Dr05 = risk %0.5 | 5.3 | 13/16 | 8.0 | −3.6 | 3/16 | −5.6 | −35.5 (bull21) | 16/16 | 16/16 |
+| Dn48 = 8 günlük kırılım | 14.4 | 14/16 | 14.7 | −6.9 | 12/16 | +3.6 | −8.1 (w1) | 7/16 | 9/16 |
+| Dn72 = 12 günlük kırılım | 9.5 | 13/16 | 14.9 | −7.0 | 8/16 | −1.4 | −13.8 (oct25) | 11/16 | 9/16 |
+
+Set başına K/Z %: w1 16.2/17.2 · d6 9.4/17.9 · d3 6.1/22.0 · dall 5.6/22.1 · d4 22.5/26.4 · d5 −19.1/−22.6 · d90 15.4/17.1 · bull21 65.2/54.3 · crash21 9.6/0.6 · luna22 −5.4/8.2 · ftx22 4.4/11.1 · calm23 −21.4/1.0 · bull24 32.5/13.5 · aug24 12.1/11.5 · chop25 8.0/13.7 · oct25 12.9/14.7
+
+Bulgular:
+- dc60'ın kendisi 16 setin 13'ünde kârda (ort. +%10.9, maxDD ort. %15.2). Komşu ayarların çoğu da kârlı (10–14/16) ama hiçbiri tabanı tutarlı geçmiyor: ATR 2/3, ilk 20/40 coin, 3/7 pozisyon, 12 günlük kırılım kötü ya da karışık; 8 günlük kırılım 12/16 iyi ama ortalama farkı +3.6 ve en kötü günü 9/16 sette daha kötü → dar tepe. Bugünkü ayarlar sağlam bir orta nokta.
+- Koruma (%3 düşüşte hepsini kapat) en kötü günü 16 setin 15–16'sında, maxDD'yi 13–15'inde iyileştiriyor. Bekleme 12 saat olunca ortalama kâr da artıyor (+3.4 puan, 16 setin 15'inde kârda), ama güçlü yükselişlerde trendin bir kısmını kesiyor (2024 yükselişi −19, 2021 yükselişi −11 puan); 24 saat beklemek daha kötü (2021 yükselişi −29.5). %4/%5 koruma, "kapatmadan sadece yeni işlem açmamak" ve günlük limit %2 işe yaramıyor. Risk %0.5 kârı ve düşüşü birlikte yarıya indiriyor (oran aynı).
+- Ölçüt (16 setin ≥12'sinde iyi, ort. ≥5 puan, en kötü gün daha iyi, hiçbir sette 10 puandan fazla kötü değil, komşular iyi) hiçbir varyantta tutmuyor → laboratuvara yeni defter yok, dc60 kuralı değişmiyor.
+- İleriye not: dc60 bir gün ana bota geçerse ana botun koruması onunla birlikte gelir; o zaman 24 saat yerine 12 saat bekleme daha uygun (Dg3h12: 11/16 iyi, ort. +3.4, kötü gün 16/16 iyi; Dg3: 9/16, +1.2).
+- Karar: değişiklik yok. dc60 laboratuvarda 30 kapanan işlemi bekliyor (şu an 0; ayda ~30 işlem); ana bota geçiş o zaman kullanıcıya sorulacak. Sıradaki Araştırma 39: oynaklığa göre risk küçültme.
+
+Laboratuvar takibi (23 Ara 09:05 UTC): ana bot 971.05 $ (zirve 1132.3, maxDD %14.2): AI LONG 06:36'da ve ALLO LONG 08:32'de stop (−1R'er, ikisi de 4/4 uyum + akış 2); 08:40'ta günlük limit (−%2.0) tetiklendi → UTC gün sonuna kadar yeni işlem yok; açık TRX LONG (1x) ve CNPY SHORT; 24 saatlik koruma tetiklenmedi. Aynı iki stop bütün defterleri vurdu: ctrl 39 işlem 1001.7, h0 1039.3, t15 1035.0, lev 1027.0, x2 999.6, x3 993.8, lev30 773.2 (32 işlem, maxDD 22.9; kendi %25 sınırına yaklaşıyor), max3 999.8 (33 işlem, ctrl'den −0.2), max5 997.2, tp25 988.8 (15), brx/brx25 933.0 (11), brup 935.2 (7), binInv 911.9 (25), pyr 913.1 (22), dc60 983.4 (4 LONG açık, kapanan yok). rej 30 kapanan işleme ulaştı: 974.4 $ (maxDD 4.2) / ctrl 1001.7 (maxDD 6.6) → ctrl'nin 2.7 puan gerisinde, düşüşü daha küçük; terfi yok (Araştırma 36 ve 37 ile aynı sonuç), defter kalıyor. Opsiyon: ic15 1001.3 (ETH 1 Oca kelebeği açık), ic25 1004.6, hata yok.
