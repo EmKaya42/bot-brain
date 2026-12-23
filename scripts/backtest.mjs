@@ -19,6 +19,9 @@ const MAXO = +process.env.MAXOPEN || C.MAX_OPEN;
 const MAKER = 0.0002; // OKX regular maker fee
 const data = {};
 for (const coin of COINS) for (const tf of Object.keys(TFMS)) data[coin + tf] = JSON.parse(fs.readFileSync(`${dir}/${coin}_${FILE[tf]}.json`));
+// Research 37: a coin whose candles end before the others' was delisted (LUNA in May 2022): no signals after its
+// last candle, and an open position settles at its last close (else it would sit on a frozen price until the test end)
+const LAST = Object.fromEntries(COINS.map(c => { const k = data[c + '5m']; return [c, k.length ? k[k.length - 1].t + 3e5 : 0]; }));
 const fund = {}; // funding rate history (OKX), optional
 for (const coin of COINS) { try { fund[coin] = JSON.parse(fs.readFileSync(`${dir}/${coin}_funding.json`)); } catch { fund[coin] = []; } }
 const fundAt = (coin, T) => { let v = null; for (const x of fund[coin]) { if (x.t > T) break; v = x.f; } return v; };
@@ -307,8 +310,9 @@ function run(S, { from, to }) {
         p.lastCheck = c.t + 3e5;
       }
     }
+    for (const p of [...open]) if (LAST[p.coin] < T - 36e5) close(p, data[p.coin + '5m'].at(-1).c, 'listeden çıktı', LAST[p.coin]);
     // 2. read the charts, close on signal flip, open new positions
-    const rows = COINS.map(coin => {
+    const rows = COINS.filter(coin => LAST[coin] >= T - 36e5).map(coin => {
       const charts = {}; for (const tf of C.TFS) charts[tf] = readChart(slice(coin, tf, T));
       const price = slice(coin, '5m', T, 1)[0]?.c;
       return { coin, charts, price, ...confluence(charts, S) };
@@ -632,6 +636,13 @@ function run(S, { from, to }) {
   // brx25 and brup with the same protection and live order on the old sets without flow data (n7 = no flow)
   const prot = { risk: 0.01, dayLoss: 0.02, gb: { pct: 0.03, h: 24 }, qSort: true };
   V.NBq = { ...V.n7bxlftp25, ...prot }; V.NUq = { ...V.n7bup, ...prot };
+  // Research 37: the live rules before the 22 Dec guard (2% risk, 4% day limit, no give-back guard), for the long-history sets
+  V.N2u = { ...V.n7t15, risk: 0.02, dayLoss: 0.04, qSort: true };
+  V.N1u = { ...V.n7t15, risk: 0.01, dayLoss: 0.02, qSort: true };   // ... and the live 1% risk without the guard: the guard's own effect
+  // ... and is the half-risk book (rej) better because of the chop rule or only because half risk trips the 3% guard less often?
+  V.Nh = { ...V.Nq, risk: 0.005 }; V.Nq4 = { ...V.Nq, gb: { pct: 0.04, h: 24 } }; V.Nq5 = { ...V.Nq, gb: { pct: 0.05, h: 24 } };
+  // ... and the middle-band skip alone (brx, without brx25's lone-first order and 2.5R target), with its neighbours
+  V.NXq = { ...V.Nq, brSkip: [0.05, 0.2] }; V.NXq4 = { ...V.Nq, brSkip: [0.04, 0.2] }; V.NXq25 = { ...V.Nq, brSkip: [0.05, 0.25] }; V.NXq15 = { ...V.Nq, brSkip: [0.05, 0.15] };
   Object.assign(VARIANTS, V);
 }
 
