@@ -324,6 +324,7 @@ tr.whyrow td{white-space:normal;font:500 11px/1.45 var(--sans);color:#cfd5de;bac
 /* basket (Research 54): two columns of small rows, the first eight on phones */
 .ln.BASKET .ty{color:var(--yellow)}
 .bskb{overflow:auto;padding:0 12px 12px}.bskn{font-size:11px;line-height:1.5;color:var(--mut);margin-bottom:8px}
+.bskh{display:flex;flex-wrap:wrap;gap:2px 14px;font-size:11px;color:var(--mut);margin:0 0 8px}.bskh:empty{display:none}.bskh b{font:700 11px var(--mono)}
 .bskt{display:grid;grid-template-columns:repeat(3,1fr);gap:6px;margin-bottom:8px}
 .bskg{display:grid;grid-template-columns:1fr 1fr;gap:0 14px}
 .bskc h4{display:flex;justify-content:space-between;font:700 10px var(--mono);letter-spacing:.6px;padding:4px 0;border-bottom:1px solid var(--gl2)}
@@ -451,9 +452,10 @@ body.chopen{overflow:hidden}
 
     <section class="right">
       <div class="panel pos"><div class="ph">AÇIK POZİSYONLAR <span class="r" id="posInfo">0/5</span></div><div class="poslist" id="posList"><div class="empty">açık pozisyon yok<br>4 grafikten 3’ünün aynı yönü göstermesi bekleniyor</div></div><button class="more" id="posMore" style="display:none"></button></div>
-      <div class="panel bsk" id="bsk" hidden><div class="ph" title="60 günlük zirvesine yakın coinleri alır, dibine yakınları açığa satar; iki taraf aynı büyüklükte, günde bir kez ayarlanır">GÜÇLÜ–ZAYIF SEPETİ <span class="r" id="bskInfo">—</span></div><div class="bskb">
-        <div class="bskn">60 günlük zirvesine yakın coinleri alır (LONG), dibine yakınları açığa satar (SHORT). İki taraf aynı büyüklükte; piyasanın genel yönünden az etkilenir. Günde bir kez ayarlanır.</div>
+      <div class="panel bsk" id="bsk" hidden><div class="ph" id="bskPh" title="">GÜÇLÜ–ZAYIF SEPETİ <span class="r" id="bskInfo">—</span></div><div class="bskb">
+        <div class="bskn" id="bskNote"></div>
         <div class="bskt"><div class="mini"><small>TOPLAM SONUÇ</small><b id="bkT">—</b></div><div class="mini"><small>SON AYARDAN BERİ</small><b id="bkD">—</b></div><div class="mini"><small>FONLAMA · KOMİSYON</small><b id="bkF">—</b></div></div>
+        <div class="bskh" id="bskHalf" title="iki yarının fiyat sonucu, komisyon ve fonlama hariç"></div>
         <div class="bskg" id="bskG"></div><button class="more" id="bskMore"></button></div></div>
       <div class="panel news"><div class="ph">HABERLER <span class="r" id="newsInfo">—</span></div><div class="nlist" id="newsList"></div></div>
       <div class="panel log"><div class="ph">KAYITLAR <span class="pill">$ tail -f bot.log</span><span class="r" id="logInfo">—</span></div><div class="term" id="term"></div></div>
@@ -642,9 +644,14 @@ function basketNow(b) {
 }
 function renderBasket(b) {
   const on = b && Object.keys(b.pos).length; $('bsk').hidden = !on; if (!on) return;
-  const n = basketNow(b), rows = Object.entries(b.pos).map(([c, x]) => ({c, v: x.q * x.m, s: x.s})).sort((a, z) => Math.abs(z.v) - Math.abs(a.v));
+  const n = basketNow(b), rows = Object.entries(b.pos).map(([c, x]) => ({c, v: x.q * x.m, s: x.s, f: x.f})).sort((a, z) => Math.abs(z.v) - Math.abs(a.v));
+  const flow = b.half && b.half.f > 0, note = (flow   // half of the basket ranked by the buyers since Research 58
+    ? 'Yarısı fiyat gücüne göre: 60 günlük zirvesine yakın coinler LONG, dibine yakınlar SHORT. Öbür yarısı alıcı ağırlığına göre: son 10 günde en çok alınanlar LONG, en çok satılanlar SHORT.'
+    : '60 günlük zirvesine yakın coinleri alır (LONG), dibine yakınları açığa satar (SHORT).') + ' İki taraf aynı büyüklükte; piyasanın genel yönünden az etkilenir. Günde bir kez ayarlanır.';
+  $('bskNote').textContent = note; $('bskPh').title = note;
+  const tip = r => [r.s == null ? '' : `60 günlük aralıktaki yeri: %${Math.round(r.s * 100)}`, r.f == null ? '' : `10 günde ${r.f >= 0 ? 'alıcı' : 'satıcı'} fazlası: %${Math.abs(r.f * 100).toFixed(1)}`].filter(Boolean).join(' · ');
   $('bskG').innerHTML = [['L', 'LONG', rows.filter(r => r.v > 0)], ['S', 'SHORT', rows.filter(r => r.v < 0)]].map(([k, name, rs]) => `<div class="bskc ${k}"><h4>${name}<span>${rs.length} coin · $${Math.abs(rs.reduce((a, r) => a + r.v, 0)).toFixed(0)}</span></h4>${
-    rs.map((r, i) => `<div class="br ${i >= 8 ? 'x' : ''}" title="${r.s == null ? '' : '60 günlük aralıktaki yeri: %' + Math.round(r.s * 100)}"><b>${esc(r.c)}</b><small>$${Math.abs(r.v).toFixed(0)}</small><span class="${pn(n.u[r.c])}" id="bk-${esc(r.c)}">${signed(n.u[r.c])}</span></div>`).join('')}</div>`).join('');
+    rs.map((r, i) => `<div class="br ${i >= 8 ? 'x' : ''}" title="${tip(r)}"><b>${esc(r.c)}</b><small>$${Math.abs(r.v).toFixed(0)}</small><span class="${pn(n.u[r.c])}" id="bk-${esc(r.c)}">${signed(n.u[r.c])}</span></div>`).join('')}</div>`).join('');
   $('bskG').classList.toggle('all', bskAll);
   const hid = rows.filter(r => r.v > 0).slice(8).length + rows.filter(r => r.v < 0).slice(8).length;
   $('bskMore').style.display = hid ? '' : 'none'; $('bskMore').textContent = bskAll ? 'Daha az göster' : `Tüm ${rows.length} coini göster (+${hid})`;
@@ -654,6 +661,11 @@ function renderBasket(b) {
 function paintBasket(b, n) {
   const last = b.hist && b.hist.length ? b.hist[b.hist.length - 1] : null, d = last ? n.total - last[1] : n.total;
   for (const [id, v] of [['bkT', n.total], ['bkD', d]]) { $(id).textContent = signed(v); $(id).className = pn(v); }
+  const h = b.half, pt = b.parts;
+  if (h && h.f > 0 && pt) {
+    let e = pt.e, k = pt.h; for (const [c, [we, wh, ref]] of Object.entries(h.w)) { const r = ((LIVE[c] || (b.pos[c] || {}).m || ref) / ref - 1) * h.usd; e += (1 - h.f) * we * r; k += h.f * wh * r; }
+    $('bskHalf').innerHTML = `<span>Fiyat gücü yarısı <b class="${pn(e)}">${signed(e)}</b></span><span>Alıcı ağırlığı yarısı <b class="${pn(k)}">${signed(k)}</b></span><span>${pt.since ? new Date(pt.since).toLocaleDateString('tr-TR', {day: 'numeric', month: 'short'}) + ' tarihinden beri, ' : ''}masrafsız</span>`;
+  } else $('bskHalf').textContent = '';
   $('bskInfo').textContent = last ? `son ayar ${new Date(last[0]).toLocaleString('tr-TR', {day: '2-digit', month: 'short', hour: '2-digit', minute: '2-digit'})}` : '';
   for (const c in n.u) { const el = $('bk-' + c); if (el) { el.textContent = signed(n.u[c]); el.className = pn(n.u[c]); } }
 }

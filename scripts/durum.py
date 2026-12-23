@@ -20,6 +20,9 @@ if b:
         r = sorted(side[sg], reverse=True); print(f"  sepet {nm} {len(r)} coin {sum(v for v, _ in r):.0f}$: {' '.join(k for _, k in r)}")
     sig = s.get('equity', 0) - b['net'] - b['upnl']
     print(f"  sepet toplam {b['net'] + b['upnl']:+.2f}$ (ücret {b['fees']:.2f}, fonlama {b['fund']:+.2f}) · son ayarlanan gün {ts(b['day'])} · hesap sepetsiz {sig:.2f}")
+    if b.get('half'):
+        w = b['half']['w']; r = sorted(((x[1], k) for k, x in w.items() if x[1]), reverse=True)
+        print(f"  yarılar: fiyat gücü {b['parts']['e']:+.2f}$, alıcı ağırlığı {b['parts']['h']:+.2f}$ (son ayara kadar, masrafsız) · alıcı listesi günü {ts(b['half']['day'])} · en çok alınan {' '.join(k for _, k in r[:6])} · en çok satılan {' '.join(k for _, k in r[::-1][:6])}")
     h = b['hist'][-8:]; print('  günler:', ' · '.join(f"{ts(y[0])} {y[1] - x[1]:+.2f}$" for x, y in zip(h, h[1:])) or 'henüz tek ayar', '· son devir', h[-1][4] if h else '-')
 L = sorted((l for l in s['log'] if l['type'] in ('ENTER', 'EXIT', 'BASKET', 'SYS', 'ERR', 'LESSON')), key=lambda l: -l['t'])[:14]
 for l in L: print(' ', ts(l['t']), l['type'], l.get('coin') or '', l['msg'][:190])
