@@ -1278,7 +1278,88 @@ Takip: 30 kapanan işlemde ana botu `w20` (LONG'suz olmak doğru mu) ve `short5`
 Yayın doğrulandı: 23 Ara 11:40 UTC kontrolü yeni ayarlarla çalıştı (hata yok, 24 sn, `writes` 1089, bekleme 24 Ara 10:55 UTC'ye kadar duruyor, `w20` ve `short5` 1.000 $ ile başladı). Aynı gün "kazanç geldi" notu düzeltildi: küçük bir zarar da "tam stop serisini" bitirip riski normale döndürüyordu, not bunu kazanç diye yazıyordu (kural aynı, sadece yazı).
 
 
-## Araştırma 40 (sürüyor, 23 Ara 11:42 UTC başladı): daha seyrek SHORT + yükselen piyasa tarafı
-Taban s20. Tahminler sonuçlardan önce yazıldı: scratchpad `bt/r40/hipotez.md`. Sonuçlar `bt/r40/n_*.txt`, bitince `bt/r40/done`; özet `python3 -I scripts/sum43.py r40 s20` (bt klasöründen).
-- A) SHORT kuralı: hedef 2.5R/3R (`s20tp25`, `s20tp3`), iz süren stop 2/2.5 ATR (`s20t2`, `s20t25`), ikisi birden (`s20slow`), aynı coinde 2/8 saat bekleme (`s20c2`, `s20c8`), sadece 4/4 uyum (`s20a4`), girişler sadece saat başı / 4 saatte bir (`s20e1`, `s20e4`).
-- B) 10 günlük kırılımın LONG'ları s20'nin yanına (`trend-backtest.mjs`: `Dl`, `Dwl`, `Dw30l`, `Dwl120`, `Dwla3`, `Dwlg`; birleşim saatlik eğrilerin toplamıyla, `mix43.py`). s20 güçlü yükselişlerde zayıf; en umutlu aday bu.
+## Araştırma 40: daha seyrek SHORT + yükselen piyasa tarafı (23 Ara)
+Taban s20, 43 dönem. Tahminler sonuçlardan önce yazıldı (scratchpad `bt/r40/hipotez.md`).
+
+A) SHORT kuralının kendisi (ort. % / kârda dönem / s20'den iyi dönem / maxDD):
+
+| kural | ort. | kârda | s20'den iyi | >10 kötü | maxDD |
+|---|---|---|---|---|---|
+| **s20** | +5.5 | 25 | – | – | 9.9 |
+| hedef 2.5R | +5.1 | 26 | 23 | 1 | 10.2 |
+| iz süren stop 2 / 2.5 ATR | +5.3 / +5.0 | 27 / 25 | 17 / 18 | 1 / 1 | 9.5 / 9.7 |
+| aynı coinde 2 / 8 saat bekleme | +5.4 / +3.3 | 26 / 25 | 19 / 18 | 1 / 5 | 9.7 / 9.7 |
+| sadece 4/4 uyum | +4.9 | 25 | 18 | 4 | 9.9 |
+| girişler saat başı / 4 saatte bir | +3.8 / +0.2 | 26 / 17 | 21 / 17 | 5 / 13 | 8.8 / 6.1 |
+
+- Hiçbiri daha iyi değil. Çıkış ayarlarına s20 duyarsız; seyrek giriş kötü (4 saatte bir −5.2, t −3.1; saat başı −1.7, t −1.3). (Hedef 3R zaten tabandaki değer, denemesi boşa gitti.)
+
+B) 10 günlük kırılımın LONG'ları: tek başına 43 dönemde `Dl` (5 × %1) +1.4 (13 kârda; birkaç çok büyük kazanan), `Dwl` (20 × %0.25) −0.1 (18 kârda), 20 günlük / 3 ATR / korumalı hâlleri −0.6…+1.1. s20'nin yanına eklenince ortalama değişmiyor, düşüş büyüyor: s20 + Dl +5.9 (23 kârda, maxDD 16.7), s20 + Dwl +5.2 (29, 14.2), en iyisi 20 günlük kırılım +6.5 (28, 12.4; fark t 0.8). Tahminim (+8, maxDD ≤ 12) tutmadı → altcoin LONG kırılımı eklenmiyor.
+
+## Araştırma 41: LONG sadece piyasa yükselirken (23 Ara)
+Fikir (yayınlanmış): BTC'nin 20 günlük gidişi (veya bütün coinlerin ortancası) artıdayken LONG'a izin ver. `trend-backtest.mjs` `V.mkt`, `backtest.mjs` `S.shortMkt` / `S.longMkt`.
+- Kırılım LONG'ları filtreyle daha iyi ama yetmiyor (9 ayar: 10/20/24 gün, %0/%5, BTC/ortanca, dönünce kapat): +1.4 → +1.2…+4.2 (13–17 dönem kârda). s20'nin yanında +6.0…+9.1 (25–29 kârda) ama fark t ≤ 1.3 ve maxDD 13–17 → önceden yazılan ölçüt (≥ +3, t ≥ 2, maxDD en fazla +3) geçilmedi.
+- Kırılım kuralı (dc60) iki yönde filtreyle (LONG sadece yükselen, SHORT sadece düşen piyasada): +3.9 → +6.4 (BTC, `Dm`) / +6.9 (ortanca coin, `Dd`; 29 dönem kârda). Temiz 27 dönemde −0.3 → +4.1 (t 2.7) / +2.9 (t 1.5). Aynı toplam riskle s20'ye katılınca (0.7 s20 + 0.35 Dd) +6.3, 32 dönem kârda (s20: 25), maxDD 9.8, fark t 0.8: kazancı artırmıyor ama kârlı dönem sayısını artırıyor. dc60 defteri laboratuvarda öne geçerse terfi kararında bu filtreli hâli de yeni günlerde (w2) dene.
+- Ana botun kendi sinyalleri: BTC 20 günde artıdayken SHORT açmamak −1.9 (t −2.1), %10'dan çok artıdayken +0.3; LONG'u sadece yükselen piyasada geri açmak −1.2…−1.7 (5 ayar). → Piyasa yönü ana bota eklenmiyor, LONG kapalı kalıyor.
+
+## Araştırma 42: SHORT'ların yanına BTC LONG (23 Ara)
+s20 piyasaya ters bağlı: dönem sonucu ≈ +5.9 − 0.30 × BTC'nin değişimi (korelasyon −0.67). Sermayenin yarısı kadar BTC LONG: hep açıkken +4.4 (30 dönem kârda, maxDD 11.5, en kötü gün −%9.8); sadece BTC 20 günde artıdayken +6.5 (30 kârda, maxDD 10.6, fark t 0.8; 10 / 24 gün: +4.9 / +5.7). Kârlı dönem sayısı artıyor ama ortalama ve düşüş iyileşmiyor, en kötü gün belirgin kötü → eklenmiyor.
+
+## Araştırma 43: SHORT hangi coinde açılmalı? (23 Ara)
+14.245 geçmiş SHORT işleminde (41 dönem) coin yaşı (Binance vadelide ilk gün, scratchpad `age.json`) ve MAX etkisi (son 20 günün en büyük günlük yükselişi). Yaşı < 180 gün olanların farkı +0.017R (t 0.6), < 90 gün +0.079R (t 1.6, dönemlerin %60'ı); MAX en yüksek üçte bir −0.049R (t −1.6, beklenenin tersi). Önceden yazılan eşik (|t| ≥ 2.5 ve %65) geçilmedi → kural denenmedi.
+
+## Araştırma 44: masrafın payı (23 Ara)
+s20'de işlem başı masraf öncesi +0.086R, masraf sonrası +0.056R: masraf kârın üçte birini alıyor. Dar stoplu işlemler (masrafı en yüksek) yine de kötü değil (+0.053R). Göze çarpan: işlemlerin %55'inde stop %4 tavanına sıkışıyor (doğal stop daha uzakta) ve bu grup en zayıfı (+0.046R) → Araştırma 45. Fonlaması yüksek (kalabalık LONG) coinlerde SHORT daha iyi (+0.088R, sıfırın altındakilerde +0.030R).
+
+## Araştırma 45: giriş ayarları sadece-SHORT botta yeniden (23 Ara)
+Ayarlar LONG + SHORT bot için seçilmişti; 11 tanesi s20 üzerine tek tek denendi (43 dönem, s20: +5.5, 25 kârda, maxDD 9.9):
+
+| ayar | ort. | kârda | s20'den iyi | fark t | maxDD |
+|---|---|---|---|---|---|
+| stop tavanı %3 / %6 / %8 / %12 (bot: %4) | +2.6 / +2.7 / +2.7 / +2.5 | 24 / 22 / 22 / 21 | 12 / 12 / 14 / 14 | −2.1 / −3.4 / −2.9 / −2.7 | 10.8 / 10.1 / 10.0 / 10.0 |
+| en geniş stop 4 ATR + %8 tavan | +2.6 | 22 | 17 | −2.6 | 9.4 |
+| en dar stop 1.6 ATR | +5.5 | 25 | 21 | 0.0 | 10.0 |
+| önünde 1.5R / 2.5R yer şartı (bot: 2R) | +4.0 / +5.3 | 22 / 25 | 10 / 25 | −2.8 / −0.5 | 10.5 / 9.9 |
+| 5 / 15 günlük gidiş (bot: 10 gün) | +5.7 / +5.1 | 24 / 26 | 20 / 20 | 0.2 / −0.6 | 10.6 / 9.7 |
+| SHORT için fonlama ≥ 0 | +5.1 | 26 | 20 | −0.7 | 9.3 |
+
+- Hiçbiri geçmedi; ayarlar SHORT botta da yerinde. Tahminim (%6 tavan daha iyi) ters çıktı: tavana sıkışan işlemlerin zayıf görünmesi yanıltıcıydı, geniş stop zararı büyütüyor (Araştırma 16'daki ders bir kez daha).
+- Dikkat: stop tavanında %4 iki komşusundan da ~3 puan iyi. Bu değer bu veride seçilmedi (botun ilk gününden beri aynı) ama tepenin bir kısmı şans olabilir → s20'nin gerçek beklentisi +5.5'ten düşük olabilir; komşularla birlikte ~+4 daha gerçekçi.
+- Ders: tek ayar oynamakla kazanç kalmadı (Araştırma 40–45, 40+ deneme). İyileştirme yeni bilgi veya daha doğru sınav gerektiriyor → Araştırma 46: canlıdaki geniş coin evreni.
+
+## Araştırma 46 ve 49: canlıdaki geniş coin listesi (23 Ara)
+43 dönemlik testlerin hemen hepsi en hacimli 60 coinde; canlı bot ise ~155 OKX coininde işlem açıyor. 2024–2026'nın 12 temiz dönemi 150 coinle yeniden indirildi (bn/x2404 … x2604), w1 ile 13 dönem. Aynı 12 dönemde 60 coinlik liste (bir önceki ayın hacmine göre) +5.1, 8 kârda, maxDD 10.2; 150 coin +3.0, 6 kârda, maxDD 13.5.
+
+| liste (13 dönem) | ort. | kârda | 150'den iyi | maxDD | işlem |
+|---|---|---|---|---|---|
+| 150 coin (canlı gibi) | +4.1 | 7 | – | 13.1 | 515 |
+| son 24 saatin hacmine göre ilk 100 / 75 / 60 / 40 / 30 | +3.1 / +5.6 / +2.9 / +3.1 / +4.0 | 7 / 8 / 7 / 6 / 9 | 9 / 9 / 9 / 8 / 6 | 11.9 / 10.9 / 9.6 / 7.6 / 6.3 | 429 / 378 / 330 / 252 / 209 |
+| son 10 günün hacmine göre ilk 100 / 75 / 60 / 45 / 30 | +4.4 / +7.0 / +2.1 / +4.9 / +3.7 | hepsi 8 | 7 / 9 / 7 / 6 / 6 | 12.0 / 10.3 / 10.2 / 8.3 / 6.9 | 430 / 379 / 338 / 284 / 218 |
+
+- Önceden yazılan ölçütü (≥2 puan, ≥%65 dönem, iki komşu da iyi) hiçbiri geçmedi: ilk 75 iyi ama komşuları değil → şans.
+- Düzenli olan tek şey düşüş: liste kısaldıkça maxDD 13 → 7'ye iniyor, ortalama kâr değişmiyor. İşlem düzeyinde (6.762 SHORT): hacim sırası 1–60 +0.064R, 61–150 +0.012R (fark dönem içinde t 0.7) → Araştırma 51.
+- Dürüst beklenti: canlıdaki gibi 150 coinde s20'nin ortalaması dönem başına +3…+4, maxDD ~13 (60 coindeki +5.5 / 9.9 değil).
+
+## Araştırma 47: kalabalık LONG'dayken SHORT (uzun/kısa oranı) (23 Ara)
+Binance "metrics" arşivi (5 dk; açık pozisyon, bütün hesapların ve büyük hesapların uzun/kısa oranı, alıcı/satıcı), Aralık 2021'den beri, 30 dönem; w1 için OKX'in oranı.
+- İlk sonuç çok güçlü göründü (oranı en yüksek üçte birde SHORT +0.147R, en düşükte −0.011R; t 5.6) ama **geleceği görme hatasıydı**: dönem içinde sıralamak o dönemin sonrasını da kullanıyor. O anda bilinen sırayla fark +0.033R (t 1.5).
+- Kural olarak (30 dönem, taban +4.0, 18 kârda, maxDD 10.4): düşük oranlı coinleri atlamak −0.9…+0.4, sabit oran sınırları −0.5…+0.1, riski orana göre dağıtmak (0.5 / 1 / 1.5) +1.4 (t 1.9, 21/30), LONG'u kalabalığın SHORT olduğu coinlerde açmak −3.2. Hiçbiri geçmedi.
+- **Ders:** bir özelliği dönem içinde üçte birlere ayırmak geleceği görmektir. Her zaman o anda bilinen sırayı ya da sabit eşiği kullan.
+
+## Araştırma 48 ve 50: satıcılar baskınken SHORT, ve iki zayıf işaret birlikte (23 Ara)
+Vadelide son 4 saatte satıcılar baskınken (alıcı/satıcı < 0.95) SHORT +0.056R, değilken +0.002R (t 2.7, dönemlerin %68'i). Kural olarak 33 dönemde (taban +5.9): sadece satıcı baskınken açmak −0.6…−1.2; riski buna göre dağıtmak (1.6 / 1.2 / 0.5) +1.7 (t 1.8, 19/33). İki risk dağılımı birlikte (Araştırma 50, 30 dönem): +1.1 (t 1.0), hafif hali +1.3 (t 1.5, 22/30), 12 saatlik hali +0.2 → toplanmıyor. İkisi de kapandı.
+- **Ders:** zayıf işlemleri atlamak kârı artırmıyor (ortalamaları sıfıra yakın, eksi değil), sadece işlem sayısını azaltıyor.
+
+## Araştırma 52: koruma botu durdurmasın (23 Ara)
+23 Ara 10:55 UTC'de koruma devreye girdi (993,82 → 961,14 $), bot 24 saat duracaktı. Kullanıcı (13:22 UTC): "İşlem yapsın bir de kaç saat sürerse sürsün profesyonel bir şekilde beni kar a geçireceksin". 43 dönem:
+
+| hesap 24 saatlik zirvesinden %3 düşünce | ort. | kârda | maxDD | en kötü gün |
+|---|---|---|---|---|
+| hepsini kapat, 24 saat dur (eski) | +5.5 | 25 | 9.9 | −3.9 |
+| **hepsini kapat, 24 saat yarım büyüklükte devam (canlı)** | +4.1 | 25 | 10.3 | −4.1 |
+| hepsini kapat, 24 saat çeyrek büyüklükte devam | +4.0 | 23 | 9.9 | −3.9 |
+| açık işlemler kalsın, yeniler yarım / çeyrek | +4.1 / +3.9 | 26 / 24 | 10.7 / 10.5 | −4.8 / −4.4 |
+| hepsini kapat, hemen tam büyüklükte devam | +3.7 | 26 | 11.8 | −8.5 |
+| koruma yok | +4.1 | 26 | 11.8 | −6.3 |
+
+- Tamamen durmak geçmişte en iyisi (+1.4 puan, t 1.4: kesin değil). Kullanıcı durmasını istemediği için önceden yazılan kurala göre durmayanların en az riskli olanı seçildi. `GIVEBACK.risk: 0.5`; `risk` silinirse eski davranışa döner. Laboratuvarda w20 ve short5 aynı korumayı kullanıyor.

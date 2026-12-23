@@ -242,9 +242,16 @@ function volRank(T) {
   }
   return m;
 }
+// Research 49: a steadier list: rank by the $ volume of the last d days, renewed once a day at 00:00 UTC
+function volRankD(T, d) {
+  const t = Math.floor(T / 864e5) * 864e5, key = `${t}|${d}`;
+  if (!rankCache.has(key)) rankCache.set(key, new Map(COINS.map(c => [c, usdVol(c, t, 24 * d)]).sort((a, b) => b[1] - a[1]).map(([c], i) => [c, i])));
+  return rankCache.get(key);
+}
 // o.top: keep only the top fraction by 24h $ volume · o.half 'hi'/'lo': upper / lower half · o.rv: 24h volume vs its own 20-day daily average (>0: at least, <0: below)
 function volOk(coin, T, o) {
   if (o.min && usdVol(coin, T, 24) < o.min) return false;   // Research 21: absolute 24h $ volume floor
+  if (o.d) return volRankD(T, o.d).get(coin) < o.n;         // Research 49
   if (o.top != null || o.half || o.n) {
     const i = volRank(T).get(coin), n = COINS.length;
     if (o.n && i >= o.n) return false;                        // Research 21: only the o.n most traded coins
@@ -276,6 +283,41 @@ function voteAt(coin, tf, T) {
   return VOTE[a[n]];
 }
 
+// Research 47: the long/short ratio of all accounts, hourly: <COIN>_met.json [[t = usable from, ratio, open interest, top traders' ratio, taker]] (Binance's
+// metrics archive; OKX's own ratio for w1). lsRank(T): coin → { v: ratio, p: place among the coins, 0 = fewest longs … 1 = most longs }
+const metData = {}, metCache = new Map();
+function lsRank(T, lagH = 0) {
+  const t = Math.floor(T / 3.6e6 - lagH) * 3.6e6;
+  if (!metCache.has(t)) {
+    const a = [];
+    for (const c of COINS) {
+      const m = metData[c] ??= fs.existsSync(`${dir}/${c}_met.json`) ? JSON.parse(fs.readFileSync(`${dir}/${c}_met.json`)) : [];
+      let lo = 0, hi = m.length; while (lo < hi) { const k = (lo + hi) >> 1; if (m[k][0] <= t) lo = k + 1; else hi = k; }
+      if (lo && t - m[lo - 1][0] <= 6 * 3.6e6 && m[lo - 1][1] > 0) a.push([c, m[lo - 1][1]]);
+    }
+    a.sort((x, y) => x[1] - y[1]);
+    metCache.set(t, new Map(a.length < 10 ? [] : a.map(([c, v], i) => [c, { v, p: i / (a.length - 1) }])));
+  }
+  return metCache.get(t);
+}
+// Research 48: futures taker buyers / sellers of a coin over the last h hours (mean of the hourly log ratios in <COIN>_met.json); null when unknown
+function takerRatio(coin, T, h) {
+  const m = metData[coin] ??= fs.existsSync(`${dir}/${coin}_met.json`) ? JSON.parse(fs.readFileSync(`${dir}/${coin}_met.json`)) : [];
+  let lo = 0, hi = m.length; while (lo < hi) { const k = (lo + hi) >> 1; if (m[k][0] <= T) lo = k + 1; else hi = k; }
+  let s = 0, n = 0; for (let i = lo - 1; i >= 0 && m[i][0] > T - h * 3.6e6; i--) if (m[i][4] != null) { s += m[i][4]; n++; }
+  return n >= Math.max(1, h * 0.7) ? Math.exp(s / n) : null;
+}
+// Research 41: how much the market has moved over the last n closed 4H candles: BTC, or with med the median of all coins (cached per 4H candle)
+const mktCache = new Map();
+function mktRet(T, { n = 120, med }) {
+  const t = Math.floor(T / 1.44e7) * 1.44e7, key = `${t}|${n}|${med ? 1 : 0}`;
+  if (!mktCache.has(key)) {
+    const r = c => { const k = slice(c, '4H', t, n + 1); return k.length > n ? k[k.length - 1].c / k[0].c - 1 : null; };
+    const v = med ? COINS.map(r).filter(x => x != null).sort((a, b) => a - b) : [r(COINS.includes('BTC') ? 'BTC' : COINS[0])];
+    mktCache.set(key, v.length ? v[v.length >> 1] : null);
+  }
+  return mktCache.get(key);
+}
 // Research 39: BTC volatility state, cached per hour
 const volCache = new Map();
 function volAt(T, { h = 24, n = 20 }) {
@@ -413,6 +455,8 @@ function run(S, { from, to }) {
     }
     const maxReg = choppy && S.regime.open ? Math.min(maxNow, S.regime.open) : maxNow;
     let btcSt;   // Research 39: BTC's state at this bar, computed once
+    // Research 41: S.shortMkt { n, th, med }: no SHORT while the market is up more than th · S.longMkt: LONG only while it is up more than th
+    const mkS = S.shortMkt ? mktRet(T, S.shortMkt) : null, mkL = S.longMkt ? mktRet(T, S.longMkt) : null;
     // Research 39: S.volTgt { h, n, min, skip, flat }: risk shrinks (never grows) while BTC is wilder than its own last n days
     const vF = S.volTgt ? volFactor(volAt(T, S.volTgt), S.volTgt) : 1;
     for (const r of cands) {
@@ -451,7 +495,26 @@ function run(S, { from, to }) {
       if (L && learnedGate(L, r, flow ?? 1, { value: fngAt(T) }, T)) continue;
       // Research 39, rules read off the losing signals of 10 periods: no SHORT in a coin that already fell S.d24S in 24h · LONG only in the more
       // traded S.longVol share of coins · LONG only when at least S.longBr of the coins agree · LONG at S.longX of the normal risk (below)
+      if (S.shortMkt && r.dir === 'SHORT' && mkS != null && mkS > S.shortMkt.th) continue;
+      if (S.longMkt && r.dir === 'LONG' && !(mkL > S.longMkt.th)) continue;
       if (S.d24S != null && r.dir === 'SHORT') { const x = ret24(r.coin); if (x != null && -x > S.d24S) continue; }
+      // Research 47: S.ls { min: SHORT only in coins from this place up (most crowded longs = 1), abs: ... with at least this ratio, w: risk by thirds, longMax: LONG only below this place, lagH }
+      let lsX = 1;
+      if (S.ls) {
+        const q = lsRank(T, S.ls.lagH).get(r.coin);
+        if (r.dir === 'LONG') { if (S.ls.longMax != null && !(q && q.p < S.ls.longMax)) continue; }
+        else if (q) {
+          if (S.ls.min != null && q.p < S.ls.min) continue;
+          if (S.ls.abs != null && q.v < S.ls.abs) continue;
+          if (S.ls.w) lsX = S.ls.w[q.p < 1 / 3 ? 0 : q.p < 2 / 3 ? 1 : 2];
+        }
+      }
+      // Research 48: S.tk { h, max: SHORT only while the taker ratio of the last h hours is below max, w: [risk below 0.90, 0.90-0.95, above], x: risk }
+      if (S.tk && r.dir === 'SHORT') {
+        const q = takerRatio(r.coin, T, S.tk.h);
+        if (q != null) { if (S.tk.max != null && q >= S.tk.max) continue; if (S.tk.w) lsX *= S.tk.w[q < 0.9 ? 0 : q < 0.95 ? 1 : 2]; }
+        if (S.tk.x) lsX *= S.tk.x;
+      }
       if (S.longVol != null && r.dir === 'LONG' && volRank(T).get(r.coin) >= COINS.length * S.longVol) continue;
       if (S.longBr != null && r.dir === 'LONG' && br.LONG < S.longBr) continue;
       if (S.d24Max != null) { const x = ret24(r.coin); if (x != null && (r.dir === 'LONG' ? x : -x) > S.d24Max) continue; }   // Research 39: do not chase a coin that already ran
@@ -481,6 +544,7 @@ function run(S, { from, to }) {
         if (agree >= 4 && fl >= 3) [riskX, maxLev] = S.tier.top; else if (agree >= 4 && fl >= 2) [riskX, maxLev] = S.tier.mid;
       }
       if (S.longX != null && r.dir === 'LONG') riskX *= S.longX;
+      riskX *= lsX;
       if (S.volRiskLo && !volOk(r.coin, T, { rv: 1 })) riskX *= S.volRiskLo; // Research 17: smaller risk when the coin trades below its own average volume
       // Research 28: target by breadth group: S.tpWide for market-wide signals (>= 20%), S.tpLone for lone ones (< brLone)
       const Sp = S.tpWide && br[r.dir] >= 0.2 ? { ...S, tpR: S.tpWide } : S.tpLone && br[r.dir] < (S.brLone ?? 0.05) ? { ...S, tpR: S.tpLone } : S;
@@ -724,6 +788,31 @@ function run(S, { from, to }) {
     // new positions only on the hour / at 4H closes
     const x40 = { tp25: { tpR: 2.5 }, tp3: { tpR: 3 }, t2: { trailAtr: 2 }, t25: { trailAtr: 2.5 }, slow: { tpR: 3, trailAtr: 2.5 }, c2: { coolMin: 120 }, c8: { coolMin: 480 }, a4: { minAgree: 4 }, e1: { entryH: 1 }, e4: { entryH: 4 } };
     for (const k in x40) V[`${pre}s20${k}`] = { ...s20, ...x40[k] };
+    // Research 45: the entry settings were chosen when the bot also traded LONG; the same settings one by one on SHORT only. 55% of the SHORTs hit the 4% stop cap
+    const x45 = { cap3: { stopCap: 0.03 }, cap6: { stopCap: 0.06 }, cap8: { stopCap: 0.08 }, cap12: { stopCap: 0.12 }, sx4: { stopMaxAtr: 4, stopCap: 0.08 }, sm16: { stopMinAtr: 1.6 },
+      rm15: { roomR: 1.5 }, rm25: { roomR: 2.5 }, mb30: { mom: { bars: 30, min: 0 } }, mb90: { mom: { bars: 90, min: 0 } }, fr0: { fundMax: 0 } };
+    for (const k in x45) V[`${pre}s20${k}`] = { ...s20, ...x45[k] };
+    for (const n of [100, 75, 60, 40, 30]) V[`${pre}s20n${n}`] = { ...s20, vol: { n } };   // Research 46: only the n most traded coins (150-coin sets bn/x…, as live)
+    // Research 47: SHORT where the crowd is long (long/short account ratio): ls33/50/67 = skip the coins below that place, lsw = risk 0.5 / 1 / 1.5 by thirds,
+    // lsx = skip the lowest third and 1.5x on the highest, la12/15/20 = fixed ratio, lag = yesterday's ratio, Ls33 = LONG too, only where the crowd is short
+    const x47 = { ls33: { min: 1 / 3 }, ls50: { min: 0.5 }, ls67: { min: 2 / 3 }, lsw: { w: [0.5, 1, 1.5] }, lsx: { min: 1 / 3, w: [1, 1, 1.5] }, la12: { abs: 1.2 }, la15: { abs: 1.5 }, la20: { abs: 2 }, lag: { min: 0.5, lagH: 24 } };
+    for (const k in x47) V[`${pre}s20${k}`] = { ...s20, ls: x47[k] };
+    V[`${pre}Ls33`] = { ...s20, noLong: false, ls: { longMax: 1 / 3 } }; V[`${pre}Ls50`] = { ...s20, noLong: false, ls: { min: 0.5, longMax: 1 / 3 } };
+    // Research 48: SHORT only while futures takers are net sellers (hours h, ratio below max); w = risk by the ratio, x = more risk on the fewer trades
+    const x48 = { tk95: { h: 4, max: 0.95 }, tk90: { h: 4, max: 0.9 }, tk100: { h: 4, max: 1 }, tk95a: { h: 1, max: 0.95 }, tk95b: { h: 12, max: 0.95 }, tkw: { h: 4, w: [1.6, 1.2, 0.5] }, tk95r: { h: 4, max: 0.95, x: 1.8 } };
+    for (const k in x48) V[`${pre}s20${k}`] = { ...s20, tk: x48[k] };
+    // Research 52 (user: the bot should keep trading): after the guard's trigger go on with smaller positions instead of a pause (c = closes all, k = keeps the open ones)
+    for (const [k, g] of [['gs', { risk: 0.5 }], ['gs25', { risk: 0.25 }], ['gk', { risk: 0.5, keep: true }], ['gk25', { risk: 0.25, keep: true }], ['gc', { h: 0 }]]) V[`${pre}s20${k}`] = { ...s20, gb: { pct: 0.03, h: 24, ...g } };
+    // Research 50: both weak signs at once, only as a split of the same total risk (no trade is skipped)
+    V[`${pre}s20cw`] = { ...s20, ls: { w: [0.5, 1, 1.5] }, tk: { h: 4, w: [1.6, 1.2, 0.5], x: 0.94 } };
+    V[`${pre}s20cwl`] = { ...s20, ls: { w: [0.7, 1, 1.3] }, tk: { h: 4, w: [1.3, 1.1, 0.75] } };
+    V[`${pre}s20cw12`] = { ...s20, ls: { w: [0.5, 1, 1.5] }, tk: { h: 12, w: [1.6, 1.2, 0.5], x: 0.94 } };
+    for (const [k, n, d] of [['v20', 20, 10], ['v40', 40, 10], ['v50', 50, 10], ['v30', 30, 10], ['v45', 45, 10], ['v60', 60, 10], ['v60l', 60, 20], ['v75', 75, 10], ['v100', 100, 10]]) V[`${pre}s20${k}`] = { ...s20, vol: { n, d } };   // Research 49
+    // Research 41: the market's 20-day direction (m = BTC, d = the median coin; 0, 5, 10 = threshold in %): S = no SHORT while it is up, L = LONG too while it is up
+    for (const [k, med] of [['m', false], ['d', true]]) for (const th of [0, 5, 10]) {
+      const mk = { n: 120, th: th / 100, med };
+      V[`${pre}S${k}${th}`] = { ...s20, shortMkt: mk }; V[`${pre}L${k}${th}`] = { ...s20, noLong: false, longMkt: mk }; V[`${pre}SL${k}${th}`] = { ...s20, noLong: false, longMkt: mk, shortMkt: mk };
+    }
   }
   V.NXq = { ...V.Nq, brSkip: [0.05, 0.2] }; V.NXq4 = { ...V.Nq, brSkip: [0.04, 0.2] }; V.NXq25 = { ...V.Nq, brSkip: [0.05, 0.25] }; V.NXq15 = { ...V.Nq, brSkip: [0.05, 0.15] };
   Object.assign(VARIANTS, V);

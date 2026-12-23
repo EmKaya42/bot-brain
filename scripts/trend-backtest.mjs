@@ -70,6 +70,19 @@ function btcVolAt(T, { h = 24, n = 20 }) {
   return bvCache.get(key);
 }
 
+// Research 41: V.mkt { n, th, med, both, exit }: LONG breakouts only while the market itself is up more than th over the last n 4H bars (BTC, or med: the
+// median of all coins); both: SHORT breakouts only while it is not; exit: LONGs are closed when the market turns
+const mkCache = new Map();
+function mktRet(T, { n = 120, med }) {
+  const key = `${T}|${n}|${med ? 1 : 0}`;
+  if (!mkCache.has(key)) {
+    const r = c => { const k = K4[c], e = upto4(c, T); return e > n ? k[e - 1].c / k[e - 1 - n].c - 1 : null; };
+    const v = med ? coins.map(r).filter(x => x != null).sort((a, b) => a - b) : [r(K4.BTC ? 'BTC' : coins[0])];
+    mkCache.set(key, v.length ? v[v.length >> 1] : null);
+  }
+  return mkCache.get(key);
+}
+
 function run(V, from, to) {
   let bal = C.START, peak = bal, maxDD = 0, dayKey = -1, dayStart = bal, worstDay = 0, fees = 0, fundSum = 0;
   let pauseUntil = 0, guards = 0, dayStop = false, dlKey = -1, dlStart = bal; const roll = [];   // Research 38: V.gb { pct, h } and V.dayLoss, as in the live bot
@@ -111,13 +124,14 @@ function run(V, from, to) {
     }
     // 2. on 4H closes: trail the stops, exit on an opposite signal, open new positions
     if (T % H4 === 0) {
-      const sigs = {};
+      const sigs = {}, mk = V.mkt ? mktRet(T, V.mkt) : null, up = mk != null && mk > (V.mkt?.th || 0);
       for (const p of [...open]) {
         const k = K4[p.coin], end = upto4(p.coin, T); if (end < 2) continue;
         const a = atrOf(k, V.atrN, end), cl = k[end - 1].c; if (!a) continue;
         if (p.dir === 'LONG') p.sl = Math.max(p.sl, cl - V.a * a); else p.sl = Math.min(p.sl, cl + V.a * a);
         const sg = (sigs[p.coin] = signal(V, k, end));
         if (V.flipExit && sg.s === (p.dir === 'LONG' ? -1 : 1)) fill(p, cl, 'sinyal döndü', T);
+        else if (V.mkt?.exit && p.dir === 'LONG' && !up) fill(p, cl, 'piyasa döndü', T);
       }
       const vF = V.volTgt ? volFactor(btcVolAt(T, V.volTgt), V.volTgt) : 1;
       const uni = (T < pauseUntil || dayStop || !vF) ? [] : topN(T, V.top), cand = [];
@@ -125,6 +139,7 @@ function run(V, from, to) {
         if (open.some(p => p.coin === c)) continue;
         const k = K4[c], end = upto4(c, T); if (end < 30 || k[end - 1].t + H4 !== T) continue;
         const sg = sigs[c] || signal(V, k, end); if (!sg.s || (V.longOnly && sg.s < 0)) continue;
+        if (V.mkt && (sg.s > 0 ? !up : V.mkt.both && up)) continue;
         const a = atrOf(k, V.atrN, end); if (!a) continue;
         if (V.maxStop && V.a * a / k[end - 1].c > V.maxStop) continue;   // skip very wide stops (wild new listings)
         cand.push({ c, s: sg.s, st: sg.st, a, px: k[end - 1].c });
@@ -179,7 +194,12 @@ const VARIANTS = {
   Ds24x2: { ...D, volTgt: { h: 24, n: 20, skip: 2, flat: true } }, Ds24x15: { ...D, volTgt: { h: 24, n: 20, skip: 1.5, flat: true } },
   // Research 40: the breakout rule with many small positions (w), LONG only (l): a partner for the main bot's SHORT-only rules in rising markets
   Dl: { ...D, longOnly: true }, Dw: { ...D, top: 60, mo: 20, risk: 0.0025 }, Dwl: { ...D, top: 60, mo: 20, risk: 0.0025, longOnly: true }, Dw30l: { ...D, mo: 20, risk: 0.0025, longOnly: true },
-  Dwl120: { ...D, n: 120, top: 60, mo: 20, risk: 0.0025, longOnly: true }, Dwla3: { ...D, a: 3, top: 60, mo: 20, risk: 0.0025, longOnly: true }, Dwlg: { ...D, top: 60, mo: 20, risk: 0.0025, longOnly: true, gb: { pct: 0.03, h: 24 } } }); }
+  Dwl120: { ...D, n: 120, top: 60, mo: 20, risk: 0.0025, longOnly: true }, Dwla3: { ...D, a: 3, top: 60, mo: 20, risk: 0.0025, longOnly: true }, Dwlg: { ...D, top: 60, mo: 20, risk: 0.0025, longOnly: true, gb: { pct: 0.03, h: 24 } } });
+  // Research 41: LONG breakouts only in a rising market. l = 5 x 1%, w = 20 x 0.25%; m = BTC over 20 days above 0 (10, 24: days; 5: above 5%), d = the median coin
+  const m = { n: 120, th: 0 }, l = VARIANTS.Dl, w = VARIANTS.Dwl;
+  Object.assign(VARIANTS, { lm: { ...l, mkt: m }, lm10: { ...l, mkt: { n: 60, th: 0 } }, lm24: { ...l, mkt: { n: 144, th: 0 } }, lm5: { ...l, mkt: { n: 120, th: 0.05 } }, lmx: { ...l, mkt: { ...m, exit: true } },
+    ld: { ...l, mkt: { ...m, med: true } }, ld10: { ...l, mkt: { n: 60, th: 0, med: true } }, ld5: { ...l, mkt: { n: 120, th: 0.05, med: true } }, ldx: { ...l, mkt: { ...m, med: true, exit: true } },
+    wm: { ...w, mkt: m }, wd: { ...w, mkt: { ...m, med: true } }, wdx: { ...w, mkt: { ...m, med: true, exit: true } }, Dm: { ...D, mkt: { ...m, both: true } }, Dd: { ...D, mkt: { ...m, med: true, both: true } } }); }
 const names = want.length ? want : Object.keys(VARIANTS);
 console.log(`set ${set} · ${days} gün · pencereler ${offsets.join(' ')} · ${coins.length} coin · 4s mumlarla trend kuralları (Araştırma 33)`);
 console.log('varyant'.padEnd(10), offsets.map(o => String(o).padStart(7)).join(''), ' |  ort.  ort.maxDD  kötü gün ort/en  işlem  kazanç%  longR shortR fonlama koruma');
