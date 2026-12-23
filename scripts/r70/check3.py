@@ -1,0 +1,8 @@
+# the real weights: fast version = authors' predictor, and does the forecast make sense for BTC, ETH and a small coin
+import sys,numpy as np,torch; R=sys.argv[1]; sys.path.insert(0,R+'/t'); import kfast; K=kfast.load_code(R+'/code'); torch.set_num_threads(2); z=np.load(R+'/day_b.npz'); X,day,nm=z['X'],z['day'],list(z['names'])
+def st(ds): return np.array([[0,0,q.weekday(),q.day,q.month] for q in ds.astype(object)],np.float32)
+for t,m in (('Kronos-Tokenizer-2k','Kronos-mini'),('Kronos-Tokenizer-base','Kronos-small')):
+    tok=K.KronosTokenizer.from_pretrained(f'{R}/hf/{t}',local_files_only=True).eval(); mod=K.Kronos.from_pretrained(f'{R}/hf/{m}',local_files_only=True).eval(); d=len(day)-15; j=[nm.index(c) for c in ('BTC','ETH','DOGE')]; w=X[d-89:d+1][:,j].transpose(1,0,2); mu,sd=w.mean(1,keepdims=True),w.std(1,keepdims=True); x=torch.from_numpy(((w-mu)/(sd+1e-5)).astype(np.float32)); xs=torch.from_numpy(np.repeat(st(day[d-89:d+1])[None],3,0)); ys=torch.from_numpy(np.repeat(st(day[d]+np.arange(1,11))[None],3,0))
+    a,_=tok.encode(x.clamp(-5,5),half=True),0; rec=tok.decode(a,half=True); torch.manual_seed(1); o=K.auto_regressive_inference(tok,mod,x,xs,ys,512,10,5,.6,0,.9,10)[:,-10:]; torch.manual_seed(1); f=kfast.forecast(K,tok,mod,x,xs,ys).numpy()
+    print(m,'· özgün kodla fark %.1e'%np.abs(o-f.mean(1)).max(),'· mumları geri çevirme hatası (sapma birimi) %.3f'%(rec-x).abs().mean())
+    for i,c in enumerate(('BTC','ETH','DOGE')): p=f[i,...,3].mean(0)*sd[i,0,3]+mu[i,0,3]; l=w[i,-1,3]; print('  ',c,day[d],'kapanış %.5g'%l,'tahmin (gün 1, 5, 10): '+', '.join('%+.1f%%'%((p[k]/l-1)*100) for k in (0,4,9)),'· gerçek: '+', '.join('%+.1f%%'%((X[d+k+1,j[i],3]/l-1)*100) for k in (0,4,9)))

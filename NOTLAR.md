@@ -1493,3 +1493,18 @@ Listeden hiçbir şey kurulmadı: onu gerçek hesapla emir verebiliyor (LangAlph
 - Tasarımda en iyi 10 formülün Sharpe'ı 2.33 → sınavda 0.99: "listeden en iyisini seçmek" kazancın yarısından fazlasını götürüyor. En iyiler hep "tepeye yakınlık" ailesi, yani zaten sepetin yarısı.
 - Sıra ilişkisi (IC) 0.10–0.18 çıkıp para kazandırmayabiliyor: model az oynak coini öğreniyor. IC'ye değil portföyün sonucuna bak.
 - Sepetin şans düzeltmesi: 200 deneme varsayılsa bile gerçek olma olasılığı %98.6 (1.000 denemede %95.6).
+
+## Araştırma 70: Kronos mum tahmin modeli (23 Ara, listenin 12. maddesi): KALDI
+45+ borsanın mumlarıyla eğitilmiş hazır model (arXiv 2508.02739; mini 4,1M ve small 24,7M parametre). Eğitimi Haziran 2024'te bitiyor, sınav modelin hiç görmediği 1 Tem 2024 – 22 Ara 2026 (905 gün, model başına 49.294 tahmin). Makalenin kendi ayarı (90 günlük geçmiş, 10 gün ileri, 10 örnek), canlı sepetin kuralı (ilk 60 coin, %20 / %20, masraf, gerçek fonlama). Karar kuralı sonuçlardan önce yazıldı; kullanıcı "sınavı geçerse bota ekle" dedi, geçmedi.
+
+| | Sharpe | yıllık | 2024 / 2025 / 2026 | sepetin dışında kalan t |
+|---|---|---|---|---|
+| canlı sepet, aynı günler | **2.03** | +%44 | +17 / +49 / +44 | |
+| Kronos mini | −0.43 | −%11 | −35 / +2 / +7 | 0.2 |
+| Kronos small | −1.05 | −%32 | −21 / −23 / −35 | 0.6 |
+| (sepet + small) / 2 | 0.68 | +%8 | −1 / +14 / +6 | |
+
+(Yıllık sayılar brüt 1 içindir; canlıda sepetin payı 0.5.)
+- Model "düşen geri çıkar" diyor, bu ufukta kriptoda tersi oluyor; büyük model daha inatçı, daha çok kaybediyor. Tersini kullanmanın yeni bir yanı yok: o zaten canlı sepet (E ile −0.61, akış ile −0.57 ilişkili).
+- 10 günlük sıra ilişkisi yine artı (+0.065, t 3.3) ama para kaybettiriyor (69'daki ders).
+- Özgün kod işlemcide çok yavaştı; `scripts/r70/kfast.py` geçmişi bir kez hesaplayıp aynı sonucu ~25 kat hızlı veriyor (fark < 1e-6).
