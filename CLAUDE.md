@@ -11,11 +11,12 @@ Claude Code bu dosyayı her oturumun başında kendiliğinden okur. Ayrıntılı
 - Sadece sanal işlem. Canlı emir gönderen eklenti (Trade It, NinjaTrader, MetaTrader, Alpaca live, Binance/OKX emir) kurma; API anahtarı, şifre veya hesap bilgisi isteme; ücretli hosted sürümleri ekleme.
 - Sürekli rapor verme; kullanıcı sorunca ayrıntılı rapor ver. Takip ve geliştirmeyi sessizce yap.
 - Değişiklik için izin verdi ("sormana gerek yok"); yine de önce laboratuvarda dene, ana bota sadece kanıtlanınca ekle.
+- Günlük kayıp sınırı istemiyor (23 Ara): `DAY_LOSS` kapalı kalsın. İstediği: zararlardan ders çıkarmak, yeni şeyler öğrenmek, kâr.
 - Yanıtlar Türkçe, sade dille.
 
 ## Yapı
 - `lib/engine.js` her kontrolde: veri okur, açık pozisyonları yönetir, yeni girişlere karar verir, laboratuvarı çalıştırır.
-- `lib/strategy.js` pozisyon açma/yönetme (stop, +1R yarı kapama, iz süren stop) · `lib/config.js` ayarlar (ana bot RISK 0.01 + günlük limit DAY_LOSS 0.02 + koruma GIVEBACK: hesap 24 saatlik zirvesinden %3 düşerse hepsini kapatır, 24 saat yeni işlem yok (22 Ara, Araştırma 32; 20–22 Ara arası %2/%4 idi) · laboratuvar tabanı LAB_RISK 0.01 · MAX_LEV 3, MAX_OPEN 5, MIN_AGREE 3).
+- `lib/strategy.js` pozisyon açma/yönetme (stop, +1R yarı kapama, iz süren stop) · `lib/config.js` ayarlar (ana bot RISK 0.01 · günlük kayıp limiti yok: DAY_LOSS 0, 23 Ara kullanıcı isteği · koruma GIVEBACK: hesap 24 saatlik zirvesinden %3 düşerse hepsini kapatır, 24 saat yeni işlem yok (22 Ara, Araştırma 32; 20–22 Ara arası %2/%4 idi) · laboratuvar tabanı LAB_RISK 0.01 · MAX_LEV 3, MAX_OPEN 5, MIN_AGREE 3).
 - Ana bot iz süren stop 1.5 ATR (`MAIN_S`, 20 Ara, t15 terfisi); laboratuvar tabanı 2 ATR.
 - Son 10 kapanan işlemin toplamı eksiyken en fazla 3 pozisyon (`EQ_FILTER`, Araştırma 6). Kâr al ve +1R yarı kapatma limit emir ücretiyle (`MAKER_FEE` %0.02).
 - `lib/lab.js` deneme defterleri (ctrl, x2, x3, lev, lev30, pyr, max3/max5, balina, akış…, `dc60`: botun sinyalleri yerine dünyada yaygın 10 günlük kırılım kuralı, Araştırma 33). Her biri ayrı 1.000 $ ile aynı sinyalleri işler.
