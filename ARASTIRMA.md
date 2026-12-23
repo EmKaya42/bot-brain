@@ -46,3 +46,8 @@ Sonuçlar ve kararlar `NOTLAR.md`'de. Burada sadece veri, komutlar ve ölçütle
 - `sum43.py` karşılaştırma tabanını aynı klasörde ister. EQ eğrileri saatlik.
 - Bir özelliği dönem içinde sıralama: geleceği görür (Araştırma 47).
 - Tek dönemlik fark ±8–12 puan şans olabilir (Araştırma 31).
+
+## Zincir üstü veri ve arz (Araştırma 65–67, `scripts/r65/`)
+- Coin Metrics açık verisi: `https://raw.githubusercontent.com/coinmetrics/data/master/csv/<coin>.csv` (küçük harf; ticari olmayan kullanım). `names.py` coin listesini yazar, `xargs -P 8 -n 1 sh get.sh < names.txt` indirir (`$SCRATCH/r65/cm`, ~650 dosya, 84 MB). 23 Mayıs 2026'da bitiyor.
+- `CapMrktEstUSD` 451 coin (ilk 60'ın 50+'si, 2021 →) → dolaşımdaki arz = değer / kapanış. `AdrActCnt`, `CapMVRVCur`, `SplyCur` 57 eski coin. Borsa giriş/çıkışı sadece BTC ve ETH.
+- `t65.py` arz ve değer sinyalleri, `t66.py` sekiz sinyalin toplamı (yıllık tablo), `t67.py` sepete üçüncü parça denemesi (Binance + OKX + 43 dönem; yeni bir parça denemek için kalıp budur).

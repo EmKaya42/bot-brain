@@ -362,6 +362,7 @@ function run(S, { from, to }) {
   const riskNow = () => {
     const R0 = S.risk ?? C.LAB_RISK ?? C.RISK;  // 1x base = the lab's 1% (the live bot runs 2% since 20 Dec: variants with risk 0.02)
     if (!S.riskHalf) return R0;
+    if (S.riskHalf !== true) { const [n, k] = S.riskHalf, l = trades.slice(-n); return l.length === n && l.filter(t => t.R <= -0.8).length >= k ? R0 / 2 : R0; }   // Research 64: k full stops among the last n
     const last = trades.slice(-2);
     return last.length === 2 && last.every(t => t.R <= -0.8) ? R0 / 2 : R0;
   };
@@ -863,6 +864,7 @@ function run(S, { from, to }) {
     // Research 52 (user: the bot should keep trading): after the guard's trigger go on with smaller positions instead of a pause (c = closes all, k = keeps the open ones)
     for (const [k, g] of [['gs', { risk: 0.5 }], ['gs25', { risk: 0.25 }], ['gk', { risk: 0.5, keep: true }], ['gk25', { risk: 0.25, keep: true }], ['gc', { h: 0 }]]) V[`${pre}s20${k}`] = { ...s20, gb: { pct: 0.03, h: 24, ...g } };
     // Research 50: both weak signs at once, only as a split of the same total risk (no trade is skipped)
+    for (const [k, h] of [['r0', false], ['r3', [3, 3]], ['r4', [4, 3]]]) V[`${pre}s20gs${k}`] = { ...V[`${pre}s20gs`], riskHalf: h };   // Research 64: the half-risk rule after two full stops
     V[`${pre}s20cw`] = { ...s20, ls: { w: [0.5, 1, 1.5] }, tk: { h: 4, w: [1.6, 1.2, 0.5], x: 0.94 } };
     V[`${pre}s20cwl`] = { ...s20, ls: { w: [0.7, 1, 1.3] }, tk: { h: 4, w: [1.3, 1.1, 0.75] } };
     V[`${pre}s20cw12`] = { ...s20, ls: { w: [0.5, 1, 1.5] }, tk: { h: 12, w: [1.6, 1.2, 0.5], x: 0.94 } };

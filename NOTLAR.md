@@ -1464,3 +1464,14 @@ Soru: coinleri "herkesin uzun/kısa oranı", "büyük hesapların pozisyonu" ya 
 ## Araştırma 62–63: beta dengesi ve sinyalleri akışla süzmek (23 Ara) → eklenmedi
 - **62, sepetin iki tarafını piyasaya duyarlılığa (beta) göre dengelemek:** sepetin net betası zaten sıfıra yakın (ort. −0.02), çünkü sakin coinlere daha çok pay veriliyor. Sınav Sharpe 1.66 → 1.75 ama en büyük düşüş 8.7 → 9.3; SHORT sinyalleriyle birlikte fark yok (+5.2 → +5.2, düşüş 7.1 → 6.9).
 - **63, SHORT sinyalini satıcıların bastığı coinlerde almak:** 14.109 işlem, 41 dönem. 10 günlük akış sırasının alt üçte biri +0.073R, üst üçte biri +0.034R; dönem içi fark +0.065R, t 2.2 (3 ve 20 günde 2.6 ve 2.8). Yönü doğru ama önceden yazılan +0.08R ve t ≥ 3 şartını geçmedi; kural olarak getireceği dönem başına ~0,3 puan.
+
+## Araştırma 64: "üst üste 2 tam stop → risk yarıya" kuralı 20 küçük pozisyonla da kalıyor (23 Ara)
+Kural 5 büyük pozisyonlu bot için seçilmişti; 23 Ara 17:55'te FET stop olunca koruma yarımıyla birlikte işlem başı risk %0.044'e indi, bu yüzden yeniden sınandı (43 dönem, s20gs): bugünkü +4.1 / 25 kârda / düşüş 10.3 · kuralsız +4.3 / 23 / 11.4 (21 dönemde iyi, t 0.4) · son 3 stop +4.5 / 25 / 10.6 (t 1.0) · son 4'ün 3'ü +3.7 / 26 / 10.3. Kural kâra dokunmadan düşüşü ~1 puan küçültüyor → değişmedi.
+
+## Araştırma 65–67: arz artışı, zincir üstü değer, zayıf sinyallerin toplamı, fonlama parçası (23 Ara) → eklenmedi
+Yeni veri: Coin Metrics'in GitHub'daki açık dosyaları (`coinmetrics/data`, 2020 → 23 May 2026; sonra güncellenmemiş): 451 coinin tahmini piyasa değeri → dolaşımdaki arz (= piyasa değeri / kapanış; ARB, OP, APT, TIA kilit açılışları net görünüyor), 57 eski coinin aktif adresi ve MVRV'si.
+- **65, arzı hızla artan coin SHORT, artmayan LONG (90 gün):** sınav (2023+) Sharpe 0.6, bütün geçmiş t 0.4; 2020–23 hep ekside, 2024–25 +%21/+23, 2026 −3; komşuların yarısı kötü; sepet dışında kalan katkı sıfır. Aktif adres / piyasa değeri 0.1, ağ büyümesi 0.2, düşük MVRV −0.2.
+- **66, sekiz zayıf sinyalin eşit toplamı** (düşük fonlama, düşük oynaklık, MAX, arz, kalabalığın tersi, açık pozisyon büyümesi, devir, 1 yıllık getiri; yönler yayınlardan, eleme yok): sınav 0.45, t 0.9.
+- **67, sepete üçüncü parça olarak fonlama** (düşük fonlama LONG): tek başına sınav 0.50, bütün geçmiş t 2.2. Sepetle ters hareket etmiyor (+0.15), karışımın sınav Sharpe'ı 1.69 → 1.62, 43 dönemde 35 → 32 kârda.
+- **Sonuç:** eldeki verilerle günlük sıralama fikirleri tükendi; fiyat gücü + alıcı ağırlığı hâlâ en iyisi. Yeni deneme ancak yeni veriyle (w2, 29 Ara) ya da başka türden bir fikirle.
+- **Ders:** `from … import *` ile gelen `win`/`cut` OKX panelinindi; Binance panelinde 2024 sonrası sessizce sıfırlandı. Yılların "+0" çıkması ele verdi: her tabloda yıl yıl sonucu yazdır.
