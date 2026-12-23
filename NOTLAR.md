@@ -1125,3 +1125,5 @@ Tohumlu kontrol (5 pencere × 5 tohum, taban %1 + %3): 150 coinde %2 + %3 +3.2 (
 - %2 + %3 koruma kötü: %2 riskte 1–2 zarar korumayı tetikliyor, işlem sayısı %35–40 düşüyor; kâr %1 ile aynı veya çok kötü (d5 −47, d90 −26), düşüş iki katı.
 - %2 + %4: 60 coinde ve d3/dall'da kâr çok daha fazla, ama canlıya en yakın 150 coinde kazanç yok (canlı sırayla +6, tohumlu −0.5), yatayda zarar daha büyük (d5 −40 / −14), düşüş 1.5–2 kat, en kötü gün −%4.5…−6.5 (şimdi −%3…−4.5). %5 ve %6 %4'ten kötü; sonuçlar pencere başına ±50 puan oynuyor (yol bağımlı).
 - Karar: risk %1'de kalıyor (kullanıcının cevabı bekleniyor). Kullanıcı %2 derse koruma da %4'e çıkar (RISK 0.02, DAY_LOSS 0.04, GIVEBACK {pct 0.04, h 24}); %3 korumayla %2 yapılmaz.
+
+Laboratuvar takibi (23 Ara 01:10 UTC): max3 30 kapanan işleme ulaştı: 1020.3 $ (maxDD 5.1) / ctrl 1019.3 $ (36 işlem, maxDD 4.9) → +0.1 puan, ölçüt (≥3 puan) tutmadı; canlıda 5 pozisyon (soğukken 3) kalıyor, 60 işlemde yeniden bakılır. dc60 ilk 4 LONG'unu 00:10'da açtı (ZEC, HYPE, BNB, DOGE), stoplar 2.5 ATR'de; iz süren stop ilk kez 04:00 UTC mumu kapanınca hareket eder. Ana bot 990.97 $, açık pozisyon yok, koruma beklemesi yok.
