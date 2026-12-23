@@ -1071,3 +1071,26 @@ Test: `scripts/trend-backtest.mjs` (yeni): bu kurallar bizim verimizde, 4 saatli
 - Ana botun kuralları güçlü trendde çok daha iyi (d6: %1 riskte +37), zor dönemde (w1) kırılım daha iyi (+16 / −2.5). Farklı zaman ölçeği (10 günlük kırılım, 4 saatlik mum), farklı sinyal: çeşitlendirme adayı.
 - Karar: ana bota yok. Laboratuvara `dc60` defteri ("Dünyadan: 10 günlük kırılım"): en hacimli 30 likit coin, son kapanan 4s mum 10 günlük en yüksek/en düşük kapanışı geçerse giriş, stop 2.5 ATR(4s) iz süren, ters kırılımda çıkış, stopu %15'ten geniş olan atlanır, en fazla 5 pozisyon, risk %1. 30 işlemde ctrl ile karşılaştır.
 - Sınır: setlerde ~60–80 günlük veri var; makalelerdeki 150–360 günlük uzun kırılımlar test edilemedi.
+
+## Araştırma 34: canlıdaki sinyal sırası (23 Ara)
+Soru: canlı motor uygun sinyalleri `quality = uyumlu grafik sayısı + para akışı skoru` ile sıralıyor (lib/learn.js), eşitlikte tarama sırası. Backtest ise uyum sayısıyla, eşitlikte rastgele (tohum). Bu fark sonuçları ne kadar değiştiriyor? `backtest.mjs`'e `qSort` (canlı sıra: kalite, eşitlikte 24s hacim) ve `volSort` (uyum, eşitlikte 24s hacim, akış yok) eklendi. Tabanlar korumalı ayarlarla: P = canlı kurallar (%1, günlük %2, koruma %3/24 saat), PB = brx25, PU = brup (aynı risk ve koruma). 5 pencere × 5 tohum, tabana göre fark (puan), geçti:
+| varyant | 150 coin (w1) | 60 coin (d6) |
+|---|---|---|
+| canlı kurallar, canlı sıra (Pq) | +13.0, 23/25 | −4.6, 7/25 |
+| canlı kurallar, uyum + hacim (Pv) | +0.7, 10/25 | −3.2, 8/25 |
+| brx25, canlı sıra (PBq) | +7.0, 20/25 | −0.5, 6/25 |
+| brx25, uyum + hacim (PBv) | −1.4, 10/25 | −5.0, 3/25 |
+| brup, canlı sıra (PUq) | +3.4, 15/25 | −0.7, 6/25 |
+| brup, uyum + hacim (PUv) | +12.3, 25/25 | −2.2, 6/25 |
+Pencere ortalamaları (K/Z %): 150 coinde P 18.5 · Pq 31.5 · PB 24.5 · PBq 31.5 · PU 32.0 · PUq 35.4; 60 coinde P 33.1 · Pq 28.5 · PB 40.1 · PBq 39.6 · PU 54.3 · PUq 53.5. Kötü günler hepsinde −%2.3…−3.6 (koruma çalışıyor).
+- Canlı sıra zararlı değil: 150 coinde rastgele sıradan iyi (+3…+13), 60 coinde aynı ya da biraz kötü (−0.5…−4.6) → canlıda sıralama değişmiyor.
+- Önemli düzeltme: iki taraf da canlı sırayla karşılaştırılınca brx25'in canlı kurallara üstünlüğü 150 coinde kayboluyor (31.5 / 31.5; pencerelerin 2/5'inde önde), 60 coinde kalıyor (+11, 5/5). brup canlı sırayla 150 coinde +3.9 (3/5), 60 coinde +25 (5/5). Araştırma 31'deki "+36 puan" kısmen rastgele sıranın canlı kuralları kötü göstermesindenmiş.
+- Sonuç: terfi kararlarında karşılaştırma canlı sırayla yapılmalı (Pq, PBq, PUq); brx25 ve brup laboratuvarda kalıyor, ana bota terfi için 30 canlı işlem + w2 (yeni günler) şart. brup, brx25'ten daha sağlam aday.
+
+Araştırma 34 (b): laboratuvardaki iki eski fikir korumalı tabanla yeniden (tabana göre fark, geçti):
+| varyant | 150 coin, tohumlu | 60 coin, tohumlu | 150 coin, canlı sıra | 60 coin, canlı sıra |
+|---|---|---|---|---|
+| hedef 2.5R (tp25) | −1.2, 8/25 | +1.2, 11/25 | −22.3, 0/5 | −4.6, 1/5 |
+| en hacimli 30 coin (top30) | +4.0, 14/25 | −13.1, 6/25 | −15.5, 0/5 | −0.9, 2/5 |
+- İkisi de ölçütü geçmiyor → `tp25` ve `top30` defterleri ZAYIF (Araştırma 20/23 ve 21'deki iyi sonuçlar alfabetik sıradan ve korumasız tabandanmış). Defterler silinmedi; 30 işlemde yine bakılır ama terfi beklenmiyor.
+- Canlı sırayla brx25: 150 coinde ±0 (2/5), 60 coinde +11.1 (5/5); brup: +3.9 (3/5) ve +25.1 (5/5).

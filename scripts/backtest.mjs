@@ -6,6 +6,7 @@ import { CONFIG as C } from '../lib/config.js';
 import { readChart, atr } from '../lib/indicators.js';
 import { confluence, planTrade, newPosition, stepPosition } from '../lib/strategy.js';
 import { tmPool, timeMachine } from '../lib/timemachine.js';
+import { quality } from '../lib/learn.js';
 
 const dir = process.argv[2];
 const TFMS = { '5m': 3e5, '15m': 9e5, '1H': 3.6e6, '4H': 1.44e7 };
@@ -356,9 +357,15 @@ function run(S, { from, to }) {
     // Research 28: breadth 4 hours ago, to see whether the move is widening or fading
     brHist.set(T, br); const br4 = brHist.get(T - (S.brLb || 4) * 3600e3) || null;   // S.brLb: look-back in hours
     const brD = d => br4 ? br[d] - br4[d] : null;
+    // Research 34: S.qSort = the live order: quality = charts that agree + money-flow score (lib/learn.js quality), ties by 24h volume;
+    // S.volSort = charts that agree, ties by 24h volume (no flow). Both are deterministic, so seeds do not change them.
+    const qOf = r => (r.q ??= quality(Math.max(r.longs, r.shorts), flowAt(r.coin, r.dir, T) ?? 0));
+    const volOf = r => (r.v24 ??= usdVol(r.coin, T, 24));
     const cands = rows.filter(r => r.dir && !open.some(p => p.coin === r.coin) && (cooldown[r.coin] || 0) <= T)
       .sort((a, b) => (S.brSort ? br[b.dir] - br[a.dir] : 0) || (S.brLone ? (br[a.dir] < S.brLone ? 0 : 1) - (br[b.dir] < S.brLone ? 0 : 1) : 0)
-        || (S.rsSort ? rsOf(b) - rsOf(a) : 0) || Math.max(b.longs, b.shorts) - Math.max(a.longs, a.shorts) || (SEED ? tieKey(a.coin, T) - tieKey(b.coin, T) : 0));
+        || (S.qSort ? qOf(b) - qOf(a) || volOf(b) - volOf(a) : 0)
+        || (S.rsSort ? rsOf(b) - rsOf(a) : 0) || Math.max(b.longs, b.shorts) - Math.max(a.longs, a.shorts)
+        || (S.volSort ? volOf(b) - volOf(a) : 0) || (SEED ? tieKey(a.coin, T) - tieKey(b.coin, T) : 0));
     // Research 6: how many positions may be open. S.maxOpen overrides MAXOPEN; S.eqFilter = { n, open }: when the last n closed
     // trades sum below 0R, at most `open` positions (trading the bot's own equity curve); S.maxDir: at most this many in one direction.
     const maxBase = S.maxOpen || MAXO;
@@ -596,6 +603,12 @@ function run(S, { from, to }) {
     for (const x of [5, 8]) V[`${pre}gb${x}`] = { ...b, gb: { pct: x / 100, h: 12 } };
     V[`${pre}dc`] = { ...b, dayClose: true };
   }
+  // Research 34 (23 Dec 2026): the live order of candidates (quality = agree + flow) vs. the seeded tie-break, on the protected settings
+  V.P = { ...V.L1, gb: { pct: 0.03, h: 24 } }; V.PB = { ...V.B1, gb: { pct: 0.03, h: 24 } };
+  V.PU = { ...V.r7bup, risk: 0.01, dayLoss: 0.02, gb: { pct: 0.03, h: 24 } };
+  for (const [pre, b] of [['P', V.P], ['PB', V.PB], ['PU', V.PU]]) { V[`${pre}q`] = { ...b, qSort: true }; V[`${pre}v`] = { ...b, volSort: true }; }
+  // ... and the open lab ideas (tp25: target 2.5R, n30: only the 30 most traded coins) on the protected live settings, seeded and in live order
+  for (const [pre, b] of [['P', V.P], ['Pq', V.Pq]]) { V[`${pre}tp25`] = { ...b, tpR: 2.5 }; V[`${pre}n30`] = { ...b, vol: { n: 30 } }; }
   Object.assign(VARIANTS, V);
 }
 
