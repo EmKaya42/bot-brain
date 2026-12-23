@@ -1275,3 +1275,10 @@ Test: birim testi (laboratuvar koruması, LONG yok, pozisyon sınırı), canlı 
 Araçlar: bt/r39 (jobs_*.txt, run_*.sh), özetler scratchpad'de `nb.py`, `mix43.py`, `r39h.py`, `yr.py`. Sonraki araştırmalar için tekrar kullanılabilir hali: `scripts/run43.sh` + `scripts/sum43.py` (anlatımı ARASTIRMA.md).
 
 Takip: 30 kapanan işlemde ana botu `w20` (LONG'suz olmak doğru mu) ve `short5` (küçük pozisyon doğru mu) ile karşılaştır. Sıradaki Araştırma 40: daha seyrek ve uzun işlemler (masraf payını düşürmek), sonra dc60'ın ana bota pay alması (30 canlı işlemden sonra kullanıcıya sorulacak).
+Yayın doğrulandı: 23 Ara 11:40 UTC kontrolü yeni ayarlarla çalıştı (hata yok, 24 sn, `writes` 1089, bekleme 24 Ara 10:55 UTC'ye kadar duruyor, `w20` ve `short5` 1.000 $ ile başladı). Aynı gün "kazanç geldi" notu düzeltildi: küçük bir zarar da "tam stop serisini" bitirip riski normale döndürüyordu, not bunu kazanç diye yazıyordu (kural aynı, sadece yazı).
+
+
+## Araştırma 40 (sürüyor, 23 Ara 11:42 UTC başladı): daha seyrek SHORT + yükselen piyasa tarafı
+Taban s20. Tahminler sonuçlardan önce yazıldı: scratchpad `bt/r40/hipotez.md`. Sonuçlar `bt/r40/n_*.txt`, bitince `bt/r40/done`; özet `python3 -I scripts/sum43.py r40 s20` (bt klasöründen).
+- A) SHORT kuralı: hedef 2.5R/3R (`s20tp25`, `s20tp3`), iz süren stop 2/2.5 ATR (`s20t2`, `s20t25`), ikisi birden (`s20slow`), aynı coinde 2/8 saat bekleme (`s20c2`, `s20c8`), sadece 4/4 uyum (`s20a4`), girişler sadece saat başı / 4 saatte bir (`s20e1`, `s20e4`).
+- B) 10 günlük kırılımın LONG'ları s20'nin yanına (`trend-backtest.mjs`: `Dl`, `Dwl`, `Dw30l`, `Dwl120`, `Dwla3`, `Dwlg`; birleşim saatlik eğrilerin toplamıyla, `mix43.py`). s20 güçlü yükselişlerde zayıf; en umutlu aday bu.

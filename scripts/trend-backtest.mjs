@@ -176,7 +176,10 @@ const VARIANTS = {
   Dg3h6: { ...D, gb: { pct: 0.03, h: 6 } }, Dg4h12: { ...D, gb: { pct: 0.04, h: 12 } },
   // Research 39: smaller positions (never larger) while BTC is wilder than its own last 20 days; s = no new entries beyond x times normal
   Dv24: { ...D, volTgt: { h: 24, n: 20, min: 0.5 } }, Dv72: { ...D, volTgt: { h: 72, n: 20, min: 0.5 } }, Dv24m3: { ...D, volTgt: { h: 24, n: 20, min: 0.33 } }, Dv72m3: { ...D, volTgt: { h: 72, n: 20, min: 0.33 } },
-  Ds24x2: { ...D, volTgt: { h: 24, n: 20, skip: 2, flat: true } }, Ds24x15: { ...D, volTgt: { h: 24, n: 20, skip: 1.5, flat: true } } }); }
+  Ds24x2: { ...D, volTgt: { h: 24, n: 20, skip: 2, flat: true } }, Ds24x15: { ...D, volTgt: { h: 24, n: 20, skip: 1.5, flat: true } },
+  // Research 40: the breakout rule with many small positions (w), LONG only (l): a partner for the main bot's SHORT-only rules in rising markets
+  Dl: { ...D, longOnly: true }, Dw: { ...D, top: 60, mo: 20, risk: 0.0025 }, Dwl: { ...D, top: 60, mo: 20, risk: 0.0025, longOnly: true }, Dw30l: { ...D, mo: 20, risk: 0.0025, longOnly: true },
+  Dwl120: { ...D, n: 120, top: 60, mo: 20, risk: 0.0025, longOnly: true }, Dwla3: { ...D, a: 3, top: 60, mo: 20, risk: 0.0025, longOnly: true }, Dwlg: { ...D, top: 60, mo: 20, risk: 0.0025, longOnly: true, gb: { pct: 0.03, h: 24 } } }); }
 const names = want.length ? want : Object.keys(VARIANTS);
 console.log(`set ${set} · ${days} gün · pencereler ${offsets.join(' ')} · ${coins.length} coin · 4s mumlarla trend kuralları (Araştırma 33)`);
 console.log('varyant'.padEnd(10), offsets.map(o => String(o).padStart(7)).join(''), ' |  ort.  ort.maxDD  kötü gün ort/en  işlem  kazanç%  longR shortR fonlama koruma');

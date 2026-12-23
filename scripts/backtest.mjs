@@ -417,6 +417,7 @@ function run(S, { from, to }) {
     const vF = S.volTgt ? volFactor(volAt(T, S.volTgt), S.volTgt) : 1;
     for (const r of cands) {
       if (dayStop) { blocked++; break; }
+      if (S.entryH && T % (S.entryH * 3.6e6) !== 0) break;   // Research 40: new positions only every entryH hours
       if ((pauseUntil > T && !S.gb?.risk) || vF === 0) break;
       if (btcBlock[r.dir] > T) continue;
       if (S.btcShock && (r.dir === 'SHORT' ? shockRet >= S.btcShock.pct : shockRet <= -S.btcShock.pct)) continue;
@@ -719,6 +720,10 @@ function run(S, { from, to }) {
     // ... its neighbours: 15 and 30 positions, no guard, a 12-hour guard wait, the weak-setup lessons on, no SHORT after a 20% fall in 24h
     const s20 = V[`${pre}s20`]; V[`${pre}s15`] = { ...L, noLong: true, ...small(15, 0.00333) }; V[`${pre}s30`] = { ...L, noLong: true, ...small(30, 0.00167) };
     V[`${pre}s20g0`] = { ...s20, gb: undefined }; V[`${pre}s20h12`] = { ...s20, gb: { pct: 0.03, h: 12 } }; V[`${pre}s20lr`] = { ...s20, learn: { weak: true } }; V[`${pre}s20xs`] = { ...s20, d24S: 0.2 };
+    // Research 40: fewer, longer SHORT trades (fees and slippage are a large share): wider target and trail, longer wait on a coin, 4/4 charts only,
+    // new positions only on the hour / at 4H closes
+    const x40 = { tp25: { tpR: 2.5 }, tp3: { tpR: 3 }, t2: { trailAtr: 2 }, t25: { trailAtr: 2.5 }, slow: { tpR: 3, trailAtr: 2.5 }, c2: { coolMin: 120 }, c8: { coolMin: 480 }, a4: { minAgree: 4 }, e1: { entryH: 1 }, e4: { entryH: 4 } };
+    for (const k in x40) V[`${pre}s20${k}`] = { ...s20, ...x40[k] };
   }
   V.NXq = { ...V.Nq, brSkip: [0.05, 0.2] }; V.NXq4 = { ...V.Nq, brSkip: [0.04, 0.2] }; V.NXq25 = { ...V.Nq, brSkip: [0.05, 0.25] }; V.NXq15 = { ...V.Nq, brSkip: [0.05, 0.15] };
   Object.assign(VARIANTS, V);
