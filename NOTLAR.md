@@ -1127,3 +1127,21 @@ Tohumlu kontrol (5 pencere × 5 tohum, taban %1 + %3): 150 coinde %2 + %3 +3.2 (
 - Karar: risk %1'de kalıyor (kullanıcının cevabı bekleniyor). Kullanıcı %2 derse koruma da %4'e çıkar (RISK 0.02, DAY_LOSS 0.04, GIVEBACK {pct 0.04, h 24}); %3 korumayla %2 yapılmaz.
 
 Laboratuvar takibi (23 Ara 01:10 UTC): max3 30 kapanan işleme ulaştı: 1020.3 $ (maxDD 5.1) / ctrl 1019.3 $ (36 işlem, maxDD 4.9) → +0.1 puan, ölçüt (≥3 puan) tutmadı; canlıda 5 pozisyon (soğukken 3) kalıyor, 60 işlemde yeniden bakılır. dc60 ilk 4 LONG'unu 00:10'da açtı (ZEC, HYPE, BNB, DOGE), stoplar 2.5 ATR'de; iz süren stop ilk kez 04:00 UTC mumu kapanınca hareket eder. Ana bot 990.97 $, açık pozisyon yok, koruma beklemesi yok.
+
+## Araştırma 36: yatay piyasa kuralı (rej) korumalı tabanla (23 Ara)
+Soru: laboratuvardaki rej kuralı (BTC'nin 4s 120 mumluk = 20 günlük verimlilik oranı ER < 0.2 iken risk yarıya; Araştırma 7'de korumasız ve rastgele sırayla iyiydi) korumalı canlı kurallarla ve canlı sırayla hâlâ işe yarıyor mu? Komşular: ER sınırı 0.10/0.15/0.25, yarı risk yerine yatayda hiç yeni işlem yok, 10 günlük ER. Canlı sırayla, K/Z % · maxDD % · en kötü gün % (w1/d6: 5 pencere ort., kötü gün pencerelerin en kötüsü):
+| set | taban | rej (<0.2, ½) | <0.10 | <0.15 | <0.25 | <0.2, işlem yok | 10 gün, <0.2 |
+|---|---|---|---|---|---|---|---|
+| w1 | 31.5 · 8.0 · −4.5 | 17.5 · 10.1 · −4.5 | 31.5 · 8.0 · −4.5 | 32.0 · 7.7 · −4.5 | 16.2 · 7.1 · −3.6 | 9.6 · 8.7 · −4.5 | 27.7 · 8.0 · −3.3 |
+| d6 | 28.5 · 10.2 · −3.2 | 12.5 · 9.2 · −3.2 | 28.5 · 10.2 · −3.2 | 43.0 · 7.2 · −3.2 | 24.3 · 8.5 · −2.8 | 17.8 · 7.3 · −3.2 | 17.8 · 7.4 · −2.8 |
+| d3 | 39.7 · 11.5 · −3.1 | 34.3 · 11.4 · −3.0 | 36.0 · 12.2 · −3.1 | 50.6 · 11.0 · −3.0 | 37.4 · 11.0 · −3.0 | 48.7 · 8.0 · −3.1 | 30.3 · 14.5 · −3.0 |
+| dall | 45.8 · 12.5 · −3.1 | 43.5 · 10.3 · −3.0 | 33.8 · 15.6 · −3.1 | 54.4 · 10.8 · −2.8 | 39.4 · 10.3 · −3.0 | 38.6 · 10.8 · −3.1 | 31.5 · 13.8 · −2.8 |
+| d4 | −23.9 · 28.8 · −3.6 | 5.4 · 18.6 · −3.3 | −12.3 · 31.9 · −3.4 | −1.6 · 20.8 · −3.3 | 0.8 · 19.8 · −3.3 | −1.7 · 14.2 · −3.3 | 17.1 · 11.8 · −3.6 |
+| d5 | −14.3 · 25.0 · −3.2 | −21.6 · 23.9 · −2.5 | −9.1 · 14.1 · −2.5 | −18.9 · 22.5 · −2.5 | −21.6 · 23.9 · −2.5 | 0 (hiç işlem yok) | −22.3 · 24.5 · −2.5 |
+| d90 | 29.5 · 13.4 · −3.1 | 17.3 · 12.2 · −3.1 | 26.9 · 14.6 · −3.1 | 30.4 · 13.1 · −3.1 | 9.3 · 10.4 · −1.8 | 10.5 · 8.7 · −3.1 | 18.6 · 15.5 · −2.7 |
+Etiket (kural yok; ER<0.2 anlarında açılan işlemlerin ortalaması): w1 +0.08…+0.14R, d6 +0.21…+0.33R (diğer işlemlerden iyi), d3/dall +0.06/+0.07R, d90 +0.14R, d4 −0.06R, d5 −0.04R (d5'in tamamı "yatay"). Tohumlu kontrol (5 pencere × 5 tohum, taban P): rej 150 coinde −8.4 (3/25), 60 coinde −15.4 (0/25); <0.15 150 coinde −1.7 (9/25), 60 coinde +4.5 (16/25); <0.10 Kasım–Aralık'ta hiç tetiklenmiyor (fark 0).
+- Kasım–Aralık 2026'da (w1, d6) BTC'ye göre "yatay" anlarda açılan işlemler de kârlı: rej orada kârı yarıya indiriyor. Sadece d4'te açıkça iyi. Laboratuvarda da rej ctrl'nin gerisinde (26 işlem, −3.75 puan; canlı BTC ER 0.135 = yatay).
+- <0.15 canlı sırayla 7 setin 6'sında iyi görünüyor ama komşuları (0.10, 0.20, 0.25) çoğu sette kötü ve tohumlu kontrolde ölçütü geçmiyor (−1.7 / +4.5) → dar tepe, gürültü.
+- Karar: ana bota yatay kuralı eklenmiyor; rej defteri laboratuvarda kalıyor (terfi beklenmiyor). BTC'nin verimlilik oranı bu strateji için güvenilir bir "yatay" ölçüsü değil.
+
+Araştırma 36b: brx25 ve brup eski setlerde, korumalı ve canlı sırayla (K/Z % · maxDD %; taban = korumalı canlı kurallar): d3 taban 39.7 · 11.5 / brx25 15.0 · 23.8 / brup 25.5 · 23.6 · dall 45.8 · 12.5 / 24.5 · 21.3 / 29.6 · 22.5 · d4 −23.9 · 28.8 / −13.3 · 23.9 / −15.4 · 25.8 · d5 −14.3 · 25.0 / −23.6 · 27.4 / −13.2 · 16.7 · d90 29.5 · 13.4 / 27.8 · 11.3 / 31.0 · 15.2. Araştırma 34 ile birlikte 7 sette tabana göre fark: brup w1 +3.9, d6 +25.1, d3 −14.2, dall −16.3, d4 +8.5, d5 +1.1, d90 +1.5; brx25 w1 0, d6 +11.1, d3 −24.7, dall −21.3, d4 +10.6, d5 −9.3, d90 −1.7. → brx25 zayıfladı; brup karışık (5 sette tabandan iyi veya eşit, 2 sette 14–16 puan kötü, orada düşüş iki katı). İkisi de terfi için w2'de (yeni günler) ve 30 canlı işlemde belirgin iyi olmalı; ek şart: hiçbir sette 10 puandan fazla kötü olmamalı.

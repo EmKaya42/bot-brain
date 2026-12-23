@@ -617,6 +617,21 @@ function run(S, { from, to }) {
   // ... and 2% risk with the guard scaled up (4/5/6% below the 24h high), since at 2% the 3% guard fires about twice as often
   for (const x of [4, 5, 6]) { V[`P2q${x}`] = { ...V.P2q, gb: { pct: x / 100, h: 24 } }; V[`N2q${x}`] = { ...V.N2q, gb: { pct: x / 100, h: 24 } }; }
   V.P2g4 = { ...V.P2, gb: { pct: 0.04, h: 24 } };   // seeded 2% with the 4% guard
+  // Research 36 (23 Dec 2026): the chop rule of the lab book rej (BTC 4H 120-bar = 20-day efficiency ratio below 0.2 → half risk) on the
+  // protected live base, in live order (Pq), seeded (P) and without flow data (Nq); neighbours er 0.15/0.25, no new entries (s), 10 days (60);
+  // R0 only labels the choppy bars (same trades as the base; the output adds the trades opened while choppy)
+  for (const [pre, b] of [['Pq', V.Pq], ['Nq', V.Nq], ['P', V.P]]) {
+    V[`${pre}R`] = { ...b, regime: { tf: '4H', n: 120, er: 0.2, risk: 0.5 } };
+    V[`${pre}R15`] = { ...b, regime: { tf: '4H', n: 120, er: 0.15, risk: 0.5 } };
+    V[`${pre}R10`] = { ...b, regime: { tf: '4H', n: 120, er: 0.1, risk: 0.5 } };
+    V[`${pre}R25`] = { ...b, regime: { tf: '4H', n: 120, er: 0.25, risk: 0.5 } };
+    V[`${pre}Rs`] = { ...b, regime: { tf: '4H', n: 120, er: 0.2, skip: true } };
+    V[`${pre}R60`] = { ...b, regime: { tf: '4H', n: 60, er: 0.2, risk: 0.5 } };
+    V[`${pre}R0`] = { ...b, regime: { tf: '4H', n: 120, er: 0.2 } };
+  }
+  // brx25 and brup with the same protection and live order on the old sets without flow data (n7 = no flow)
+  const prot = { risk: 0.01, dayLoss: 0.02, gb: { pct: 0.03, h: 24 }, qSort: true };
+  V.NBq = { ...V.n7bxlftp25, ...prot }; V.NUq = { ...V.n7bup, ...prot };
   Object.assign(VARIANTS, V);
 }
 
