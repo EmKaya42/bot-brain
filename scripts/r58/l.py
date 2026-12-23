@@ -34,7 +34,7 @@ def show(n,W,rE=None,pr=True):
 if __name__=='__main__':
     u=o.top(60); sc=score(o); R={n:win(o.lr,n) for n in (3,5,10,20,40)}; rE=show('E (canlı sepet)',ls3(o,sc,u)); print('60 coinin akış verisi olan payı',{k:round(float(np.mean([(u[d]&np.isfinite(flow10[d])).sum()/max(u[d].sum(),1) for d in range(D0,OL) if y[d]==k])),2) for k in YR} if (flow10:=flow(10)) is not None else '')
     # agreement with Binance's futures flow for the same coins
-    Z=np.load('taker.npz'); sy={s:i for i,s in enumerate(Z['sym'])}; of=(o.t0-int(Z['t0']))//86400000; BB=np.zeros((o.D,o.N)); BV=np.zeros((o.D,o.N))
+    Z=dict(np.load('taker.npz')); sy={s:i for i,s in enumerate(Z['sym'])}; of=(o.t0-int(Z['t0']))//86400000; BB=np.zeros((o.D,o.N)); BV=np.zeros((o.D,o.N))
     for i,n in enumerate(onm):
         if MAP[n] and MAP[n] in sy: L=min(o.D,Z['tb'].shape[0]-of); BB[:L,i]=Z['tb'][of:of+L,sy[MAP[n]]]; BV[:L,i]=Z['qv'][of:of+L,sy[MAP[n]]]
     def bflow(n): c=win((BV>0).astype(float),n); F=win(2*BB-BV,n)/(win(BV,n)+1); F[c<n]=np.nan; F[OL+1:]=np.nan; return F

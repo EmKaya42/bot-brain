@@ -257,6 +257,22 @@ Eski kuralda BIST'te hiçbir hisse seçilmiyordu (yükseliş trendinde + para gi
 - Endeks filtresi kapalı: daha derin düşüşler bekleniyor (~%33).
 - Bilanço seçimde kullanılmıyor (geçmiş bilanço verisi olmadığı için test edilemedi), sadece gösteriliyor.
 
+### Güçlü mü, düşen mi, ne zaman çıkmalı? (23 Ara 2026, `scripts/uspick/`)
+
+İzlenen 40 ABD hissesi, 22 Ara 2022 – 23 Ara 2026, her işlem günü bir başlangıç. 6 ay sonraki sonuç:
+
+| Alınan | ort. | kârda | kötü %10 |
+|---|---|---|---|
+| Panelin kuralı (6 ayda en güçlü 5, para girişi) | +%23.7 | %89 | −%0.5 |
+| Aynı kural, tek hisse | +%23.7 | %71 | −%19 |
+| Güçlü + 50 günlük ort. yakınında 5 hisse | +%16.6 | %86 | −%3.2 |
+| Zirvesinden en çok düşen 5 hisse | +%15.6 | %74 | −%14 |
+| S&P 500 | +%9.5 | %89 | −%0.4 |
+
+- Erken çıkış (panelin kuralı, 6 ay, ort.): çıkış yok +%23.6 · 200 günlük ort. altında kapanınca +%21.2 (kötü %10 aynı) · −%15 stop +%18.6 · −%10 stop +%13.2 · 50 günlük ort. altında +%3.0. Panelde stop olmaması doğru; bir çıkış istenirse 200 günlük ortalama.
+- Uyarı: liste bugünün büyük şirketleri (geçmiş olduğundan iyi görünür), dönem güçlü yükseliş (S&P +%93), pencereler üst üste biniyor. Kural değişmedi.
+- `python3 -I scripts/uspick/get.py <klasör>`, sonra `test.py <klasör>`, `exit.py` ve `base.py <klasör> scripts/uspick/test.py` (birkaç saniye).
+
 ### Risk ×2 / ×3 testi (17 Ara 2026)
 Kullanıcı daha hızlı kâr istedi. İşlem başına risk 1% → 2% / 3% geçmiş veride (günlük limit de ×2/×3):
 
