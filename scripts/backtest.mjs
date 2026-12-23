@@ -326,7 +326,19 @@ function volAt(T, { h = 24, n = 20 }) {
   return volCache.get(key);
 }
 
+// Research 68: are the entries better than luck? S.rnd { mode, seed }: the same engine with the entry times of the real run (S without rnd), but
+// C = a random coin at the same moment · Z = the same coins at times shifted together by a random amount · B = both. Same stop formula, exits, risk and guard.
+const rndBase = {}, mulberry = a => () => { a |= 0; a = a + 0x6D2B79F5 | 0; let t = Math.imul(a ^ a >>> 15, 1 | a); t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0) / 4294967296; };
+function rndEntries(S, from, to) {
+  const { rnd, ...base } = S, key = `${from}|${to}|${rnd.key}`, list = rndBase[key] ??= run(base, { from, to }).list.map(t => [t.openedAt, t.coin]).sort((x, y) => x[0] - y[0]);
+  let h = 2166136261; for (const ch of `${rnd.seed}:${rnd.mode}:${from}`) { h ^= ch.charCodeAt(0); h = Math.imul(h, 16777619); }
+  const rng = mulberry(h >>> 0), span = to - from, sh = rnd.mode === 'C' ? 0 : Math.round((1728e5 + rng() * (span - 3456e5)) / 9e5) * 9e5, at = new Map();   // shift: at least 2 days either way
+  for (const [t, c] of list) { const x = from + (t - from + sh) % span; if (!at.has(x)) at.set(x, []); at.get(x).push(c); }
+  return { at, rng, n: list.length };
+}
+
 function run(S, { from, to }) {
+  const X = S.rnd ? rndEntries(S, from, to) : null; let xSkip = 0;
   let balance = C.START, peak = C.START, maxDD = 0, feeSum = 0, swaps = 0, dayKey = -1, dayStart = C.START, blocked = 0, dayHit = false, regimeBars = 0;
   const open = [], trades = [], cooldown = {}, stopRule = {}, brHist = new Map();
   let worstDay = 0, pauseUntil = 0; const rollEq = [], btcBlock = { LONG: 0, SHORT: 0 };   // Research 32
@@ -505,6 +517,17 @@ function run(S, { from, to }) {
       if (choppy) regimeBars++;
     }
     const maxReg = choppy && S.regime.open ? Math.min(maxNow, S.regime.open) : maxNow;
+    if (X) {
+      const free = r => !open.some(p => p.coin === r.coin) && (cooldown[r.coin] || 0) <= T && r.longs < (S.flipMin || C.MIN_AGREE);   // a coin whose charts say LONG would be closed at the next check
+      for (const c0 of X.at.get(T) || []) {
+        const pool = open.length < maxNow ? rows.filter(r => free(r) && (S.rnd.mode !== 'Z' || r.coin === c0)) : [], r = pool[Math.floor(X.rng() * pool.length)];
+        const plan = r && planTrade('SHORT', r.price, slice(r.coin, '15m', T), slice(r.coin, '1H', T), { ...S, trendFilter: false, roomR: 0, fundMax: undefined, fundRel: undefined, blockHours: undefined }, { now: T });
+        if (!plan?.ok || !(plan.stopDist > 0)) { xSkip++; continue; }
+        const p = newPosition({ coin: r.coin, dir: 'SHORT', price: r.price, stopDist: plan.stopDist, equity, risk: riskNow() * (pauseUntil > T && S.gb?.risk ? S.gb.risk : 1), now: T, S });
+        p.sizePct = p.notional / equity * 100; p.rSum = 0; p.atrS = plan.atrS; open.push(p);
+      }
+      continue;
+    }
     let btcSt;   // Research 39: BTC's state at this bar, computed once
     // Research 41: S.shortMkt { n, th, med }: no SHORT while the market is up more than th · S.longMkt: LONG only while it is up more than th
     const mkS = S.shortMkt ? mktRet(T, S.shortMkt) : null, mkL = S.longMkt ? mktRet(T, S.longMkt) : null;
@@ -865,6 +888,7 @@ function run(S, { from, to }) {
     for (const [k, g] of [['gs', { risk: 0.5 }], ['gs25', { risk: 0.25 }], ['gk', { risk: 0.5, keep: true }], ['gk25', { risk: 0.25, keep: true }], ['gc', { h: 0 }]]) V[`${pre}s20${k}`] = { ...s20, gb: { pct: 0.03, h: 24, ...g } };
     // Research 50: both weak signs at once, only as a split of the same total risk (no trade is skipped)
     for (const [k, h] of [['r0', false], ['r3', [3, 3]], ['r4', [4, 3]]]) V[`${pre}s20gs${k}`] = { ...V[`${pre}s20gs`], riskHalf: h };   // Research 64: the half-risk rule after two full stops
+    for (const m of ['C', 'Z', 'B']) for (let i = 1; i <= 20; i++) V[`${pre}s20gs${m}${i}`] = { ...V[`${pre}s20gs`], rnd: { mode: m, seed: i, key: `${pre}s20gs` } };   // Research 68
     V[`${pre}s20cw`] = { ...s20, ls: { w: [0.5, 1, 1.5] }, tk: { h: 4, w: [1.6, 1.2, 0.5], x: 0.94 } };
     V[`${pre}s20cwl`] = { ...s20, ls: { w: [0.7, 1, 1.3] }, tk: { h: 4, w: [1.3, 1.1, 0.75] } };
     V[`${pre}s20cw12`] = { ...s20, ls: { w: [0.5, 1, 1.5] }, tk: { h: 12, w: [1.6, 1.2, 0.5], x: 0.94 } };

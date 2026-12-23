@@ -1475,3 +1475,21 @@ Yeni veri: Coin Metrics'in GitHub'daki açık dosyaları (`coinmetrics/data`, 20
 - **67, sepete üçüncü parça olarak fonlama** (düşük fonlama LONG): tek başına sınav 0.50, bütün geçmiş t 2.2. Sepetle ters hareket etmiyor (+0.15), karışımın sınav Sharpe'ı 1.69 → 1.62, 43 dönemde 35 → 32 kârda.
 - **Sonuç:** eldeki verilerle günlük sıralama fikirleri tükendi; fiyat gücü + alıcı ağırlığı hâlâ en iyisi. Yeni deneme ancak yeni veriyle (w2, 29 Ara) ya da başka türden bir fikirle.
 - **Ders:** `from … import *` ile gelen `win`/`cut` OKX panelinindi; Binance panelinde 2024 sonrası sessizce sıfırlandı. Yılların "+0" çıkması ele verdi: her tabloda yıl yıl sonucu yazdır.
+
+## Araştırma 68–69: girişlerimiz şans mı? + 158 hazır formül ve makine öğrenmesi (23 Ara, kullanıcının X'te bulduğu 20 depoluk liste)
+Listeden hiçbir şey kurulmadı: onu gerçek hesapla emir verebiliyor (LangAlpha, Vibe-Trading, kraken-cli, ccxt, nautilus_trader, oracle3, freqtrade, hummingbot, alpaca-mcp-server, jesse), beşi ücretli yapay zekâ anahtarı istiyor (TradingAgents, LangAlpha, Vibe-Trading, RD-Agent, ai-hedge-fund), sayfalarında kanıtlanmış hazır bir kural yok. Jane Street'in deposu işlem aracı değil, bir "soru sorarak öğretme" metni. 9 numaranın bağlantısı kesik, bulunamadı; 14 (claude-trading-skills) zaten kurulu. Kronos (12, mum tahmin modeli) ayrı: Araştırma 70. İki fikir kendi kodumuzla denendi.
+**68, şans testi** (jesse'nin "rule significance" fikri; `s20gsC/Z/B<n>`): aynı motor, aynı stop/hedef/koruma, sadece girişler rastgele. 43 dönem, 10'ar tohum, dönem başına ortalama %:
+
+| girişler | hepsi (43) | temiz (27) | kârda | gerçek ne kadar iyi (t) |
+|---|---|---|---|---|
+| **botun SHORT sinyalleri** | **+4.1** | **+2.6** | 25 | |
+| aynı an, rastgele coin | +1.8 | +0.5 | 22 | +2.3 (3.2) |
+| aynı coin, kaydırılmış saat | −2.2 | −2.5 | 13 | +6.3 (4.7) |
+| rastgele coin ve saat | −2.7 | −3.4 | 9 | +6.8 (5.4) |
+
+- Sinyal tarafı "düşen piyasada SHORT" değil: çıplak SHORT kaybettiriyor. Üstünlüğün üçte ikisi zamanlamadan, üçte biri coin seçiminden. Değişiklik yok.
+- **68b, 1.000 $ üstüne çıkma olasılığı** (bugünkü karışımın 2.571 geçmiş günü, 962 $'dan, `scripts/r68/mc.py`): 30 / 60 / 90 gün %45 / %61 / %70; kazanç geçmişin yarısı olursa %36 / %47 / %54. 60 günde kötü %5 888 $.
+**69, hazır formül kitaplığı** (Qlib Alpha158; RD-Agent ve Vibe-Trading bunun üstüne kurulu): 158 formül + LightGBM, her yıl sadece geçmişle eğitildi. Sınav Sharpe'ı 0.20 (Qlib'in özgün hedefiyle 0.66), canlı sepet 1.69; sepetin dışında kalan katkı t 1.3. Eklenmedi.
+- Tasarımda en iyi 10 formülün Sharpe'ı 2.33 → sınavda 0.99: "listeden en iyisini seçmek" kazancın yarısından fazlasını götürüyor. En iyiler hep "tepeye yakınlık" ailesi, yani zaten sepetin yarısı.
+- Sıra ilişkisi (IC) 0.10–0.18 çıkıp para kazandırmayabiliyor: model az oynak coini öğreniyor. IC'ye değil portföyün sonucuna bak.
+- Sepetin şans düzeltmesi: 200 deneme varsayılsa bile gerçek olma olasılığı %98.6 (1.000 denemede %95.6).

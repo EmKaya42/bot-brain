@@ -51,3 +51,8 @@ Sonuçlar ve kararlar `NOTLAR.md`'de. Burada sadece veri, komutlar ve ölçütle
 - Coin Metrics açık verisi: `https://raw.githubusercontent.com/coinmetrics/data/master/csv/<coin>.csv` (küçük harf; ticari olmayan kullanım). `names.py` coin listesini yazar, `xargs -P 8 -n 1 sh get.sh < names.txt` indirir (`$SCRATCH/r65/cm`, ~650 dosya, 84 MB). 23 Mayıs 2026'da bitiyor.
 - `CapMrktEstUSD` 451 coin (ilk 60'ın 50+'si, 2021 →) → dolaşımdaki arz = değer / kapanış. `AdrActCnt`, `CapMVRVCur`, `SplyCur` 57 eski coin. Borsa giriş/çıkışı sadece BTC ve ETH.
 - `t65.py` arz ve değer sinyalleri, `t66.py` sekiz sinyalin toplamı (yıllık tablo), `t67.py` sepete üçüncü parça denemesi (Binance + OKX + 43 dönem; yeni bir parça denemek için kalıp budur).
+
+## Şans testi ve formül kitaplığı (Araştırma 68–69)
+- Yeni bir giriş kuralı önce şans testinden geçer: `sh scripts/run43.sh r68 s20gs s20gsC1 … s20gsB10` (C = aynı an rastgele coin, Z = kaydırılmış saat, B = ikisi; ~20 dk), sonra `python3 -I scripts/r68/t68.py r68`. Başka taban için `rnd: { mode, seed, key }` (key = tabanın adı).
+- `python3 scripts/r68/mc.py <hesap $>`: hesabın 30/60/90 günde 1.000 $ üstünde olma olasılığı (10 günlük bloklarla).
+- Kitaplık (`$SCRATCH/r69`): `close.py`, `feat.py` (158 formül, 45 sn), `train.py 5 <tohum> 2021,…,2026 1 [z]` (LightGBM + ridge; ayrı bir Python ortamında `pip install lightgbm scikit-learn`), `t69.py [z]`, `zoo.py <parça> 3` + `zoosum.py` (tek tek formüller ve şans düzeltmesi).
