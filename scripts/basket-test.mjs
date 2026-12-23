@@ -1,0 +1,33 @@
+// Checks lib/basket.js against the Python research code (Research 54) and runs the real daily step over past OKX days.
+// usage: node scripts/basket-test.mjs <folder with <COIN>.json daily candles [t,o,h,l,c,quoteVolume,done]> [reference weights .json] [from yyyy-mm-dd]
+import fs from 'fs';
+import { CONFIG as C } from '../lib/config.js';
+import { basketTarget, basketStep, basketUpnl } from '../lib/basket.js';
+const [dir, ref, from = '2023-05-01'] = process.argv.slice(2), DAY = 864e5, K = {};
+for (const f of fs.readdirSync(dir)) K[f.replace('.json', '')] = JSON.parse(fs.readFileSync(`${dir}/${f}`)).map(r => ({ t: r[0], o: r[1], h: r[2], l: r[3], c: r[4], v: r[5], done: r[6] === 1 }));
+const coins = Object.keys(K).filter(c => !C.BASKET.skip.includes(c)), KS = Object.fromEntries(coins.map(c => [c, K[c].filter(x => x.done)]));
+if (ref) {   // the same weights as the research code?
+  const R = JSON.parse(fs.readFileSync(ref)); let worst = 0, n = 0;
+  for (const [d, w] of Object.entries(R)) {
+    const T = basketTarget(KS, +d).w;
+    for (const c of new Set([...Object.keys(w), ...Object.keys(T)])) { const e = Math.abs((w[c] || 0) - (T[c] || 0)); n++; if (e > worst) worst = e; if (e > 1e-6) console.log('fark', new Date(+d).toISOString().slice(0, 10), c, w[c], T[c]); }
+  }
+  console.log(`ağırlık karşılaştırması: ${Object.keys(R).length} gün, ${n} ağırlık, en büyük fark ${worst.toExponential(1)}`);
+}
+// the real step, one check per day at 00:10 UTC, fills at the daily close; no signal positions
+const at = Object.fromEntries(coins.map(c => [c, new Map(KS[c].map((x, i) => [x.t, i]))]));
+const st = { balance: 1000, positions: [], stats: { feesPaid: 0 } }, log = [], days = [];
+const last = Math.max(...KS.BTC.map(x => x.t));
+for (let d = Date.parse(from); d <= last; d += DAY) {
+  const now = d + DAY + 6e5, prices = {};
+  for (const c of coins) { const i = at[c].get(d); if (i != null) prices[c] = KS[c][i].c; }
+  const src = { daily: async c => { const i = at[c].get(d); return i == null ? [] : KS[c].slice(Math.max(0, i - 99), i + 1); }, funding: async () => [] };
+  await basketStep(st, { now, prices, coins: Object.keys(prices), log: (t, c, m) => log.push(`${new Date(now).toISOString().slice(0, 10)} ${c} ${m}`), runJobs: async (js, fn) => { for (const j of js) await fn(j); }, src });
+  days.push([d, st.balance + basketUpnl(st.basket, prices)]);
+}
+const eq = days.map(x => x[1]), r = eq.slice(1).map((x, i) => x / eq[i] - 1), m = r.reduce((a, x) => a + x, 0) / r.length, sd = Math.sqrt(r.reduce((a, x) => a + (x - m) ** 2, 0) / r.length);
+let pk = 0, dd = 0; for (const x of eq) { pk = Math.max(pk, x); dd = Math.max(dd, (pk - x) / pk); }
+console.log(`gerçek kodla ${days.length} gün: 1000 → ${eq[eq.length - 1].toFixed(1)} $ · Sharpe ${(m / sd * Math.sqrt(365)).toFixed(2)} · en büyük düşüş %${(dd * 100).toFixed(1)} · komisyon ${st.stats.feesPaid.toFixed(1)} $ · işlem ${st.basket.trades} · bakiye − sonuç farkı ${(st.balance - 1000 - st.basket.net).toExponential(1)}`);
+const y = {}; days.slice(1).forEach(([d], i) => { const k = new Date(d).getUTCFullYear(); y[k] = (y[k] || 0) + r[i]; }); console.log('yıllar (%):', Object.entries(y).map(([k, v]) => `${k} ${(v * 100).toFixed(1)}`).join(' · '));
+console.log('acil stop:', log.filter(x => x.includes('acil stop')).length, '· fiyatı kaybolan:', log.filter(x => x.includes('24 saattir')).length); console.log(log.slice(0, 2).join('\n')); console.log(log.slice(-2).join('\n'));
+if (process.env.OUT) fs.writeFileSync(process.env.OUT, JSON.stringify(days));

@@ -321,6 +321,17 @@ tr.whyrow td{white-space:normal;font:500 11px/1.45 var(--sans);color:#cfd5de;bac
   .legend2 span:nth-child(4){display:none}
 }
 @media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+/* basket (Research 54): two columns of small rows, the first eight on phones */
+.ln.BASKET .ty{color:var(--yellow)}
+.bskb{overflow:auto;padding:0 12px 12px}.bskn{font-size:11px;line-height:1.5;color:var(--mut);margin-bottom:8px}
+.bskt{display:grid;grid-template-columns:repeat(3,1fr);gap:6px;margin-bottom:8px}
+.bskg{display:grid;grid-template-columns:1fr 1fr;gap:0 14px}
+.bskc h4{display:flex;justify-content:space-between;font:700 10px var(--mono);letter-spacing:.6px;padding:4px 0;border-bottom:1px solid var(--gl2)}
+.bskc h4 span{color:var(--mut);font-weight:600;letter-spacing:0}.bskc.L h4{color:var(--green)}.bskc.S h4{color:var(--red)}
+.br{display:flex;align-items:baseline;gap:6px;padding:4px 0;border-bottom:1px solid var(--gl);font:600 11px var(--mono)}
+.br b{font-weight:800;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.br small{color:var(--dim);font-size:10px}.br .num{margin-left:auto;white-space:nowrap}
+@media (min-width:901px){.right{overflow-y:auto}.pos{max-height:36%}.bsk{flex:none;max-height:260px}.bskn{display:none}.news{height:160px}.log{flex:1 0 150px}}
+@media (max-width:900px){.bsk{order:1}.br{padding:6px 0;font-size:12px}.br small{font-size:10.5px}.bskg:not(.all) .br.x{display:none}.bskb .more{margin:10px 0 0;width:100%}.bskn{font-size:12px}}
 /* position chart (23 Dec): candles from OKX, TradingView Lightweight Charts loaded only when opened */
 .chbtn{display:block;width:100%;margin-top:8px;padding:8px 10px;border-radius:9px;border:1px solid rgba(90,169,255,.35);background:rgba(90,169,255,.08);color:#cfe3ff;font:700 11.5px var(--sans);cursor:pointer}
 .chbtn:active{background:rgba(90,169,255,.2)}
@@ -440,6 +451,10 @@ body.chopen{overflow:hidden}
 
     <section class="right">
       <div class="panel pos"><div class="ph">AÇIK POZİSYONLAR <span class="r" id="posInfo">0/5</span></div><div class="poslist" id="posList"><div class="empty">açık pozisyon yok<br>4 grafikten 3’ünün aynı yönü göstermesi bekleniyor</div></div><button class="more" id="posMore" style="display:none"></button></div>
+      <div class="panel bsk" id="bsk" hidden><div class="ph" title="60 günlük zirvesine yakın coinleri alır, dibine yakınları açığa satar; iki taraf aynı büyüklükte, günde bir kez ayarlanır">GÜÇLÜ–ZAYIF SEPETİ <span class="r" id="bskInfo">—</span></div><div class="bskb">
+        <div class="bskn">60 günlük zirvesine yakın coinleri alır (LONG), dibine yakınları açığa satar (SHORT). İki taraf aynı büyüklükte; piyasanın genel yönünden az etkilenir. Günde bir kez ayarlanır.</div>
+        <div class="bskt"><div class="mini"><small>TOPLAM SONUÇ</small><b id="bkT">—</b></div><div class="mini"><small>SON AYARDAN BERİ</small><b id="bkD">—</b></div><div class="mini"><small>FONLAMA · KOMİSYON</small><b id="bkF">—</b></div></div>
+        <div class="bskg" id="bskG"></div><button class="more" id="bskMore"></button></div></div>
       <div class="panel news"><div class="ph">HABERLER <span class="r" id="newsInfo">—</span></div><div class="nlist" id="newsList"></div></div>
       <div class="panel log"><div class="ph">KAYITLAR <span class="pill">$ tail -f bot.log</span><span class="r" id="logInfo">—</span></div><div class="term" id="term"></div></div>
     </section>
@@ -468,7 +483,7 @@ const hms = t => new Date(t).toLocaleTimeString('tr-TR', {hour12: false});
 const ago = ms => ms < 60e3 ? Math.round(ms / 1e3) + ' sn önce' : ms < 3.6e6 ? Math.round(ms / 6e4) + ' dk önce' : Math.round(ms / 3.6e6) + ' sa önce';
 const FNG = {'Extreme Fear': 'Aşırı Korku', 'Fear': 'Korku', 'Neutral': 'Nötr', 'Greed': 'Açgözlülük', 'Extreme Greed': 'Aşırı Açgözlülük'};
 const DEC = {WATCH: 'İZLE', ENTER: 'GİRİŞ', OPEN: 'AÇIK', SKIP: 'ATLA', FILTERED: 'ENGEL'};
-const TYP = {ENTER: 'GİRİŞ', EXIT: 'ÇIKIŞ', MOVE: 'STOP', FILTERED: 'ENGEL', SKIP: 'ATLA', SCAN: 'TARAMA', NEWS: 'HABER', SYS: 'SİSTEM', ERR: 'HATA', LESSON: 'DERS'};
+const TYP = {ENTER: 'GİRİŞ', EXIT: 'ÇIKIŞ', MOVE: 'STOP', FILTERED: 'ENGEL', SKIP: 'ATLA', SCAN: 'TARAMA', NEWS: 'HABER', SYS: 'SİSTEM', ERR: 'HATA', LESSON: 'DERS', BASKET: 'SEPET'};
 let S = null, lastFetch = 0, prevAgents = {}, busy = false, skew = 0;
 let prevRows = {}, prevLogT = 0, prevPos = new Set(), prevK = {}, firstRender = true;
 const bump = (el, v) => { if (prevK[el.id] !== undefined && prevK[el.id] !== v) { el.classList.remove('bump'); void el.offsetWidth; el.classList.add('bump'); } prevK[el.id] = v; };
@@ -516,14 +531,14 @@ function render() {
   $('s-news').textContent = s.newsScore ? sg(s.newsScore.market, 1) + ' · ' + s.news.length + ' haber' : '—';
   $('r-conf').textContent = s.config.strat ? `${s.config.noLong ? 'sadece SHORT · ' : ''}${s.config.minAgree}/${s.config.tfs.length} uyum · 1s ve 4s aynı yön · önünde ${s.config.strat.roomR}R boşluk` : `sadece ${s.config.minAgree}/${s.config.tfs.length} uyumda açar`;
   $('s-conf').textContent = `${cands} coin`;
-  $('r-risk').textContent = (s.config.strat ? `%${+(s.config.risk * 100).toFixed(2)} risk · stop son dip/tepe ötesi · 1R’de yarısı kâr · iz süren stop · hedef ${s.config.strat.tpR}R` : `%${+(s.config.risk * 100).toFixed(1)} risk · kâr al 2R · 1R’de başa baş`)
-    + (s.config.gb ? ` · koruma: hesap 24 saatlik zirvesinden %${+(s.config.gb.pct * 100).toFixed(1)} düşerse hepsini kapatır, ${s.config.gb.h} saat ${s.config.gb.risk ? 'daha küçük işlemlerle devam eder' : 'bekler'}` : '');
+  $('r-risk').textContent = s.config.strat ? `%${+(s.config.risk * 100).toFixed(3)} risk · 1R’de yarısı kâr · iz süren stop · hedef ${s.config.strat.tpR}R${s.config.gb ? ` · koruma %${+(s.config.gb.pct * 100).toFixed(1)}` : ''}` : `%${+(s.config.risk * 100).toFixed(1)} risk · kâr al 2R · 1R’de başa baş`;
+  $('ag-size').title = s.config.gb ? `Koruma: sinyal işlemleri 24 saatlik zirvesinden hesabın %${+(s.config.gb.pct * 100).toFixed(1)}'i kadar geri verirse hepsini kapatır, ${s.config.gb.h} saat ${s.config.gb.risk ? 'daha küçük işlemlerle devam eder' : 'bekler'}. Stop, son dip/tepenin ötesine konur.` : '';
   $('s-risk').textContent = 'sermayenin %' + +(nOpen * s.config.risk * 100).toFixed(1);
   $('s-open').textContent = nOpen; $('s-max').textContent = s.maxNow ?? s.config.maxOpen; $('s-fees').textContent = usd(s.stats.feesPaid || 0);
   if (s.learn) {
     const Lr = s.learn, nr = Lr.rules.length + Lr.weak.length + (Lr.contraFlow ? 1 : 0);
     $('s-learn').textContent = `${Lr.lessons.length} ders · ${nr} kural`;
-    $('s-learn2').textContent = `${Lr.reviewed} işlem${Lr.riskMult < 1 ? ' · risk %' + +(s.config.risk * Lr.riskMult * 100).toFixed(2) : ''}`;
+    $('s-learn2').textContent = `${Lr.reviewed} işlem${Lr.riskMult < 1 ? ' · risk %' + +(s.config.risk * Lr.riskMult * 100).toFixed(3) : ''}`;
     $('r-learn').textContent = Lr.lessons[0] ? Lr.lessons[0].text : 'hatalardan ders çıkarır';
     $('ag-learn').title = Lr.lessons.map(l => hms(l.t) + ' · ' + l.text).join('\n');
   }
@@ -574,6 +589,7 @@ function render() {
   $('posList').classList.toggle('all', posAll); $('posMore').style.display = nOpen > 6 ? '' : 'none';   // phones show six cards first
   $('posMore').textContent = posAll ? 'Daha az göster' : `Tüm ${nOpen} pozisyonu göster (+${nOpen - 6})`;
   prevPos = new Set(s.positions.map(p => p.id));
+  renderBasket(s.basket);
   if (PCH.on) chartLines(s.positions.find(x => x.id === PCH.id));
   // news
   $('newsInfo').textContent = `${s.news.length} başlık · 12 saat`;
@@ -615,7 +631,32 @@ function progText(p, px) {
   if (room <= 0) return '<b class="num pos">Stop kârda: bu işlem artık zararla kapanamaz</b>';
   const k = Math.min(100, -move / room * 100); return `<b class="num neg">Stopa giden yolun %${k.toFixed(0)}'i</b> · henüz stop olmadı`;
 }
-let mxAll = false, posAll = false;
+let mxAll = false, posAll = false, bskAll = false;
+$('bskMore').onclick = () => { bskAll = !bskAll; render(); };
+// the market-neutral basket: P/L per coin and in total, at live prices once they arrive
+const signed = v => (v >= 0 ? '+$' : '−$') + Math.abs(v).toFixed(2), pn = v => 'num ' + (v >= 0.005 ? 'pos' : v <= -0.005 ? 'neg' : '');
+function basketNow(b) {
+  const u = {}; let up = 0;
+  if (b) for (const [c, x] of Object.entries(b.pos)) up += (u[c] = x.q * ((LIVE[c] || x.m) - x.e));
+  return {u, up, total: b ? b.net + up : 0};
+}
+function renderBasket(b) {
+  const on = b && Object.keys(b.pos).length; $('bsk').hidden = !on; if (!on) return;
+  const n = basketNow(b), rows = Object.entries(b.pos).map(([c, x]) => ({c, v: x.q * x.m, s: x.s})).sort((a, z) => Math.abs(z.v) - Math.abs(a.v));
+  $('bskG').innerHTML = [['L', 'LONG', rows.filter(r => r.v > 0)], ['S', 'SHORT', rows.filter(r => r.v < 0)]].map(([k, name, rs]) => `<div class="bskc ${k}"><h4>${name}<span>${rs.length} coin · $${Math.abs(rs.reduce((a, r) => a + r.v, 0)).toFixed(0)}</span></h4>${
+    rs.map((r, i) => `<div class="br ${i >= 8 ? 'x' : ''}" title="${r.s == null ? '' : '60 günlük aralıktaki yeri: %' + Math.round(r.s * 100)}"><b>${esc(r.c)}</b><small>$${Math.abs(r.v).toFixed(0)}</small><span class="${pn(n.u[r.c])}" id="bk-${esc(r.c)}">${signed(n.u[r.c])}</span></div>`).join('')}</div>`).join('');
+  $('bskG').classList.toggle('all', bskAll);
+  const hid = rows.filter(r => r.v > 0).slice(8).length + rows.filter(r => r.v < 0).slice(8).length;
+  $('bskMore').style.display = hid ? '' : 'none'; $('bskMore').textContent = bskAll ? 'Daha az göster' : `Tüm ${rows.length} coini göster (+${hid})`;
+  $('bkF').textContent = `${signed(b.fund || 0)} · −$${(b.fees || 0).toFixed(2)}`;
+  paintBasket(b, n);
+}
+function paintBasket(b, n) {
+  const last = b.hist && b.hist.length ? b.hist[b.hist.length - 1] : null, d = last ? n.total - last[1] : n.total;
+  for (const [id, v] of [['bkT', n.total], ['bkD', d]]) { $(id).textContent = signed(v); $(id).className = pn(v); }
+  $('bskInfo').textContent = last ? `son ayar ${new Date(last[0]).toLocaleString('tr-TR', {day: '2-digit', month: 'short', hour: '2-digit', minute: '2-digit'})}` : '';
+  for (const c in n.u) { const el = $('bk-' + c); if (el) { el.textContent = signed(n.u[c]); el.className = pn(n.u[c]); } }
+}
 $('posMore').onclick = () => { posAll = !posAll; render(); };
 $('mxMore').onclick = () => { mxAll = !mxAll; render(); };
 $('mxBody').addEventListener('click', e => {
@@ -626,17 +667,19 @@ $('mxBody').addEventListener('click', e => {
 $('posList').addEventListener('click', e => { const b = e.target.closest('.chbtn'); if (b) { openChart(b.dataset.id); return; } const c = e.target.closest('.pcard'); if (c) c.classList.toggle('open'); });
 function renderSummary(s, eq, dayPnl) {
   const d = eq - s.startBalance, tot = s.stats.wins + s.stats.losses, open = s.positions;
-  const up = open.reduce((a, p) => a + (p.upnl || 0), 0);
+  const up = open.reduce((a, p) => a + (p.upnl || 0), 0), bp = Object.values(s.basket?.pos || {});
+  const bk = {n: bp.length, l: bp.filter(x => x.q > 0).length, total: basketNow(s.basket).total};
   const last = [...s.log].reverse().find(l => l.type === 'ENTER' || l.type === 'EXIT');
   const money = v => `<span class="${v >= 0 ? 'g' : 'r'}">${v >= 0 ? '+' : '−'}$${Math.abs(v).toFixed(2)}</span>`;
   $('summary').innerHTML = `<h3>KISA ÖZET</h3>
     Sanal <b>$${s.startBalance.toLocaleString('en-US')}</b> ile başlayan hesap şu an <b>$${eq.toFixed(2)}</b> (${money(d)}).
     ${dayPnl != null ? `Bugün ${money(dayPnl)}.` : ''}
-    <b>${open.length}</b> açık pozisyon var${open.length ? `, şu anki toplam K/Z ${money(up)}` : ''}.
+    Sinyallerden <b>${open.length}</b> açık işlem var${open.length ? `, şu anki toplam K/Z ${money(up)}` : ''}.
+    ${bk.n ? `Güçlü–zayıf sepetinde <b>${bk.l}</b> coin LONG, <b>${bk.n - bk.l}</b> coin SHORT; sepetin toplam sonucu ${money(bk.total)}.` : ''}
     ${tot ? `Kapanan ${tot} işlemin <b>${s.stats.wins}</b>'i kazandı, <b>${s.stats.losses}</b>'i kaybetti.` : ''}
     ${last ? `<br><span style="color:var(--mut)">Son hareket ${hms(last.t)}: ${esc(last.coin || '')} ${last.type === 'ENTER' ? 'pozisyon açıldı' : 'pozisyon (kısmen) kapandı'}.</span>` : ''}`;
 }
-const liveCoins = s => [...new Set([...s.matrix.map(r => r.coin), ...s.positions.map(p => p.coin)])];
+const liveCoins = s => [...new Set([...s.matrix.map(r => r.coin), ...s.positions.map(p => p.coin), ...Object.keys(s.basket?.pos || {})])];
 
 /* live prices: OKX public websocket, straight from the browser (does not touch the bot) */
 let LIVE = {}, LIVE_T = 0, ws = null, wsPing = null, paintQ = false;
@@ -680,7 +723,8 @@ function paintLive() {
     if (c) { c.textContent = sg(pc) + '%'; c.className = 'num ' + (pc >= 0 ? 'pos' : 'neg'); }
   }
   if (PCH.on) chartLive();
-  const eq = S.balance + up, d = eq - S.startBalance, eqEl = $('equity'), prevEq = +eqEl.dataset.v || 0;
+  const bn = basketNow(S.basket); if (S.basket && !$('bsk').hidden) paintBasket(S.basket, bn);
+  const eq = S.balance + up + bn.up, d = eq - S.startBalance, eqEl = $('equity'), prevEq = +eqEl.dataset.v || 0;
   if (prevEq && Math.abs(eq - prevEq) >= 0.01) { eqEl.classList.remove('flashU', 'flashD'); void eqEl.offsetWidth; eqEl.classList.add(eq > prevEq ? 'flashU' : 'flashD'); }
   eqEl.dataset.v = eq;
   $('equity').textContent = usd(eq);
