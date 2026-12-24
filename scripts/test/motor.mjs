@@ -59,7 +59,7 @@ function replay(p, until) {
   for (let i = Math.ceil((p.openedAt - M.start) / MIN); M.start + i * MIN + MIN <= until; i++) {
     const up = d > 0 ? P.h[i] : P.l[i], dn = d > 0 ? P.l[i] : P.h[i], t = M.start + (i + 1) * MIN;
     if (d * (dn - sl) <= 0) return { t, px: sl, kind: 'stop', half, sales };
-    if (d * (up - tp) >= 0) return { t, px: tp, kind: 'hedef', half, sales };
+    if (d * (up - tp) >= 0) { if (!half) { half = true; sales.push([p.entry + d * p.r, 0.5]); } return { t, px: tp, kind: 'hedef', half, sales }; }   // +1R lies on the way to the target
     if (d * (up - best) > 0) best = up;
     if (!half && d * (up - (p.entry + d * p.r)) >= 0) { half = true; sales.push([p.entry + d * p.r, 0.5]); sl = p.entry + d * p.r * S.lockR; }
     if (half) { const x = best - d * p.atrS * trail; if (d * (x - sl) > 0 && Math.abs(x - sl) > 0.1 * p.r) sl = x; }

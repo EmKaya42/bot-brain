@@ -1621,3 +1621,14 @@ Fiyat gücü puanı 20/40/60 günlük aralıktaki yer. 60 günün dibindeki her 
 - Araştırma kodu (`ls3`, `rngs`) ve testlerdeki ikinci yazılış da değişti; 1.031 günün 53.310 ağırlığı canlı kodla aynı (fark 2e-15). `scripts/r74/t74.py`.
 
 **Laboratuvar kararı (24 Ara): binInv** ("Binance alışı ters say") 30 işlemde kontrolün 9 puan gerisinde, düşüşü %10,9 (kontrol %8,0) → ana bota alınmıyor, defter bilgi için çalışmaya devam ediyor.
+
+## Araştırma 78: canlı bot ile geçmiş testi aynı işlemleri mi yapıyor? (24 Ara) → DÖRT HATA DÜZELTİLDİ
+Soru, dünya taramasından ("canlı ile test aynı kararı vermeli", AutoQuant). Yol: gerçek motor uydurma borsada dört gün çalışır (`scripts/test/eslik.mjs`), aynı piyasa dosyalara yazılıp `backtest.mjs`'ye verilir (varyant `canli`, ayarlar config'den); girişler, çıkışlar, fiyatlar, R, dolar ve büyüklük tek tek karşılaştırılır. Sonra 36 dönemin 14.546 işlemi Binance'in gerçek 1 dakikalık fiyatlarıyla yeniden oynatıldı (`scripts/r78/dakika.mjs`).
+
+**Bulunan ve düzeltilen hatalar**
+1. *Yarı satış atlanıyordu (kazancı şişiren tek hata).* Bir mum +1R'yi de 3R hedefini de geçince bütün pozisyon 3R'den satılmış sayılıyordu; oysa fiyat önce +1R'den geçer ve yarısı orada satılır. Canlı (1 dk mum), laboratuvar ve geçmiş testi (5 dk mum) aynı kodu kullanıyor (`stepPosition`); kuralların testteki ikinci yazılışı da aynı varsayımı tekrar ettiği için fark edilmemişti. Etkisi testte büyük: dönem başına +3,4 yerine +2,3 puan. Canlı ana botta hiç olmamış: 287 eski kayıttaki işlemlerin hiçbiri 2R'den fazla yazılmamış (hedefe giden bir işlem yarısı +1R'de satıldığı için en çok 2R kazanabilir).
+2. *Para akışı yuvarlanıyordu:* açık pozisyon artışı %0,303 iken "0,30" oluyor, 0,3 sınırındaki oyunu kaybediyordu.
+3. *Eşit puanlı sinyallerin sırası:* yer azken canlı 1s+4s puanına, test 24 saatlik hacme göre seçiyordu. 43 dönemde fark +0,3 puan (t 0,8), yani seçim önemsiz → önceden yazılan kurala göre canlı testin sırasına geçti.
+4. *Bekleme süresi:* kontrolün kapattığı coin (sinyal döndü, haber, koruma) için 30 dakika, kapanışın yazıldığı andan sayılıyordu; birkaç saniye farkla bir sonraki uygun kontrol kaçıyor, bekleme 45 dakika oluyordu.
+
+Test bilerek konan 17 hatayla denendi (canlıya 13, geçmiş testine 4): 14'ünü bu test yakalıyor. Kaçan üçünü (yuvarlama, eşit puan sırası, bekleme süresi) elle kurulmuş testler yakalıyor (`veri`, `sahne`); üçü de eski kodla kırmızı.

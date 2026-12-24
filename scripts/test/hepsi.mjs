@@ -21,6 +21,7 @@ const JOBS = {
   ...Object.fromEntries(Array.from({ length: P }, (_, i) => [`sayfa ${i + 1}/${P}`, js('sayfa', '', { KAYIT, PART: `${i + 1}/${P}` }, { needs: samples })])),
   saglik: js('saglik', '', { KAYIT }, { needs: samples }),
   ...Object.fromEntries(Array.from({ length: P }, (_, i) => [`saat ${i + 1}/${P}`, js('saat', '', { PART: `${i + 1}/${P}` })])),
+  ...Object.fromEntries(Array.from({ length: 4 }, (_, i) => [`eslik ${i + 1}/4`, js('eslik', '', { PART: `${i + 1}/4` })])),
   'donusum 1/2': js('donusum', '', { PART: '1/2' }), 'donusum 2/2': js('donusum', '', { PART: '2/2' }),
   'hisse 130 2': js('hisse', '130 2'), 'motor 3 6 (sınırda)': js('motor', '3 6', { SINIR: '1' }), 'motor 3 3 (sınırda)': js('motor', '3 3', { SINIR: '1' }), 'motor 3 2 (kayıtla)': js('motor', '3 2', { DEPO: '1' }), 'motor 3 2': js('motor', '3 2'),
   denetim: js('denetim'), depo: js('depo'), sahne: js('sahne'), birim: js('birim'), veri: js('veri'), haber: js('haber'), pump: py('pumpbot.tests'),

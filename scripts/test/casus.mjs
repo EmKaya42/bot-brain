@@ -2,8 +2,8 @@
 // it could be known, and whenever one is read this is compared with the simulated clock, globalThis.NOW, which the test's main loop sets. Reading a
 // number too early is counted, with the place in the code. At the end: "okunan: <how many numbers were read> · erken: <how many of them too early>".
 import fs from 'node:fs';
-const H = 36e5, SPAN = { '5m': 3e5, '15m': 9e5, '1h': H, '4h': 4 * H, '1d': 12 * H, gun: 24 * H };   // 1d: a stock market's day, over after at most 12 hours
-const readFile = fs.readFileSync, parse = JSON.parse, kindOf = p => /_(5m|15m|1h|4h|funding|flow|ovol|met)\.json$/.exec(String(p))?.[1];
+const H = 36e5, SPAN = { '1m': 6e4, '5m': 3e5, '15m': 9e5, '1h': H, '4h': 4 * H, '1d': 12 * H, gun: 24 * H };   // 1d: a stock market's day, over after at most 12 hours
+const readFile = fs.readFileSync, parse = JSON.parse, kindOf = p => /_(1m|5m|15m|1h|4h|funding|flow|ovol|met)\.json$/.exec(String(p))?.[1];
 
 const early = new Map(); let reads = 0, total = 0, now = Infinity;
 Object.defineProperty(globalThis, 'NOW', { get: () => now, set: v => { now = v ?? Infinity; } });   // undefined: the simulation is over, everything may be read

@@ -130,12 +130,13 @@ export class Market {
   }
   candles(coin, bar, limit, after) {
     const m = BAR[bar], len = m * MIN, a = this.tf(coin, m), cur = Math.floor((clock.now - this.start) / len), from = after ? Math.min(cur, Math.ceil((after - this.start) / len) - 1) : cur, out = [];
+    const row = (j, x, end) => [String(this.start + j * len), String(x.o), String(x.h), String(x.l), String(x.c), '0', String(x.v / x.c), String(x.v), end], done = (a.rows ||= []);   // a closed candle never changes: its row is written once
     for (let j = from; j > from - limit && j > cur - 1440; j--) {
-      let x; if (this.start + j * len < this.born[coin]) break;
-      if (j === cur) x = this.running(coin, m, j); else if (j >= 0) x = { o: a.o[j], h: a.h[j], l: a.l[j], c: a.c[j], v: a.v[j] };
-      else if (m === 1440) x = this.p[coin].od[this.p[coin].od.length + j]; else break;
-      if (!x) break;
-      out.push([String(this.start + j * len), String(x.o), String(x.h), String(x.l), String(x.c), '0', String(x.v / x.c), String(x.v), j === cur ? '0' : '1']);
+      if (this.start + j * len < this.born[coin]) break;
+      if (j === cur) { out.push(row(j, this.running(coin, m, j), '0')); continue; }
+      if (j >= 0) { out.push(done[j] ||= row(j, { o: a.o[j], h: a.h[j], l: a.l[j], c: a.c[j], v: a.v[j] }, '1')); continue; }
+      const x = m === 1440 && this.p[coin].od[this.p[coin].od.length + j]; if (!x) break;
+      out.push(row(j, x, '1'));
     }
     return out;
   }
