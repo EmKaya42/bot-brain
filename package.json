@@ -7,9 +7,14 @@
     "preview": "LOCAL_STORE=1 node scripts/serve.mjs"
   },
   "dependencies": {
-    "@upstash/redis": "^1.41.1",
-    "@vercel/blob": "^2.9.0",
-    "@vercel/schedules": "^0.0.4"
+    "@vercel/blob": "^3.0.1",
+    "@vercel/functions": "^4.0.8",
+    "@vercel/schedules": "^0.1.0"
   },
-  "engines": { "node": "22.x" }
+  "engines": {
+    "node": "22.x"
+  },
+  "overrides": {
+    "zod": "^4.6.6"
+  }
 }
