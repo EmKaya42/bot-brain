@@ -1,0 +1,149 @@
+// Does the health check of the live bot (scripts/saglik.mjs) see what it is there for? Takes records the made-up markets left behind (KAYIT, see
+// hepsi.mjs), breaks them in one place at a time and expects exactly the matching message; the untouched records must raise nothing.
+// Run: node scripts/test/saglik.mjs [name] · V=1 lists the cases · KAYIT=<folder with samples> (without it they are made first)
+import assert from 'node:assert/strict';
+import { spawnSync } from 'node:child_process';
+import { createHash } from 'node:crypto';
+import { mkdtempSync, readFileSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { examine, open, dueStocks } from '../saglik.mjs';
+
+const MIN = 6e4, HOUR = 36e5, DAY = 864e5, ROOT = join(import.meta.dirname, '../..');
+const own = process.env.KAYIT ? null : mkdtempSync(join(process.env.TMPDIR || tmpdir(), 'saglik-')), DIR = process.env.KAYIT || own;
+if (own) for (const [f, a] of [['motor', ['3', '1']], ['hisse', ['130', '1']], ['opsiyon', []]]) spawnSync(process.execPath, [join(import.meta.dirname, f + '.mjs'), ...a], { cwd: ROOT, env: { ...process.env, KAYIT: DIR, V: '' }, stdio: 'ignore' });
+const read = f => { const o = JSON.parse(readFileSync(join(DIR, f), 'utf8')), data = o.state || o; return { kind: data.markets ? 'stocks' : data.lab ? 'state' : 'options', name: f, data, now: o.now }; };
+const FULL = read('ana_dolu.json'), LAST = read('ana_son.json'), STOCKS = read('borsa_son.json'), OPT = read('defter_acik.json');
+if (own) rmSync(own, { recursive: true, force: true });
+assert.ok(FULL.data.positions.length >= 2 && Object.keys(FULL.data.basket.pos).length > 8 && LAST.data.closed.length > 3, 'test: örnek kayıtlar boş');
+
+// what the change adds to the messages of the untouched records
+const news = (docs, f, etags, time = 0) => {
+  const was = examine(structuredClone(docs), {}, 0), now = structuredClone(docs); f(...now); const r = examine(now, etags, time), left = (a, b) => a.filter(x => !b.includes(x));
+  return { bad: left(r.bad, was.bad), notes: left(r.notes, was.notes), looks: left(r.looks, was.looks) };
+};
+// each change must bring messages of one kind only: want = a pattern for "bad", or { notes: … } / { looks: … }
+const each = (docs, list) => { for (const [name, f, want] of list) {
+  const r = news(docs, f), [k, re] = want instanceof RegExp ? ['bad', want] : want ? Object.entries(want)[0] : ['', null];
+  for (const x of ['bad', 'notes', 'looks']) if (x === k) assert.ok(r[x].length && r[x].every(m => re.test(m)), `${name}: beklenen ${re}, gelen ${JSON.stringify(r[x])}`); else assert.deepEqual(r[x], [], name);
+} };
+const st = f => d => f(d.data, d), shift = (d, ms) => { d.now = d.data.lastTick + ms; };
+
+const cases = {
+  'sağlam kayıtlar sorun çıkarmaz': () => {
+    for (const d of [FULL, LAST, STOCKS, OPT]) { const r = examine([d], {}, 0); assert.deepEqual([r.bad, r.looks], [[], []], d.name); assert.ok(r.n >= 6); }
+    assert.ok(examine([FULL], {}, 0).n > 60); assert.equal(examine([], {}, 0).n, 0);
+  },
+  'ana bot: çalışıyor mu, hata var mı': () => each([FULL], [
+    ['35 dakika', d => shift(d, 35 * MIN), null], ['36 dakika', d => shift(d, 36 * MIN), /^bot 36 dakikadır kontrol yapmadı/],
+    ['hata', st(s => { s.lastError = 'OKX HTTP 503'; }), /son kontrolde hata: OKX HTTP 503/], ['hata alanı yok', st(s => { delete s.lastError; }), /son kontrolde hata: undefined/],
+    ['denetim eski', st(s => { s.audit.t -= 1; }), /kendini denetlemedi/], ['denetim yok', st(s => { delete s.audit; }), /kendini denetlemedi/],
+    ['denetim sorun buldu', st(s => { s.audit.now = ['BTC: stop yanlış yerde', 'x']; }), /^botun kendi denetimi: (BTC: stop yanlış yerde|x)$/],
+  ]),
+  'ana bot: ayarlar repodaki gibi mi': () => each([FULL], [
+    ...[['risk', 0.0035], ['maxOpen', 21], ['minAgree', 2], ['noLong', false], ['dayLoss', 0.02], ['gb', null], ['basket', null]].map(([k, v]) => [k, st(s => { s.config[k] = v; }), new RegExp(`canlı ayar ${k} repodakinden farklı`)]),
+    ['iz stop', st(s => { s.config.strat.trailAtr = 2; }), /canlı ayar strat/], ['korumanın eşiği', st(s => { s.config.gb.pct = 0.03; }), /canlı ayar gb/], ['alan yok', st(s => { delete s.config.risk; }), /canlı ayar risk .*undefined/],
+    ['sırası başka', st(s => { s.config.strat = Object.fromEntries(Object.entries(s.config.strat).reverse()); }), null],
+  ]),
+  'ana bot: para ve pozisyonlar': () => each([FULL], [
+    ['sermaye 0,026 fazla', st(s => { s.equity += 0.026; }), /^sermaye .* yazıyor/], ['sermaye 0,01 fazla', st(s => { s.equity += 0.01; }), null], ['sermaye yok', st(s => { s.equity = null; }), /sermaye|sepetin bir tarafı/],
+    ['21 pozisyon', st(s => { while (s.positions.length < 21) s.positions.push({ ...s.positions[0], id: 'x' + s.positions.length, coin: 'x' + s.positions.length, upnl: 0 }); }), /^21 açık pozisyon/],
+    ['aynı coin', st(s => { s.positions.push({ ...s.positions[0], id: 'y', upnl: 0 }); }), /aynı coinde/],
+    ['LONG', st(s => { const p = s.positions[0]; p.dir = 'LONG'; p.be = false; p.sl = p.entry - p.r; }), /LONG açık/],
+    ['stop ters', st(s => { const p = s.positions[0]; p.be = false; p.sl = p.entry - p.r; }), /stop yanlış yerde/], ['kilitli stop ters', st(s => { const p = s.positions[0]; p.be = true; p.sl = p.entry + p.r; }), /stop yanlış yerde/],
+    ['risk iki katı', st(s => { s.positions[0].qty0 *= 2.3; }), /: risk %/], ['risk yarım', st(s => { s.positions[0].qty0 *= 0.5; }), null],
+    ['stop bakılamıyor', st(s => { s.positions[0].lastCheck = s.lastTick - 46 * MIN; }), /stop 46 dakikadır/], ['fiyatı yok', st(s => { s.positions[0].lastCheck = s.lastTick - 46 * MIN; s.positions[0].miss = s.lastTick; }), null],
+  ]),
+  'ana bot: 40 işlem kuralı ve yarım büyüklük': () => {
+    const fill = (s, R) => { s.closed = Array.from({ length: 50 }, (_, i) => ({ ...s.closed[0], id: 'k' + i, R: i < 40 ? R : -9, closedAt: s.lastTick - (i + 1) * HOUR, openedAt: s.lastTick - (i + 2) * HOUR })); };
+    each([FULL], [
+      ['ekside, sınır 12', st(s => { fill(s, -0.1); s.cold = true; s.maxNow = 12; }), null], ['ekside, sınır 20', st(s => { fill(s, -0.1); s.cold = false; s.maxNow = 20; }), /son 40 işlemin toplamı -4.0R/], ['ekside, yanlış sınır', st(s => { fill(s, -0.1); s.cold = true; s.maxNow = 20; }), /en fazla 20/],
+      ['artıda, sınır 20', st(s => { fill(s, 0.1); s.cold = false; s.maxNow = 20; }), null], ['artıda, sınır 12', st(s => { fill(s, 0.1); s.cold = true; s.maxNow = 12; }), /toplamı 4.0R/],
+      ['koruma sürüyor', st(s => { s.pauseUntil = s.lastTick + 1; s.soft = 0.5; }), null], ['koruma sürüyor, tam büyüklük', st(s => { s.pauseUntil = s.lastTick + 1; s.soft = 1; }), /büyüklük çarpanı 1/], ['koruma bitti', st(s => { s.pauseUntil = s.lastTick; s.soft = 0.5; }), /büyüklük çarpanı 0.5/],
+    ]);
+  },
+  'ana bot: sepet': () => {
+    const at = h => st((s, d) => { const day = Math.floor(s.lastTick / DAY) * DAY; s.basket.day = day - 2 * DAY; const t = day + h * HOUR; for (const k of ['lastTick', 'persistedAt']) s[k] = t; s.audit.t = s.lab.lastStep = t; for (const p of s.positions) p.lastCheck = t; s.curve = s.curve.filter(x => x[0] <= t); s.curve.push([t, s.equity]); s.pauseUntil = s.soft < 1 ? t + 1 : t; d.now = t + MIN; });
+    const even = s => { const t = d => Object.values(s.basket.pos).reduce((a, x) => a + Math.max(0, d * x.q * x.ref), 0), k = t(-1) / t(1); for (const x of Object.values(s.basket.pos)) if (x.q > 0) x.ref *= k; };
+    const side = (s, sign, k) => { for (const x of Object.values(s.basket.pos)) if (x.q * sign > 0) { x.ref *= k; } };
+    each([FULL], [
+      ['dün gece ayarlanmadı, 00:30', at(0.5), null], ['dün gece ayarlanmadı, 01:00', at(1), /sepet bugün ayarlanmadı/], ['sepet yok', st(s => { s.basket = null; }), /sepet bugün ayarlanmadı|yazıyor, bakiye/],
+      ['iki taraf da büyük', st(s => { side(s, 1, 2.5); side(s, -1, 2.5); }), /sepetin bir tarafı/], ['bir taraf küçük', st(s => { even(s); side(s, 1, 0.78); }), { notes: /sepet dengesiz/ }], ['bir taraf biraz küçük', st(s => { even(s); side(s, 1, 0.82); }), null],
+      ['55 günde -%8', st(s => { s.basket.net -= 80; s.balance -= 0; }), { looks: /sepet son 55 günde %-/ }],
+      ['eski kayıp sayılmaz', st(s => { s.basket.net -= 80; const t = s.lastTick; s.basket.hist = [[t - 70 * DAY, 0], [t - 60 * DAY, -79], [t - 50 * DAY, -80], [t - DAY, -80]]; }), null],
+    ]);
+  },
+  'ana bot: laboratuvar': () => each([FULL], [
+    ['defter eksik', st(s => { s.lab.books = s.lab.books.filter(b => b.id !== 'dc60' && b.id !== 'w20'); }), /eksik defter: w20, dc60|eksik defter: dc60, w20/], ['adım atlandı', st(s => { s.lab.lastStep -= 1; }), /laboratuvar son kontrolde çalışmadı/],
+    ['6 pozisyon', st(s => { const b = s.lab.books.find(x => x.id === 'ctrl'); b.open = Array(6).fill({}); }), /laboratuvar ctrl: .*6 açık/], ['w20 14 pozisyon', st(s => { s.lab.books.find(x => x.id === 'w20').open = Array(14).fill({}); }), null],
+    ['sermaye yok', st(s => { s.lab.books.find(x => x.id === 'x2').equity = null; }), /laboratuvar x2: sermaye null/],
+  ]),
+  'ana bot: kayıtlar ve eğri': () => {
+    const onDay = (day, n) => st((s, d) => { d.now = Date.UTC(2026, 10, 1) + (day - 1) * DAY; s.writes.n = n; const t = d.now - MIN; for (const k of ['lastTick', 'persistedAt']) s[k] = t; s.audit.t = s.lab.lastStep = t; s.basket.day = Math.floor(t / DAY) * DAY - DAY; for (const p of [...s.positions, ...s.closed]) { p.lastCheck = t; p.openedAt = t - HOUR; } s.pauseUntil = s.soft < 1 ? t + 1 : t; s.curve = [[t - DAY, s.equity], [t, s.equity]]; });
+    each([FULL], [
+    ['1.701 kayıt', st(s => { s.writes.n = 1701; }), /bu ay 1701 kalıcı kayıt/], ['sayaç yok', st(s => { delete s.writes; }), /bu ay undefined/], ['bu gidişle 1.900', onDay(16, 950), { notes: /ay sonunda 1900/ }], ['bu gidişle 1.700', onDay(16, 850), null], ['ayın başında', onDay(3.5, 200), null],
+    ['81 dakikadır kalıcı kayıt yok', st((s, d) => { s.persistedAt = d.now - 81 * MIN; }), /kalıcı kayıt 81 dakikadır/], ['80 dakika', st((s, d) => { s.persistedAt = d.now - 80 * MIN; }), null],
+    ['yedekten', st(s => { s.io = { cache: 50, backup: 1 }; }), /1 kez yedekten/], ['ortak bellek boş', st(s => { s.io = { cache: 13, blob: 7 }; }), { notes: /7\/20/ }], ['yeni başladı', st(s => { s.io = { cache: 12, blob: 7 }; }), null], ['ortak bellek iyi', st(s => { s.io = { cache: 14, blob: 6 }; }), null], ['etiketsiz', st(s => { s.noTag = true; }), { notes: /etiketsiz/ }],
+    ['eğri sırasız', st(s => { const c = s.curve; [c[2], c[3]] = [c[3], c[2]]; }), /noktaları sırasız/], ['eğri eski', st(s => { s.curve.at(-1)[0] = s.lastTick - 21 * MIN; s.curve = s.curve.filter((x, i, l) => x[0] <= l.at(-1)[0]); }), /eğrisi son kontrolü göstermiyor/], ['eğri 20 dakika önce', st(s => { s.curve.at(-1)[0] = s.lastTick - 20 * MIN; s.curve = s.curve.filter((x, i, l) => x[0] <= l.at(-1)[0]); }), null],
+    ]);
+  },
+  'karar isteyen eşikler': () => {
+    const lab = (id, o) => st(s => { Object.assign(s.lab.books.find(b => b.id === id), o); });
+    each([FULL], [
+      ['30 işlem', st(s => { s.stats.trades = 132; }), { looks: /30 işlem kapattı: w20/ }], ['29 işlem', st(s => { s.stats.trades = 131; }), null],
+      ['binInv 30', lab('binInv', { trades: 30 }), { looks: /laboratuvar binInv: 30 işlem/ }], ['binInv 29', lab('binInv', { trades: 29 }), null], ['h0 60', lab('h0', { trades: 60 }), { looks: /laboratuvar h0/ }], ['h0 59', lab('h0', { trades: 59 }), null],
+      ['lev 25,1', lab('lev', { maxDD: 25.1 }), { looks: /lev: düşüş %25.1/ }], ['lev 25', lab('lev', { maxDD: 25 }), null], ['lev30 50', lab('lev30', { maxDD: 50 }), null], ['lev30 50,1', lab('lev30', { maxDD: 50.1 }), { looks: /lev30: .*20x/ }],
+      ['iki gündür işlem yok', st(s => { for (const p of [...s.positions, ...s.closed]) p.openedAt = Math.min(p.openedAt, s.lastTick - 48 * HOUR); }), { notes: /48 saattir yeni/ }], ['47 saattir işlem yok', st(s => { for (const p of [...s.positions, ...s.closed]) p.openedAt = Math.min(p.openedAt, s.lastTick - 47 * HOUR); }), null],
+    ]);
+    const looks = t => examine([], {}, t).looks; assert.deepEqual(looks(Date.UTC(2026, 11, 28)), []); assert.match(looks(Date.UTC(2026, 11, 29))[0], /w2/); assert.equal(looks(Date.UTC(2027, 0, 21, 11)).length, 1); assert.equal(looks(Date.UTC(2027, 0, 21, 12)).length, 2); assert.equal(looks(Date.UTC(2027, 5, 1)).length, 3);
+  },
+  'iki kayıt arasında hiçbir şey kaybolmaz': () => {
+    const t = (name, f, want) => [name, (a, b) => f(b.data, a.data, b, a), want], both = (s, a) => s.closed.find(c => a.closed.some(x => x.id === c.id)) || s.closed.find(c => a.positions.some(x => x.id === c.id));
+    each([FULL, LAST], [
+      t('hesap yeniden başladı', s => { s.createdAt += 1; }, /hesap baştan başlamış/), t('kapanan işlem kayboldu', (s, a) => { const c = both(s, a); s.closed = s.closed.filter(x => x !== c); }, /kayboldu|işlem sayacı|bakiyede işlemi/),
+      t('girişi değişti', (s, a) => { both(s, a).entry *= 1.001; }, /girişi değişti/), t('yönü değişti', (s, a) => { both(s, a).dir = 'LONG'; }, /girişi değişti/),
+      t('bakiye 0,026 fazla', s => { s.balance += 0.026; s.equity += 0.026; }, /bakiyede işlemi olmayan 0.03 \$/), t('bakiye 0,01 fazla', s => { s.balance += 0.01; s.equity += 0.01; }, null), t('sepetin sonucu bakiyeye işlenmedi', s => { s.basket.net += 1; }, /bakiyede işlemi olmayan −1.00 \$/),
+      t('sayaç', s => { s.stats.trades += 1; }, /işlem sayacı \d+ arttı/),
+    ]);
+    const near = structuredClone([FULL, LAST]); near[1].data.ticks = near[0].data.ticks + Math.round((near[1].data.lastTick - near[0].data.lastTick) / (15 * MIN)) - 2; assert.deepEqual(examine(near, {}, 0).bad, []); near[1].data.ticks -= 1; assert.match(examine(near, {}, 0).bad.join(), /^3 kontrol eksik/);
+    assert.equal(examine([LAST, FULL], {}, 0).newest.data.lastTick, LAST.data.lastTick, 'en yeni kayıt sıraya bakmadan bulunur');
+    // the list keeps the last 50 trades: what was pushed out has not vanished, what is missing in the middle has
+    const [a] = structuredClone([LAST]), T = a.data.lastTick, row = i => ({ ...LAST.data.closed[0], id: 'k' + i, coin: 'k' + i, pnl: 1, realized: 1, openedAt: T - (100 - i) * HOUR, closedAt: T - (90 - i) * HOUR });
+    a.data.closed = Array.from({ length: 50 }, (_, i) => row(49 - i)); a.data.positions = []; const b = structuredClone(a); b.data.closed = [row(52), row(51), row(50), ...b.data.closed.slice(0, 47)]; b.data.stats.trades += 3; b.data.balance += 3; b.data.lastTick += 45 * MIN; b.data.ticks += 3; b.now += 45 * MIN;
+    const only = f => { const x = structuredClone([a, b]); f(x[1].data, x[0].data); return examine(x, {}, 0).bad.filter(m => / → /.test(m)); };
+    assert.deepEqual(only(() => {}), []); assert.match(only(s => { s.closed.splice(20, 1, row(53)); s.stats.trades++; s.balance++; }).join(), /^k\d+ kayboldu/); assert.match(only(s => { s.closed[10].pnl = 2; s.closed[10].realized = 1; }).join(), /^kapanmış k\d+ değişti: 1.00 \$ → 2.00 \$/);
+    assert.match(only((s, o) => { o.positions = [{ ...row(99), closedAt: undefined, realized: 0 }]; }).join(), /^k99 kayboldu/);
+    assert.match(only(s => { s.closed = s.closed.slice(0, 49); }).join(), /^k\d+ kayboldu/, 'liste 50 değilken hiçbir işlem eksik olamaz');
+    // more trades in between than the list can hold: said, not guessed
+    const many = (k, held) => { const x = structuredClone([a, b]), l = x[1].data; if (held) x[0].data.positions = [{ ...row(99), closedAt: undefined, realized: 0 }]; l.closed = Array.from({ length: 50 }, (_, i) => row(50 + k - 1 - i)); l.stats.trades = x[0].data.stats.trades + k; l.balance = x[0].data.balance + k; const r = examine(x, {}, 0); return [r.bad.filter(m => / → /.test(m)), r.notes.filter(m => /yetmiyor/.test(m)).length]; };
+    assert.deepEqual(many(49), [[], 0]); assert.deepEqual(many(50), [[], 1]); assert.deepEqual(many(60), [[], 1]); assert.match(many(49, true)[0].join(), /^k99 kayboldu/); assert.deepEqual(many(50, true)[0], []);
+  },
+  'borsa paneli': () => {
+    const due = (...a) => new Date(dueStocks(Date.UTC(...a))).toISOString().slice(5, 16);
+    assert.equal(due(2026, 11, 24, 14, 0), '12-24T13:40'); assert.equal(due(2026, 11, 24, 13, 40), '12-24T13:40'); assert.equal(due(2026, 11, 24, 13, 39), '12-24T11:40'); assert.equal(due(2026, 11, 24, 7, 39), '12-23T21:40'); assert.equal(due(2026, 11, 26, 12), '12-25T21:40'); assert.equal(due(2026, 11, 28, 7), '12-25T21:40'); assert.equal(due(2026, 11, 28, 23), '12-28T21:40');
+    const m = f => d => { const x = d.data.markets.bist; f(x, d.data); }, T = STOCKS.data.markets.bist.lastRun;
+    each([STOCKS], [
+      ['kontrol kaçtı', m(x => { x.lastRun -= 5 * DAY; x.audit.t = x.lastRun; }), /borsa BIST: .* kontrolü yapılmadı/], ['hata', m(x => { x.lastError = 'Yahoo'; }), /BIST: son kontrolde hata: Yahoo/], ['denetlemedi', m(x => { x.audit.t--; }), /BIST: son kontrolde kendini/], ['denetim sorun buldu', m(x => { x.audit.now = ['abc']; }), /BIST: kendi denetimi: abc/],
+      ['sermaye', m(x => { x.equity += 0.026; }), /BIST: sermaye/], ['nakit −0,02', m(x => { x.equity -= x.cash + 0.02; x.cash = -0.02; }), /BIST: nakit/], ['nakit −0,008 (yuvarlama)', m(x => { x.equity -= x.cash + 0.008; x.cash = -0.008; }), null], ['nakit eksi', m(x => { x.equity -= x.cash + 5; x.cash = -5; }), /BIST: nakit -5/], ['9 hisse', m(x => { while (x.positions.length < 9) x.positions.push({ b: 'X' + x.positions.length, qty: 0, mark: 1, t: T, seen: T }); }), /BIST: 9 hisse/], ['7 hisse', m(x => { x.equity -= x.positions.reduce((a, p, i) => i >= 7 ? a + p.qty * p.mark : a, 0); x.positions.length = Math.min(x.positions.length, 7); }), { notes: /BIST: 7\/8 hisse/ }],
+      ['seçim gecikti', m((x, d) => { x.nextRebal = d.serverTime - 5 * DAY; }), /BIST: hisse seçimi/], ['fiyat gelmiyor', m((x, d) => { x.positions[0].seen = d.serverTime - 6 * DAY; }), /BIST: \S+ fiyatı .* gelmiyor/], ['veri hataları', m(x => { x.errors = ['a', 'b', 'c', 'd', 'e']; }), { notes: /BIST: veri hataları: a · b · c ve 2 tane daha/ }], ['üç veri hatası', m(x => { x.errors = ['a', 'b', 'c']; }), { notes: /BIST: veri hataları: a · b · c$/ }], ['pazar yok', d => { delete d.data.markets.us; }, /borsa us: kayıt yok/],
+    ]);
+  },
+  'opsiyon defterleri': () => each([OPT], [
+    ['65 dakika', d => { d.data.data.audit.t = d.data.data.lastRun = d.now - 65 * MIN; }, null], ['66 dakika', d => { d.data.data.lastRun = d.now - 66 * MIN; }, /66 dakikadır bakılmadı/], ['denetim eski', d => { d.data.data.audit.t = d.now - 66 * MIN; }, /kendini denetlemedi/], ['denetim yok', d => { d.data.data.audit = null; }, /kendini denetlemedi/], ['denetim sorun buldu', d => { d.data.data.audit.now = ['ic15: abc']; }, /opsiyon denetimi: ic15: abc/],
+    ['defter eksik', d => { d.data.data.books.pop(); }, /2 opsiyon defteri/], ['sermaye', d => { d.data.data.books[0].eqLive = null; }, /opsiyon ic15: sermaye/], ['30 işlem', d => { d.data.data.books[1].trades = 30; }, { looks: /opsiyon ic25: 30 işlem/ }], ['29 işlem', d => { d.data.data.books[1].trades = 29; }, null], ['veri hatası', d => { d.data.data.errors = { BTC: 'HTTP 500' }; }, { notes: /opsiyon verisi BTC: HTTP 500/ }],
+  ]),
+  'sayfalar ve cevaplar': () => {
+    const lab = readFileSync(join(ROOT, 'public/lab.html'), 'utf8'), wrap = (text, o = {}) => JSON.stringify({ success: true, status: 200, text, headers: { date: 'Thu, 24 Dec 2026 14:42:01 GMT', ...o.headers }, ...o.top }), head = { headers: { 'content-disposition': 'inline; filename="lab.html"' } };
+    const page = open('x', wrap(lab, head)); assert.deepEqual([page.kind, page.name, page.now], ['page', 'lab.html', Date.UTC(2026, 11, 24, 14, 42, 1)]); assert.deepEqual(examine([page], {}, 0).bad, []); assert.match(examine([open('x', wrap(lab.replace('SANAL', 'sanal'), head))], {}, 0).bad.join(), /canlı sayfa lab.html repodakinden farklı/);
+    assert.equal(open('x', readFileSync(join(ROOT, 'public/index.html'), 'utf8')).name, 'index.html'); const tag = createHash('md5').update(lab).digest('hex'); assert.deepEqual(examine([], { 'lab.html': `W/"${tag}"` }, 0).bad, []); assert.match(examine([], { 'lab.html': tag.replace(/^./, 'x') }, 0).bad.join(), /lab.html .*etag/);
+    const state = open('s', 'Sonuç:\n' + wrap(JSON.stringify({ ...FULL.data, serverTime: 5 }), { headers: { 'x-kayit': 'iad1 cache' } })); assert.deepEqual([state.kind, state.now, state.src], ['state', 5, 'iad1 cache']); assert.equal(open('s', JSON.stringify(STOCKS.data)).kind, 'stocks'); assert.equal(open('s', JSON.stringify({ t: 'defter', at: 7, data: {} })).now, 7);
+    for (const [text, re] of [[wrap('{}', { top: { status: 500 } }), /HTTP 500/], [wrap('{"error":"depo"}'), /depo/]]) assert.match(examine([open('cevap', text)], {}, 0).bad.join(), re); assert.throws(() => open('garip', '{"a":1}'), /anlaşılmadı/);
+  },
+};
+
+const only = process.argv[2] || ''; let bad = 0, n = 0;
+for (const [name, f] of Object.entries(cases)) {
+  if (!name.includes(only)) continue; n++;
+  try { f(); if (process.env.V) console.log(`  tamam  ${name}`); } catch (e) { bad++; console.log(`  HATA   ${name}: ${String(e.message).replace(/\s+/g, ' ').slice(0, 500)}`); }
+}
+console.log(`saglik: ${n} durum, ${bad} hata`); process.exit(bad ? 1 : 0);

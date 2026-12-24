@@ -1,15 +1,23 @@
 // Backtest the stock rules on daily candles (Yahoo, saved by the probe script).
 // Signal at the close of day t, entry at the open of day t+1. Long only, paper.
-// Usage: node scripts/stock-backtest.mjs <dataDir> <bist|us> [variant ...]   env YEARS (default 4)
+// Usage: node scripts/stock-backtest.mjs <dataDir> <bist|us> [variant ...]   env YEARS (default 4), MEND=0 (the raw data, as before 24 Dec 2026)
+// Yahoo leaves out rights issues on Borsa İstanbul (HEKTS 9 Sep 2024, KONTR 1 Dec 2025) and never restated CCOLA before 1 Aug 2024; it also has days
+// with a price of zero. The candles are mended here the same way as in the live engine (lib/stocks/shares.js), and what was changed is printed.
 import fs from 'fs';
 import { MARKETS, SSTRAT } from '../lib/stocks/config.js';
 import { analyze, regime, entrySignal, exitCheck } from '../lib/stocks/analysis.js';
+import { mend } from '../lib/stocks/shares.js';
 
 const [dir, mk] = process.argv.slice(2, 4);
 const M = MARKETS[mk];
 const file = s => `${dir}/${s.replace(/[^A-Za-z0-9.-]/g, '_')}.json`;
 const data = {};
-for (const s of M.universe) if (fs.existsSync(file(s))) data[s] = JSON.parse(fs.readFileSync(file(s)));
+for (const s of M.universe) if (fs.existsSync(file(s))) {
+  const raw = JSON.parse(fs.readFileSync(file(s))), k = raw.filter(x => x.c > 0 && x.o > 0 && x.h > 0 && x.l > 0);
+  data[s] = process.env.MEND === '0' ? raw : mend(k, [], M.jump);
+  const jumps = k.slice(1).map((x, i) => [x, x.o / k[i].c]).filter(([, r]) => Math.abs(Math.log(r)) > (M.jump || 0.45));
+  if (jumps.length || k.length !== raw.length) console.log(`${s}: ${raw.length - k.length} boş gün · ${jumps.map(([x, r]) => `${new Date(x.t).toISOString().slice(0, 10)} ×${r.toFixed(3)}`).join(', ') || 'sıçrama yok'}`);
+}
 const idx = JSON.parse(fs.readFileSync(file(M.index)));
 const syms = Object.keys(data);
 const dayKey = t => Math.floor((t + 3 * 3.6e6) / 864e5); // calendar day (shifted so BIST/US sessions stay on one day)

@@ -58,6 +58,8 @@ const books = Object.keys(close[1].lab.books), cases = {
   'uzun ara': [close, (q, p) => { p.lastTick -= 3 * HOUR; }, /önceki kontrol/],
   'fiyat listesi eksik': [close, () => ({ prices: { BTC: 1 } }), /fiyatı yok/],
   'haber yok': [close, () => ({ news: [] }), /haber okunamadı/],
+  'alıcı/satıcı verisi yok': [close, q => { q.flowGap = { taker: ['A', 'B', 'C'], funding: ['A', 'B'] }; }, /^para akışı: alıcı\/satıcı verisi art arda 3 coin/],
+  'fonlama verisi yok': [close, q => { q.flowGap = { taker: ['A', 'B'], funding: ['A', 'B', 'C', 'D'] }; }, /^para akışı: fonlama verisi art arda 4 coin/],
   'grafikler eski': [close, q => { q.scan.fresh1 = Math.floor(q.scan.coins * 0.5); }, /güncel/],
   'kayıt sınırı': [close, q => { q.writes = { m: '2026-11', n: 1750 }; }, /kayıt yazıldı/],
 };

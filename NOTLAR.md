@@ -84,7 +84,7 @@ Dikkat:
 - Sonuç: kaydedilmeyen kontroller "kayboluyordu" (00:09–00:37 boşluğu). Biri diğerinin açtığı pozisyonu görmeyebilirdi.
 - Düzeltme:
   - **Blob:** Sadece zamanlayıcı yazar. Dashboard yalnızca okur (3 dk'da bir). Yazma işlemde ya da 45 dk'da bir yapılır. Blob'un ücretsiz sınırı ayda 2.000 yazma / 10.000 okuma; aşılırsa 30 gün kilitlenir.
-  - **Redis (Upstash) bağlanırsa:** Her kontrol ortak durumu okuyup yazar, kilit atomik. Dashboard açıkken dakikalık kontrol geri gelir. Kod otomatik algılar.
+  - **Redis (Upstash) bağlanırsa:** Her kontrol ortak durumu okuyup yazar, kilit atomik. Dashboard açıkken dakikalık kontrol geri gelir. Kod otomatik algılar. (24 Ara: Redis desteği kaldırıldı; ortak hafıza artık Vercel Runtime Cache, bkz. "Hata avı".)
 
 ## Canlıda görülen hatalar (12 Ara 2026)
 
@@ -588,7 +588,7 @@ Kullanıcı sordu: "Türev panelinde niye işlem yapmıyorsun". Panel sadece ana
   - `yon`: ana bot BTC/ETH açınca aynı yönde ~0.40 deltalık, ~10 gün vadeli CALL/PUT alır (defterin %2'si). Ana bot kapatınca, +%100'de veya vadeye 24 saat kala satar.
 - **Dayanak:** kripto opsiyonlarda beklenen oynaklık çoğu zaman gerçekleşenden yüksek (oynaklık primi); prim satmak ortalamada kazandırır ama ani çöküşte büyük kayıp verir. Bu yüzden sadece koruma alınmış (zararı sınırlı) yapı. Geçmiş opsiyon fiyatları ücretsiz bulunmadığı için geçmiş testi yapılamadı: bu bir **ileri test**.
 - **Başlangıç (21 Ara 05:30 UTC, yerel deneme):** BTC 45.570, ETH 1.507; ATM IV BTC %71 / gerçekleşen %64, ETH %73 / %66 → opsiyonlar "pahalı", demir kelebekler açılabiliyor. ETH Δ0.15'te prim genişliğin %9'u (eşik %10) → açılmadı.
-- **Kod:** `lib/optbook.js` (kurallar `OPT`), durum `lib/optstore.js` (ayrı Blob dosyası `botbrain/opt-v1.json`; sadece işlemde veya 6 saatte bir yazılır, eski kopya yenisinin üstüne yazamaz). Çalıştıran: `api/cron.js` (ana bottan sonra, 15 dk'da bir; hata ana botu etkilemez). Panel verisi `/api/turev?t=defter`. Test: `node scripts/opt-test.mjs` (sahte OKX ile kâr al, zarar durdur, sınırda vade bekleme, ana bot kapatınca satış, vade sonu uzlaşma).
+- **Kod:** `lib/optbook.js` (kurallar `OPT`), durum `lib/optstore.js` (ayrı Blob dosyası `botbrain/opt-v1.json`; sadece işlemde veya 6 saatte bir yazılır, eski kopya yenisinin üstüne yazamaz). Çalıştıran: `api/cron.js` (ana bottan sonra, 15 dk'da bir; hata ana botu etkilemez). Panel verisi `/api/turev?t=defter`. Test: `node scripts/test/opsiyon.mjs` (sahte OKX ile kâr al, zarar durdur, sınırda vade bekleme, ana bot kapatınca satış, vade sonu uzlaşma).
 - **Takip:** 30 kapanan işlemden önce karar verme. ic15 ile ic25'i ve ikisini de "hiç işlem yapmamak"la (0) karşılaştır; yon'u ana botun BTC/ETH işlemlerinin R sonucuyla karşılaştır (opsiyon, vadeliden iyi mi). Büyük düşüşte (ör. %15) kuralları gözden geçir.
 
 ## Araştırma 12: aynı yönde toplu risk (21 Ara, sessiz takip turu)
@@ -1560,3 +1560,36 @@ Soru: sepetin masrafı (brüt 1'de yılda ~%4,9) azaltılabilir mi? Kural ve tah
 - Az alım satım masrafı yılda %0,3–1,6 düşürüyor ama gecikme daha çok götürüyor: bandın 5 komşusunun hiçbiri iki borsada birden artı değil. Hissede işe yarayan "girişi zor, çıkışı daha zor" listesi burada zararlı, çünkü coinlerin gücü çabuk değişiyor.
 - Daha hızlısı da iyi değil: masraf artıyor, Binance sınavı 1,73 → 1,41. 43 dönemde hepsi +4,8…+5,3 arasında, yani fark yok.
 - Bugünkü ayar (5 gün, küçük bant) iki yönde de tepede: **sepetin hızına ve en küçük işlem ayarına dokunma.**
+
+## Hata avı, otomatik testler ve ders listesi (24 Ara)
+Kullanıcı (24 Ara, 09:09 UTC'den sonra): "Ben senin de öğrenmeni istiyorum hatalar yapabiliyorsun hala kusursuz çalışmanı istiyorum." Yapılan: bütün kod ve eski kayıtlar hata aranarak okundu, bulunanlar düzeltildi, her kuralın testi yazıldı, testler yayının şartı oldu, bot her kontrolden sonra kendini denetliyor, canlıya dışarıdan bakan bir sağlık kontrolü var. Ders listesi CLAUDE.md'de.
+
+**Eski kayıtlar (12–24 Ara, 210 kaydedilmiş durum):** kaybolan, değişen, iki kez yazılan işlem yok; bakiyede açıklanamayan değişim yok (0,02 $ duyarlılık); girişler ve stoplar gerçek 1 saniyelik fiyatlarla uyumlu.
+
+**Bulunan ve düzeltilen hatalar**
+- *Kayıt:* 1.092 kontrolün sadece 440'ı (%40) kalıcı olmuştu. Kaydedilmeyen kontrolün sonucu sunucunun hafızasında kalır sanıyordum; sonraki kontrol çoğu kez başka sunucuya gidiyor ve eski kayıttan başlıyordu. Ana hesapta işlemli kontroller hemen yazıldığı için zarar yok, ama laboratuvar kaydedilmeyen kontrollerde açtığı işlemleri unutuyordu. → `lib/jsonstore.js`: her kontrol ortak belleğe, kalıcı kopya Blob'a, `wid` ile sürüm, If-Match ile yazma, 7 günlük yedek. **24 Ara 11:40 UTC'den önceki laboratuvar sonuçları sonrakilerle tam karşılaştırılamaz.**
+- *Motor:* borsanın listeden kaldırdığı coindeki pozisyon sonsuza kadar açık kalırdı (artık 24 saat sonra son fiyattan kapanır); 5 saatten uzun kesintide araya giren stop kaçardı (artık kalınan yerden okunur); yarım gelen fiyat listesiyle ve tek saçma fiyatla işlem yapılabilirdi; boş para akışı cevabı "sadece satıcı var", boş mum fiyatı 0 sayılıyordu (1.931 eski cevapta hiç olmamış).
+- *Hisse:* bölünme ve temettü işlenmiyordu; borsadan çıkan hisse, seçim gününde eksik veri ve geçici saçma fiyat düşünülmemişti (`lib/stocks/shares.js`). *Opsiyon:* vade fiyatı borsanınki gibi 07:30–07:59 UTC ortalaması.
+- *Haber puanı:* hisse haberinde kelime parçaları sayılıyordu (kriptoda 14 Ara'da düzeltilmişti, hisseye bakmamıştım); "pares gains" iyi haber sayılıyordu; altın ve dolar haberleri artık hisse haberi değil.
+- *Paneller:* telefon uyuduktan sonra eski fiyat "canlı" görünüyordu; aynı sayı birkaç yerde farklıydı; sunucu cevap vermeyince panel sessizce eski kalıyordu; grafiği bozuk hisseye "HABER" etiketi yazılıyordu.
+- *Pump botu:* fiyat gelmezken aynı mum tekrar tekrar değerlendiriliyordu.
+
+**BIST testi düzeltilmiş veriyle yeniden** (`scripts/stock-backtest.mjs`; Yahoo KONTR, CCOLA ve HEKTS'te bölünmeyi kaydetmemiş, bayram günlerini 0 fiyatla doldurmuş; `MEND=0` eski hali):
+
+| kural | ham | düzeltilmiş | son 2 yıl | en kötü düşüş |
+|---|---|---|---|---|
+| **8 hisse, göreli güç (canlı)** | +%241.1 | **+%242.5** | +%45.3 | %33.3 |
+| 5 hisse / 10 hisse | +%156 / +%256 | +%165 / +%257 | | |
+| aylık seçim | +%144 | +%140 | | |
+| listeyi eşit tutmak | +%124 | +%132 | | |
+| XU100 | +%107.5 | | +%7.1 | %29.6 |
+
+Karar değişmedi. ABD listesinde kaydedilmemiş bölünme yok.
+
+**Testler (`npm test`, ~1 dakika, ağsız):** `motor` (rastgele uydurma borsada günler; kuralların ikinci yazılışı `kurallar.mjs` ile her kontrolü karşılaştırır) · `sahne` (elle kurulmuş tek kontroller) · `birim` (sınırın altı ve üstü) · `veri` · `denetim` · `depo` (uydurma depo sunucusu, arızalarıyla) · `opsiyon` · `hisse` · `turev` · `haber` · `sayfa` (bütün paneller uydurma tarayıcıda) · `saglik` · `pump` (Python). Kural kural bozma denemesi (her seferinde tek bir kuralı değiştir ya da çıkar): 484 değişiklik; ilk denemede 95'i hiçbir testi düşürmedi, eklenen testlerden sonra 484'ü de fark ediliyor.
+
+**Öz denetim** (`lib/denetim.js`, `st.audit`) ve **sağlık kontrolü** (`scripts/saglik.mjs`): CLAUDE.md "Canlıyı kontrol etme". 24 Ara akşamı eklendi: para akışı verisi 3 farklı coinde art arda gelmezse bildirilir (bilinmeyen akış girişi engellemez, "işaret yok" sayılır; OKX'in istatistiği 558 coinin 6'sını tanımıyor, tek coin normal).
+
+**Bilerek bırakılanlar** (etkisi kuruş ya da lehimize değil): sinyal pozisyonlarının fonlaması işlenmiyor (lehimize, çok küçük); giriş ücreti kapanışta yazılıyor; pozisyon büyüklüğü bir önceki kontrolün fiyatlarıyla; acil stop günlük ayarla aynı ana gelirse sat-geri al (~0,06 $); emirler alış/satış fiyatı yerine son fiyat ± %0,03 ile (~%0,01 fark); opsiyon stopu orta fiyat yerine alış/satışla tetikleniyor.
+
+**Koruma ikinci bakış (23 Ara 10:55'te kapatılan iki işlem, 24 saat sonra):** CNPY SHORT −0.82R ile kapanmıştı, 11:00–11:15 arasında zaten stopuna değdi (−1R olacaktı): koruma +0.18R kazandırdı. TRX LONG −0.31R ile kapanmıştı, 24 saat sonra fiyat çıkıştan 0.84R yukarıdaydı ve stopuna hiç değmedi: koruma 0.84R'ye mal oldu. İki işlemden sonuç çıkmaz; koruma en kötü gün için duruyor (Araştırma 32, 52).

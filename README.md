@@ -1,35 +1,42 @@
 # Bot Brain · 7/24 sanal (paper) işlem botu
 
-Gerçek emir **göndermez**. Canlı ve ücretsiz piyasa verisiyle sanal bakiyede işlem yapar.
+Gerçek emir **göndermez**, API anahtarı istemez. Canlı ve ücretsiz piyasa verisiyle sanal bakiyede işlem yapar. Yatırım tavsiyesi değildir.
 
-## Ne yapar (her kontrolde)
-1. **Grafikler:** 10 coin × 4 zaman dilimi (5m, 15m, 1H, 4H) = 40 grafik (OKX vadeli).
-   Her grafik EMA20/50 trendi, EMA50 eğimi, MACD, RSI ve hacimle LONG / SHORT / NÖTR oy verir.
-2. **Uyum:** Bir coinde 4 grafikten en az 3'ü aynı yönü gösteriyorsa, hiçbiri ters değilse ve 4H ters değilse aday olur.
-3. **Para giriş-çıkışı:** alıcı/satıcı hacmi (OKX), açık pozisyon değişimi, fonlama oranı ve Binance spot alım payı.
-   Para işlemin tersine akıyorsa işlem açılmaz.
-4. **Haberler:** CoinDesk, Cointelegraph ve Decrypt RSS akışları anahtar kelimeyle puanlanır.
-   Coine karşı puan ≤ −2 ise long açılmaz (short için ≥ +2). Puan ±3.5'i geçerse ters yöndeki açık pozisyon kapatılır.
-5. **Risk:** işlem başına sermayenin %1'i riske edilir. Stop = 1.5 × ATR (15m), hedef 2R, 1R'de stop başa başa çekilir.
-   En fazla 3 açık pozisyon, en fazla 3x kaldıraç. %0.05 komisyon ve %0.03 kayma hesaba katılır.
-6. **Kayıt:** her karar gerekçesiyle loga yazılır.
+## Paneller
+| sayfa | içerik |
+|---|---|
+| `/` | ana bot: hesap, açık işlemler, güçlü–zayıf sepeti, kararların gerekçesi |
+| `/lab.html` | deneme laboratuvarı: aynı sinyalleri farklı kurallarla işleyen ayrı 1.000 $'lık hesaplar |
+| `/borsa.html` | BIST ve ABD hisseleri, uzun vadeli sanal hesaplar |
+| `/turev.html` | opsiyon, varant, vadeli hesapları ve sanal opsiyon defterleri |
+| `/pump.html` | pump.fun meme coin botu (sanal, sadece sayfa açıkken çalışır; `pumpbot/README.md`) |
+
+## Ana bot her kontrolde ne yapar
+1. **Veri:** OKX'teki bütün USDT vadeli kripto coinleri (~290), hacmi yeterli olanlarda 5 dk, 15 dk, 1 saat ve 4 saatlik grafikler; para akışı, fonlama, haberler, korku–açgözlülük endeksi.
+2. **Açık işlemler:** stop ve hedef, son kontrolden beri kapanan 1 dakikalık mumlardan bulunur. +1R'de yarısı kapanır, stop iz sürer. İşlemlerin toplam sonucu 24 saatlik zirvesinden belirli bir oran geri düşerse hepsi kapanır, 24 saat yarım büyüklükte devam eder.
+3. **Yeni işlemler:** 4 grafiğin en az 3'ü SHORT gösteriyorsa; önünde yeterli yer varsa; para akışı ve haberler ters değilse; 10 günlük gidiş aşağıysa. Çok sayıda küçük pozisyon, işlem başına sermayenin ~%0,175'i risk.
+4. **Güçlü–zayıf sepeti:** günde bir kez en hacimli 60 coinden güçlüleri LONG, zayıfları SHORT; iki taraf eşit.
+5. **Laboratuvar, öz denetim, kayıt:** kontrolden önceki ve sonraki kayıt karşılaştırılır; tutmayan bir şey varsa panelde ve günlükte görünür, bozuk sayı varsa kontrol geri alınır.
+
+Güncel ayarlar `lib/config.js`'te, gerekçeleri ve geçmiş testler `NOTLAR.md`'de, proje hafızası `CLAUDE.md`'de.
 
 ## Ne zaman çalışır
-- **Vercel Schedules:** 15 dakikada bir (ücretsiz plan sınırı). Kontroller arasında stop veya hedef vurulduysa 1 dakikalık mumlardan bulunur.
-- **Panel açıkken:** her 20 saniyede veri çekilir, dakikada bir tam kontrol yapılır.
+Vercel Schedules: ana bot 15 dakikada bir, hisseler hafta içi 2 saatte bir. Panel sadece okur; panel açıkken fiyatlar tarayıcıda canlı akar.
 
-## Ayarlar
-`lib/config.js`: coinler, zaman dilimleri, uyum eşiği, risk, maksimum pozisyon sayısı.
-Başlangıç bakiyesi için Vercel'de `START_BALANCE` ortam değişkeni (varsayılan 1000 USDT).
+## Testler
+```bash
+npm install
+npm test              # hepsi, ~1 dakika · npm test -- <adın bir parçası> · V=1 npm test
+```
+Testler ağa çıkmaz: kendi uydurma borsasını, depo sunucusunu, tarayıcısını ve saatini getirir. Vercel'deki derleme de bunları çalıştırır; biri kalırsa yeni sürüm yayınlanmaz.
 
 ## Kurulum (Vercel)
-1. Projeyi Vercel'e yükle (`vercel deploy --prod`).
-2. Vercel Marketplace'ten **Upstash Redis** ekle ve projeye bağla. Ücretsiz plan yeterli, `KV_REST_API_URL` ile `KV_REST_API_TOKEN` otomatik gelir.
-3. Bir kez daha yükle. Zamanlanmış görev `bot-check` production'da kendiliğinden aktif olur.
+1. Depoyu Vercel projesine bağla; `main`'e her push yayınlanır.
+2. Projeye **özel (private) bir Blob deposu** bağla. Durum orada saklanır, her kontrolün sonucu ayrıca ortak bellekte (Runtime Cache) durur. Ücretsiz plan yeterli (`lib/jsonstore.js` aylık yazma sınırını gözetir).
+3. Zamanlanmış görevler (`vercel.json`) yayınla birlikte kendiliğinden başlar. Başlangıç bakiyesi `START_BALANCE` ortam değişkeni (varsayılan 1000).
 
 ## Yerelde deneme
 ```bash
-npm install
-NODE_USE_ENV_PROXY=1 npm run local      # bir kontrol çalıştırır (dosyaya kaydeder)
-npm run preview                         # http://localhost:8790
+npm run local         # gerçek veriyle bir kontrol, kaydı yerel dosyaya
+npm run preview       # paneller http://localhost:8790
 ```

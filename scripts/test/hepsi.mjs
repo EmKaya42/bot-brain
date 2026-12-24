@@ -14,11 +14,12 @@ const python = ['python3', 'python3.14', 'python3.13', 'python3.12', 'python3.11
 const js = (file, args = '', env = {}, more = {}) => ({ file, cmd: process.execPath, args: [`scripts/test/${file}.mjs`, ...args.split(' ').filter(Boolean)], env, ...more });
 const py = (args, more = {}) => ({ cmd: python, args: ['-B', '-m', ...args.split(' ')], env: {}, ...more });
 
-// The first five leave samples behind, in KAYIT: what the panels would get to see. The page test opens every page with them.
+// The first five leave samples behind, in KAYIT: what the panels would get to see. The page test opens every page with them, saglik checks them.
 const samples = ['motor 3 1', 'hisse 130 1', 'opsiyon', 'turev', 'pump örnekleri'], P = 3;
 const JOBS = {
   'hisse 130 1': js('hisse', '130 1', { KAYIT }), 'motor 3 1': js('motor', '3 1', { KAYIT }), opsiyon: js('opsiyon', '', { KAYIT }), turev: js('turev', '', { KAYIT }), 'pump örnekleri': py('pumpbot.tests.ornek', { out: join(KAYIT, 'pump.jsonl') }),
   ...Object.fromEntries(Array.from({ length: P }, (_, i) => [`sayfa ${i + 1}/${P}`, js('sayfa', '', { KAYIT, PART: `${i + 1}/${P}` }, { needs: samples })])),
+  saglik: js('saglik', '', { KAYIT }, { needs: samples }),
   'hisse 130 2': js('hisse', '130 2'), 'motor 3 6 (sınırda)': js('motor', '3 6', { SINIR: '1' }), 'motor 3 3 (sınırda)': js('motor', '3 3', { SINIR: '1' }), 'motor 3 2 (kayıtla)': js('motor', '3 2', { DEPO: '1' }), 'motor 3 2': js('motor', '3 2'),
   denetim: js('denetim'), depo: js('depo'), sahne: js('sahne'), birim: js('birim'), veri: js('veri'), haber: js('haber'), pump: py('pumpbot.tests'),
 };

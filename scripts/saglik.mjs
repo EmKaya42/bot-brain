@@ -1,0 +1,186 @@
+// Is the live bot healthy? Looked at from outside. The bot checks its own books after every check (lib/denetim.js); this script looks at what it cannot
+// see itself: whether it runs at all, whether the panel shows its newest check, whether it runs with this repository's settings, what happened to the
+// account between two saved answers, the free limits, and whether one of the thresholds that need a decision has been reached.
+// Save the answers (Vercel MCP web_fetch_vercel_url) of /api/state?tick=0&r=<n>, /api/stocks?r=<n>, /api/turev?t=defter&r=<n> and of any page, then:
+//   node scripts/saglik.mjs <file> [<file> …] [lab.html=<etag of the live page> …]
+// Several saved states may be given: neighbours in time are compared (nothing may disappear, every change of the balance has a trade behind it).
+// Exit code 1 when something is wrong. "Not there" counts as wrong too: a field that vanished must not look like a passed check.
+import { createHash } from 'node:crypto';
+import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
+import { pathToFileURL } from 'node:url';
+import { CONFIG as C } from '../lib/config.js';
+import { LAB } from '../lib/lab.js';
+import { ROTATION } from '../lib/stocks/config.js';
+
+const MIN = 6e4, HOUR = 36e5, DAY = 864e5, PUBLIC = join(import.meta.dirname, '../public');
+const sum = (l, f) => l.reduce((a, x) => a + f(x), 0), at = t => t ? new Date(t).toISOString().slice(5, 16).replace('T', ' ') : '?';
+const same = (a, b) => { const f = x => JSON.stringify(x, (_, v) => v && typeof v === 'object' && !Array.isArray(v) ? Object.fromEntries(Object.entries(v).sort()) : v); return f(a) === f(b); };
+const usd = v => `${v < 0 ? '−' : ''}${Math.abs(v).toFixed(2)} $`;
+
+// Thresholds that need a decision; take a line out when it has been decided (NOTLAR.md, CLAUDE.md "Laboratuvardan ana bota terfi").
+const SIGNALS_FROM = 102;                                                    // closed trades when the main bot became SHORT-only (23 Dec 2026)
+const LOOK = { binInv: 30, tp25: 30, brx: 30, brx25: 30, brup: 30, top30: 30, dc60: 30, h0: 60, max3: 60 };
+const DATES = [[Date.UTC(2026, 11, 29), 'yeni veri seti w2 hazırlanabilir (s20gs ve sepetle birleşimleri dene)'], [Date.UTC(2027, 0, 21, 12), 'TCMB kararı: lib/derivs.js TCMB_RATE'],
+  [Date.UTC(2027, 5, 1), 'kalabalığın tersi (Araştırma 59), üçüncü dilimler (67, 69) ve 71c yeni veriyle yeniden bakılabilir']];
+
+// The newest answer decides what time it is: { kind, name, data, now, src }
+export function open(name, text) {
+  let head = {}, data = text;
+  const page = t => /^\s*<!doctype html/i.test(t);
+  if (!page(text)) {
+    data = JSON.parse(text.slice(text.indexOf('{'), text.lastIndexOf('}') + 1));
+    if (typeof data.text === 'string') { head = data.headers || {}; if (data.status !== 200) return { kind: 'fail', name, why: `HTTP ${data.status}` }; data = page(data.text) ? data.text : JSON.parse(data.text); }
+  }
+  const sent = Date.parse(head.date || '') || null;
+  if (typeof data === 'string') return { kind: 'page', name: /filename="([^"]+)"/.exec(head['content-disposition'] || '')?.[1] || 'index.html', data, now: sent };
+  if (data.error) return { kind: 'fail', name, why: data.error };
+  const kind = data.markets ? 'stocks' : data.t === 'defter' ? 'options' : data.lab && data.positions ? 'state' : null;
+  if (!kind) throw new Error(`${name}: ne olduğu anlaşılmadı (${Object.keys(data).slice(0, 6)})`);
+  return { kind, name, data, now: data.serverTime || data.at || sent, src: head['x-kayit'] };
+}
+
+// The main bot, newest state
+function main(s, now, { ok, note, look }) {
+  const late = Math.round((now - s.lastTick) / MIN), held = Object.entries(s.basket?.pos || {});
+  ok(late <= 35, `bot ${late} dakikadır kontrol yapmadı (son ${at(s.lastTick)} UTC)`);
+  ok(s.lastError === null, `son kontrolde hata: ${s.lastError}`);
+  ok(s.audit?.t === s.lastTick, 'bot son kontrolde kendini denetlemedi');
+  for (const x of s.audit?.now || []) ok(false, 'botun kendi denetimi: ' + x);
+  // it runs with the settings of this repository
+  const want = { risk: C.RISK, maxOpen: C.MAX_OPEN, minAgree: C.MIN_AGREE, noLong: !!C.NO_LONG, dayLoss: C.DAY_LOSS, gb: C.GIVEBACK, strat: { ...C.STRAT, ...C.MAIN_S }, basket: C.BASKET ? { share: C.BASKET.share, n: C.BASKET.n, stop: C.BASKET.stop, flow: C.BASKET.flow || null } : null };
+  for (const [k, v] of Object.entries(want)) ok(same(s.config?.[k], v), `canlı ayar ${k} repodakinden farklı: ${JSON.stringify(s.config?.[k])}`);
+  // money and positions
+  const worth = s.balance + sum(s.positions, p => p.upnl || 0) + sum(held, ([, x]) => x.q * (x.m - x.e));
+  ok(Math.abs(worth - s.equity) <= 0.02, `sermaye ${usd(s.equity)} yazıyor, bakiye ve açık sonuçlar ${usd(worth)} ediyor`);
+  ok(s.positions.length <= C.MAX_OPEN, `${s.positions.length} açık pozisyon (sınır ${C.MAX_OPEN})`);
+  ok(new Set(s.positions.map(p => p.coin)).size === s.positions.length, 'aynı coinde iki pozisyon');
+  for (const p of s.positions) {
+    const d = p.dir === 'LONG' ? 1 : -1, room = d * (p.entry - p.sl), eq = (s.curve.findLast(x => x[0] <= p.openedAt) || s.curve[0])[1];
+    ok(!(C.NO_LONG && d > 0), `${p.coin}: LONG açık`);
+    ok(p.be ? room <= 0 : room > 0, `${p.coin}: stop yanlış yerde`);
+    ok(p.r * p.qty0 <= C.RISK * 1.05 * eq, `${p.coin}: risk %${(p.r * p.qty0 / eq * 100).toFixed(2)} (sınır %${(C.RISK * 100).toFixed(3)})`);
+    ok(p.miss || s.lastTick - p.lastCheck <= 45 * MIN, `${p.coin}: stop ${Math.round((s.lastTick - p.lastCheck) / MIN)} dakikadır bakılamıyor`);
+  }
+  const last = s.closed.slice(0, C.EQ_FILTER.n), cold = last.length === C.EQ_FILTER.n && sum(last, c => c.R) < 0;
+  ok(!!s.cold === cold && s.maxNow === (cold ? C.EQ_FILTER.open : C.MAX_OPEN), `son ${C.EQ_FILTER.n} işlemin toplamı ${sum(last, c => c.R).toFixed(1)}R, ama en fazla ${s.maxNow} pozisyon`);
+  ok(s.soft === (s.pauseUntil > s.lastTick ? C.GIVEBACK.risk : 1), `koruma ${at(s.pauseUntil)} bitiyor, ama büyüklük çarpanı ${s.soft}`);
+  // the basket is set at the first check of every UTC day
+  if (C.BASKET) {
+    const b = s.basket, day = Math.floor(now / DAY) * DAY - DAY, L = sum(held, ([, x]) => Math.max(0, x.q * x.ref)), S = sum(held, ([, x]) => Math.max(0, -x.q * x.ref)), side = C.BASKET.share / 2 * s.equity;
+    ok(b && (b.day >= day || now % DAY < 45 * MIN), `sepet bugün ayarlanmadı (son gün ${at(b?.day).slice(0, 5)})`);
+    ok(Math.max(L, S) <= side * 1.15, `sepetin bir tarafı ${Math.max(L, S).toFixed(0)} $ (sınır ${side.toFixed(0)} $)`);
+    if (held.length && Math.abs(L - S) > 0.2 * Math.max(L, S)) note(`sepet dengesiz: LONG ${L.toFixed(0)} $, SHORT ${S.toFixed(0)} $`);
+    if (b) { const from = b.hist.find(x => x[0] >= now - 55 * DAY), was = from && from !== b.hist[0] ? from[1] : 0, r = (b.net + b.upnl - was) / C.START; if (r < -0.07) look(`sepet son 55 günde %${(r * 100).toFixed(1)}: önce hata ara`); }
+  }
+  // the lab
+  const books = new Map((s.lab?.books || []).map(b => [b.id, b])), gone = LAB.filter(v => !books.has(v.id)).map(v => v.id);
+  ok(!gone.length, `laboratuvarda eksik defter: ${gone.join(', ')}`);
+  ok(s.lab?.lastStep === s.lastTick, `laboratuvar son kontrolde çalışmadı (son ${at(s.lab?.lastStep)})`);
+  for (const v of LAB) { const b = books.get(v.id); if (b) ok(b.equity > 0 && b.open.length <= Math.max(v.maxOpen || C.LAB_MAX_OPEN, 5), `laboratuvar ${v.id}: sermaye ${b.equity}, ${b.open.length} açık`); }
+  // storage: lasting writes (free limit 2,000 a month), how often the newest copy was there
+  const day = new Date(now).getUTCDate() - 1 + now % DAY / DAY, len = new Date(Date.UTC(new Date(now).getUTCFullYear(), new Date(now).getUTCMonth() + 1, 0)).getUTCDate(), n = s.writes?.n;
+  ok(n >= 0 && n <= 1700, `bu ay ${n} kalıcı kayıt (bütçe 1.500, ücretsiz sınır 2.000)`);
+  if (n <= 1700 && day > 3 && n / day * len > 1700) note(`bu gidişle ay sonunda ${Math.round(n / day * len)} kalıcı kayıt`);
+  ok(now - s.persistedAt <= 80 * MIN, `kalıcı kayıt ${Math.round((now - s.persistedAt) / MIN)} dakikadır yapılmadı`);
+  const io = s.io || {}, all = sum(Object.values(io), v => v);
+  ok(!io.backup, `durum ${io.backup} kez yedekten okundu`);
+  if (all >= 20 && (io.blob || 0) > all * 0.3) note(`kontrollerin ${io.blob}/${all}'i ortak bellek yerine kalıcı kayıttan sürdü`);
+  if (s.noTag) note('kayıt etiketsiz yazılıyor (lib/jsonstore.js noTag)');
+  // the curve
+  ok(s.curve.every((x, i) => !i || x[0] >= s.curve[i - 1][0]), 'sermaye eğrisinin noktaları sırasız');
+  ok(Math.abs(s.curve.at(-1)[0] - s.lastTick) <= 20 * MIN, 'sermaye eğrisi son kontrolü göstermiyor');
+  // decisions
+  const since = s.stats.trades - SIGNALS_FROM, b = id => books.get(id);
+  if (since >= 30 && b('w20') && b('short5')) look(`ana bot 23 Ara'dan beri ${since} işlem kapattı: w20 (${b('w20').pnlPct}%) ve short5 (${b('short5').pnlPct}%) ile karşılaştır`);
+  for (const [id, k] of Object.entries(LOOK)) if (b(id)?.trades >= k) look(`laboratuvar ${id}: ${b(id).trades} işlem, kontrole göre ${b(id).vsCtrl}%, düşüş %${b(id).maxDD}`);
+  if (b('lev')?.maxDD > 25) look(`lev: düşüş %${b('lev').maxDD}, kademeleri küçült`);
+  if (b('lev30')?.maxDD > 50) look(`lev30: düşüş %${b('lev30').maxDD}, 30x yerine 20x`);
+  const calm = Math.round((s.lastTick - Math.max(0, ...s.positions.map(p => p.openedAt), ...s.closed.map(c => c.openedAt))) / HOUR);
+  if (calm >= 48) note(`${calm} saattir yeni sinyal işlemi yok`);
+}
+
+// Two states of the same account: a before b
+function between(a, b, { ok, note }) {
+  const all = s => new Map([...s.closed, ...s.positions].map(p => [p.id, p])), A = all(a), B = all(b), full = b.closed.length >= 50, first = Math.min(...b.closed.map(c => c.closedAt)), span = `${at(a.lastTick)} → ${at(b.lastTick)}`;
+  ok(a.createdAt === b.createdAt, `hesap baştan başlamış (${at(b.createdAt)})`);
+  if (a.createdAt !== b.createdAt) return;
+  const booked = x => x ? x.closedAt ? x.realized ?? x.pnl : x.realized || 0 : 0;
+  for (const [id, x] of A) {
+    const y = B.get(id);
+    // the list keeps the last 50: only a trade closed before all of them may be missing
+    if (!y) { ok(full && (x.closedAt ? x.closedAt <= first : b.stats.trades - a.stats.trades >= 50), `${id} kayboldu (${span})`); continue; }
+    ok(Math.abs(y.entry / x.entry - 1) < 1e-9 && y.dir === x.dir && y.openedAt === x.openedAt, `${id} girişi değişti (${span})`);
+    if (x.closedAt) ok(x.pnl === y.pnl && x.closedAt === y.closedAt, `kapanmış ${id} değişti: ${usd(x.pnl)} → ${usd(y.pnl)} (${span})`);
+  }
+  const moved = sum([...B.values()], y => booked(y) - booked(A.get(y.id))), net = (b.basket?.net || 0) - (a.basket?.net || 0), gap = b.balance - a.balance - moved - net;
+  const more = b.stats.trades - a.stats.trades, fresh = b.closed.filter(c => !a.closed.some(x => x.id === c.id)).length;
+  if (more >= 50) note(`${span}: arada ${more} işlem, son 50 işlemlik liste karşılaştırmaya yetmiyor`);
+  else { ok(more === fresh, `işlem sayacı ${more} arttı, listede ${fresh} yeni işlem var (${span})`); ok(Math.abs(gap) <= 0.02, `bakiyede işlemi olmayan ${usd(gap)} (${span})`); }
+  const miss = (b.lastTick - a.lastTick) / (15 * MIN) - (b.ticks - a.ticks);
+  ok(miss < 2.5, `${Math.round(miss)} kontrol eksik (${span})`);
+}
+
+// The stock panel: checks at 07:40, 09:40 … 21:40 UTC on weekdays, up to 15 minutes late
+export function dueStocks(t) {
+  for (let d = Math.floor(t / DAY) * DAY; ; d -= DAY) if (![0, 6].includes(new Date(d).getUTCDay())) for (let h = 21; h >= 7; h -= 2) if (d + h * HOUR + 40 * MIN <= t) return d + h * HOUR + 40 * MIN;
+}
+function stocks(S, now, { ok, note }) {
+  const due = dueStocks(now - 25 * MIN);
+  for (const id of Object.keys(ROTATION)) {
+    const m = S.markets[id], R = ROTATION[id]; ok(m, `borsa ${id}: kayıt yok`); if (!m) continue;
+    const say = x => `borsa ${m.short}: ${x}`;
+    ok(m.lastRun >= due, say(`${at(due)} kontrolü yapılmadı (son ${at(m.lastRun)})`));
+    ok(!m.lastError, say(`son kontrolde hata: ${m.lastError}`));
+    ok(m.audit?.t === m.lastRun, say('son kontrolde kendini denetlemedi'));
+    for (const x of m.audit?.now || []) ok(false, say('kendi denetimi: ' + x));
+    const worth = m.cash + sum(m.positions, p => p.qty * p.mark);
+    ok(Math.abs(worth - m.equity) <= 0.02, say(`sermaye ${m.equity}, nakit ve hisseler ${worth.toFixed(2)}`));
+    ok(m.cash > -0.01, say(`nakit ${m.cash.toFixed(2)}`));
+    ok(m.positions.length <= R.top, say(`${m.positions.length} hisse (sınır ${R.top})`));
+    if (m.lastRebal && m.positions.length < R.top) note(say(`${m.positions.length}/${R.top} hisse`));
+    ok(!m.nextRebal || now - m.nextRebal <= 4 * DAY, say(`hisse seçimi ${at(m.nextRebal)} gününde yapılmalıydı`));
+    for (const p of m.positions) ok(now - (p.seen || p.t) <= 5 * DAY, say(`${p.b} fiyatı ${at(p.seen || p.t)} gününden beri gelmiyor`));
+    if (m.errors?.length) note(say(`veri hataları: ${m.errors.slice(0, 3).join(' · ')}${m.errors.length > 3 ? ` ve ${m.errors.length - 3} tane daha` : ''}`));
+  }
+}
+
+function options(o, now, { ok, note, look }) {
+  const d = o.data;
+  ok(now - d.lastRun <= 65 * MIN, `opsiyon defterlerine ${Math.round((now - d.lastRun) / MIN)} dakikadır bakılmadı`);
+  ok(d.audit && now - d.audit.t <= 65 * MIN, 'opsiyon defterleri kendini denetlemedi');
+  for (const x of d.audit?.now || []) ok(false, 'opsiyon denetimi: ' + x);
+  ok(d.books?.length === 3, `${d.books?.length} opsiyon defteri var (3 olmalı)`);
+  for (const b of d.books || []) { ok(b.eq > 0 && Number.isFinite(b.eqLive), `opsiyon ${b.id}: sermaye ${b.eq} / ${b.eqLive}`); if (b.trades >= 30) look(`opsiyon ${b.id}: ${b.trades} işlem kapandı, defterleri karşılaştır`); }
+  for (const [k, v] of Object.entries(d.errors || {})) note(`opsiyon verisi ${k}: ${v}`);
+}
+
+// docs: answers from open(). etags: { 'lab.html': '…' }. Returns { bad, notes, looks, n: rules looked at }.
+export function examine(docs, etags = {}, time = Date.now()) {
+  const bad = [], notes = [], looks = []; let n = 0;
+  const say = { ok: (fine, msg) => { n++; if (!fine) bad.push(msg); }, note: m => notes.push(m), look: m => looks.push(m) };
+  const states = docs.filter(d => d.kind === 'state').sort((a, b) => a.data.lastTick - b.data.lastTick), newest = states.at(-1);
+  for (const d of docs) if (d.kind === 'fail') say.ok(false, `${d.name}: ${d.why}`);
+  if (newest) main(newest.data, newest.now, say);
+  states.slice(1).forEach((d, i) => between(states[i].data, d.data, say));
+  for (const d of docs) {
+    if (d.kind === 'stocks') stocks(d.data, d.now, say);
+    if (d.kind === 'options') options(d.data, d.now, say);
+    if (d.kind === 'page') say.ok(d.data === readFileSync(join(PUBLIC, d.name), 'utf8'), `canlı sayfa ${d.name} repodakinden farklı`);
+  }
+  for (const [name, tag] of Object.entries(etags)) say.ok(tag.replace(/^W\/|"/g, '') === createHash('md5').update(readFileSync(join(PUBLIC, name))).digest('hex'), `canlı sayfa ${name} repodakinden farklı (etag)`);
+  for (const [t, m] of DATES) if (time >= t) looks.push(m);
+  return { bad, notes, looks, n, newest };
+}
+
+if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
+  const args = process.argv.slice(2), etags = Object.fromEntries(args.filter(a => /^\w+\.html=/.test(a)).map(a => [a.slice(0, a.indexOf('=')), a.slice(a.indexOf('=') + 1)]));
+  const docs = args.filter(a => !/^\w+\.html=/.test(a)).map(f => open(f.split('/').at(-1), readFileSync(f, 'utf8')));
+  if (!docs.length) { console.error('kullanım: node scripts/saglik.mjs <kaydedilen cevap> …'); process.exit(2); }
+  const { bad, notes, looks, n, newest } = examine(docs, etags), s = newest?.data;
+  console.log(`SAĞLIK: ${bad.length ? bad.length + ' SORUN' : 'sorun yok'} · ${n} kural, ${docs.length} belge${s ? ` · bot kontrolü ${at(s.lastTick)} UTC, cevap ${at(newest.now)} (${Math.round((Date.now() - newest.now) / MIN)} dk önce), kaynak ${newest.src || '?'} · sermaye ${usd(s.equity)}, ${s.positions.length} sinyal işlemi açık, bu ay ${s.writes?.n} kayıt` : ''}`);
+  for (const x of bad) console.log('  ✗ ' + x);
+  for (const x of notes) console.log('  · ' + x);
+  for (const x of looks) console.log('  KARAR: ' + x);
+  process.exitCode = bad.length ? 1 : 0;
+}

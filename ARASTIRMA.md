@@ -30,6 +30,7 @@ Sonuçlar ve kararlar `NOTLAR.md`'de. Burada sadece veri, komutlar ve ölçütle
 - Trend kuralları (dc60 = `D`): `node scripts/trend-backtest.mjs bn/<ad> <gün> 0 D <varyantlar>` (saniyeler sürer).
 - Saatlik hesap eğrisi: `EQ=1` ile run43.sh, `EQOUT=<önek>` ile tek tek; iki eğriyi birleştirme `scripts/combine-eq.mjs` veya scratchpad `mix43.py`.
 - Kaydırılmış pencere + tohum: `SEEDS=5 PAR=4 node scripts/windows.mjs w/w1 24 0.125,2.125,4.125,6.125,8.125 <taban> <varyantlar>` (d6: `d6 24 0,2,4,6,8`).
+- Canlı sepetin kodu geçmiş günlerde, Python araştırmasıyla karşılaştırmalı: `TAKER=<okxtk klasörü> node scripts/basket-test.mjs <okxd klasörü> [ağırlıklar]`; sinyal + sepet birleşimi `scripts/r54/combo54.py`.
 - İşlem listesi ve özellikler: `DUMP=<varyant>` (+ `FEAT=1`, lib/meta.js).
 
 ## Ölçüt (taban s20gs; canlı toplam = 0.7 × s20gs + sepet)
