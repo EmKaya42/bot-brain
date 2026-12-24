@@ -131,17 +131,21 @@ const hm = t => t ? new Date(t * 1000).toLocaleTimeString('tr-TR', { hour: '2-di
 const dur = s => s < 90 ? Math.round(s) + ' sn' : s < 5400 ? Math.round(s / 60) + ' dk' : (s / 3600).toFixed(1) + ' sa';
 const k$ = x => x == null ? '—' : '$' + (x / 1000).toFixed(1) + 'K';
 let state = JSON.parse(localStorage.getItem(KEY) || 'null'), view = JSON.parse(localStorage.getItem(VKEY) || 'null');
-let hist = JSON.parse(localStorage.getItem(HKEY) || '[]'), running = false, busy = false, timer = null;
+let hist = JSON.parse(localStorage.getItem(HKEY) || '[]'), running = false, busy = false, timer = null, resets = 0;
 
 async function step() {
-  if (busy) return; busy = true; $('runinfo').textContent = 'tur çalışıyor…';
+  if (busy) return; busy = true; clearTimeout(timer); $('runinfo').textContent = 'tur çalışıyor…';
+  const life = resets;   // a reset while this turn is on its way: its answer belongs to the old account
   try {
-    const r = await fetch('/api/pump', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ state }) });
-    const d = await r.json();
-    if (d.state) { state = d.state; localStorage.setItem(KEY, JSON.stringify(state)); }
-    view = d.view || view; localStorage.setItem(VKEY, JSON.stringify(view));
-    if (view?.stats) { hist.push([view.t, view.stats.equity]); hist = hist.slice(-600); localStorage.setItem(HKEY, JSON.stringify(hist)); }
-  } catch (e) { view = { ...(view || {}), errors: ['bağlantı hatası: ' + e.message] }; }
+    const r = await fetch('/api/pump', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ state }), signal: AbortSignal.timeout?.(70e3) });
+    const d = await r.json().catch(() => ({}));
+    if (life === resets) {
+      if (!r.ok || d.error || !d.view) throw new Error(d.error || 'HTTP ' + r.status);
+      if (d.state) { state = d.state; localStorage.setItem(KEY, JSON.stringify(state)); }
+      if (d.view.stats) { hist.push([d.view.t, d.view.stats.equity]); hist = hist.slice(-600); localStorage.setItem(HKEY, JSON.stringify(hist)); }
+      view = { ...d.view, stats: d.view.stats || view?.stats }; localStorage.setItem(VKEY, JSON.stringify(view));   // a turn that failed has no results: keep the last ones
+    }
+  } catch (e) { if (life === resets) view = { ...(view || {}), errors: ['bağlantı hatası: ' + (e.name === 'TimeoutError' ? 'sunucu cevap vermedi' : e.message)] }; }
   busy = false; render();
   if (running) timer = setTimeout(step, EVERY);
 }
@@ -180,7 +184,7 @@ function render() {
   const P = st?.positions || [];
   $('open').innerHTML = P.length ? P.map(p => {
     const r = p.last_px / p.entry - 1, age = (view?.t || Date.now() / 1000) - p.opened;
-    return `<div class="note mini"><b><a class="lk" href="https://pump.fun/coin/${esc(p.mint)}" target="_blank" rel="noopener">${esc(p.symbol)}</a></b> · ${usd(p.cost)} yatırıldı · <span class="${cls(r)}">${pct(r)}</span> · zirve ${pct(p.peak / p.entry - 1)}${p.tp1 ? ' · yarısı kârla satıldı' : ''} · ${dur(age)} · ${esc(p.venue)}
+    return `<div class="note mini"><b><a class="lk" href="https://pump.fun/coin/${esc(p.mint)}" target="_blank" rel="noopener">${esc(p.symbol)}</a></b> · ${usd(p.cost)} yatırıldı · <span class="${cls(r)}">${pct(r)}</span> · zirve ${pct(p.peak / p.entry - 1)}${p.tp1 ? ' · yarısı kârla satıldı' : ''}${p.blind ? ` · <span class="neg">${dur((view?.t || Date.now() / 1000) - p.blind.t)} fiyat verisi yok</span>` : ''} · ${dur(age)} · ${esc(p.venue)}
       <div class="th">${(p.thoughts || []).map(t => `<div>${esc(t)}</div>`).join('')}</div></div>`;
   }).join('') : '<div class="empty">açık pozisyon yok</div>';
 
@@ -210,7 +214,7 @@ $('run').onclick = () => { running = !running; clearTimeout(timer); if (running)
 $('once').onclick = () => step();
 $('reset').onclick = () => {
   if (!confirm('Sanal hesap 15 $ ile baştan başlasın mı? Tüm işlem geçmişi silinir.')) return;
-  state = null; view = null; hist = []; [KEY, VKEY, HKEY].forEach(k => localStorage.removeItem(k)); render();
+  resets++; state = null; view = null; hist = []; [KEY, VKEY, HKEY].forEach(k => localStorage.removeItem(k)); render();
 };
 $('exp').onclick = () => {
   const blob = new Blob([JSON.stringify({ state, view, hist }, null, 1)], { type: 'application/json' });

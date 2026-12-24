@@ -1,13 +1,14 @@
 // Logic test for the options books (lib/optbook.js) with a made-up OKX (no network). Run: node scripts/test/opsiyon.mjs · LIB=<another lib folder>
+//   KAYIT=<folder> writes what the Defter tab gets to see (first check, open positions, closed ones) for sayfa.mjs
 import assert from 'node:assert/strict';
-import { rmSync } from 'node:fs';
+import { rmSync, writeFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
 process.env.LOCAL_STORE = '1';
 const FILE = process.env.LOCAL_OPT_FILE = join(process.env.TMPDIR || '/tmp', `botbrain-opsiyon-${process.pid}.json`);
 rmSync(FILE, { force: true });
 const lib = resolve(process.env.LIB || join(import.meta.dirname, '../../lib'));
-const { runOptions: run, sizeQty, OPT } = await import(pathToFileURL(join(lib, 'optbook.js')).href);
+const { runOptions: run, optView, sizeQty, OPT } = await import(pathToFileURL(join(lib, 'optbook.js')).href);
 const noise = []; console.error = m => noise.push(String(m));
 // every check: the books' own self-check (lib/denetim.js) may only speak of the prices that this test holds back
 const runOptions = async (o, allowed = /^ETH opsiyon fiyatları/) => { const s = await run(o); for (const x of s.audit?.now || []) assert.match(x, allowed, 'self-check'); return s; };
@@ -43,6 +44,9 @@ globalThis.fetch = async url => {
   throw new Error('unexpected ' + url);
 };
 
+const save = async (name, now) => { if (process.env.KAYIT) writeFileSync(join(process.env.KAYIT, `defter_${name}.json`), JSON.stringify({ now, t: 'defter', at: now, data: await optView(now) })); };
+await save('bos', T0);
+
 // sizing
 assert.equal(sizeQty(1000, 0.04, 2000, 0.01), 0.02);
 assert.equal(sizeQty(1000, 0.04, 6000, 0.01), 0.01);   // under one contract but ≤ 2× the risk → one contract
@@ -63,6 +67,7 @@ const y = st.books.yon.open[0];
 assert.ok(y && y.legs[0].type === 'C' && y.dir === 'LONG', 'yon buys a call');
 assert.equal(y.ex, EX2, 'follow book picks the ~10 day expiry');
 assert.ok(st.log.some(l => l.ccy === 'ETH' && /açılmadı|veri/.test(l.msg)) || st.errors.ETH, 'ETH data error is reported, not fatal');
+await save('acik', T0 + 15 * 60e3);
 
 // 2) options lose value (time passes, price calm) → condors take profit at half the credit
 M.quote = (k, t, ex) => ex === EX ? 0.0005 : Math.max(0.0005, Math.abs(delta(k, t)) * 0.03);
@@ -146,6 +151,8 @@ const short = book('ic15').open[0].legs.find(l => l.side < 0 && l.type === 'C'),
 M.hide = short.id; st = await runOptions({ main: [trade, late], now: t += Q });
 assert.equal(book('ic15').open.length, 1, 'a condor with an unquoted leg stays open'); assert.equal(book('ic15').closed.length, n);
 assert.ok(book('ic15').hist.every(h => h[1] > 900 && h[1] < 1100)); M.hide = null;
+
+await save('kapanan', t);
 
 // 8) settlement: not published → the average of the index over the half hour before expiry; not there either → wait, and say so
 st = await runOptions({ main: [], now: EX4 - Q }, /^(ETH|BTC) opsiyon fiyatları/);

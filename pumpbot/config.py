@@ -58,6 +58,8 @@ TRAIL_FROM_PEAK = 0.20           # after TP1, close the rest 20% below the peak
 TIME_STOP_S = 5 * 60             # after 5 minutes below +10%: close
 TIME_STOP_MIN = 0.10
 MAX_HOLD_S = 45 * 60
+NO_DATA_S = 10 * 60              # no price from any source for this long and
+NO_DATA_N = 15                   #   for this many checks: close at the last seen price (with the higher fallback costs)
 
 # HTTP
 HTTP_TIMEOUT_S = 6

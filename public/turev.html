@@ -275,31 +275,36 @@ function lineChart(el, series, o = {}) {
 }
 function spark(pts, c) {
   if (!pts?.length) return '';
-  const mn = Math.min(...pts), mx = Math.max(...pts), W = 200, H = 38, X = i => i / (pts.length - 1) * W, Y = v => H - 3 - (v - mn) / ((mx - mn) || 1) * (H - 6);
+  const mn = Math.min(...pts), mx = Math.max(...pts), W = 200, H = 38, X = i => i / (pts.length - 1 || 1) * W, Y = v => H - 3 - (v - mn) / ((mx - mn) || 1) * (H - 6);
   const d = pts.map((v, i) => `${i ? 'L' : 'M'}${X(i).toFixed(1)},${Y(v).toFixed(1)}`).join(''), id = 'sp' + Math.random().toString(36).slice(2, 7);
   return `<svg viewBox="0 0 ${W} ${H}" preserveAspectRatio="none"><defs><linearGradient id="${id}" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="${c}" stop-opacity=".3"/><stop offset="1" stop-color="${c}" stop-opacity="0"/></linearGradient></defs><path class="fadein" d="${d}L${W},${H}L0,${H}Z" fill="url(#${id})"/><path class="draw" style="--len:600" d="${d}" fill="none" stroke="${c}" stroke-width="1.8" vector-effect="non-scaling-stroke"/></svg>`;
 }
 // ---------- data ----------
 async function load(q, force) {
   if (!force && S.cache[q] && Date.now() - S.cache[q].t < 120e3) return S.cache[q].j;
-  const r = await fetch('/api/turev?' + q + (force ? `&_=${Date.now()}` : '')), j = await r.json();
-  if (j.error) throw new Error(j.error);
+  const r = await fetch('/api/turev?' + q + (force ? `&_=${Date.now()}` : ''), { signal: AbortSignal.timeout?.(70e3) }), j = await r.json().catch(() => ({}));
+  if (!r.ok || j.error) throw new Error(j.error || 'HTTP ' + r.status);
   if (j.lists) S.lists = j.lists;
   S.cache[q] = { j, t: Date.now() }; return j;
 }
 const skeleton = () => `<div class="kpis">${'<div class="kpi sk" style="height:72px"></div>'.repeat(6)}</div><div class="grid"><div class="sk" style="height:420px"></div><div class="sk" style="height:420px"></div></div>`;
 // view transition wrapper
 function swap(fn) { if (document.startViewTransition && !matchMedia('(prefers-reduced-motion: reduce)').matches) document.startViewTransition(fn); else fn(); }
-let seq = 0;
+let seq = 0, shownAt = 0;
 async function render(force, quiet) {
-  const my = ++seq, v = $('view');
+  const my = ++seq, v = $('view'); shownAt = Date.now();
   if (!quiet) { renderSub(); v.innerHTML = skeleton(); v.className = 'enter'; }
   try {
     const html = await (S.tab === 'opsiyon' ? viewOptions(force) : S.tab === 'varant' ? viewWarrants(force) : S.tab === 'defter' ? viewBook(force) : viewFutures(force));
     if (my !== seq) return;
     const put = () => { v.className = ''; v.innerHTML = html.html; void v.offsetWidth; v.className = quiet ? '' : 'stag'; html.after?.(); countUp(v); };
     quiet ? put() : swap(put);
-  } catch (e) { if (my === seq) v.innerHTML = `<div class="err enter">Veri alınamadı: ${esc(e.message)} · <a href="#" onclick="render(true);return false" style="text-decoration:underline">tekrar dene</a></div>`; }
+  } catch (e) {
+    if (my !== seq) return;
+    const why = esc(e.name === 'TimeoutError' ? 'sunucu cevap vermedi' : e.message), had = quiet && !v.querySelector('.sk');   // a refresh in the background failed: keep what is there
+    if (had) { v.querySelector('.err')?.remove(); const n = document.createElement('div'); n.className = 'err'; n.style.marginBottom = '12px'; n.innerHTML = `Yenilenemedi: ${why} · aşağıdaki veri eski`; v.prepend(n); }
+    else { v.innerHTML = `<div class="err enter">Veri alınamadı: ${why} · <a href="#" id="again" style="text-decoration:underline">tekrar dene</a></div>`; $('again').onclick = ev => { ev.preventDefault(); render(true); }; }
+  }
 }
 function renderSub() {
   const L = S.lists || { us: ['SPY', 'QQQ', 'IWM', 'AAPL', 'NVDA', 'TSLA', 'MSFT', 'AMZN', 'META', 'GOOGL', 'AMD', 'PLTR', 'GLD', 'TLT'], bist: ['XU030.IS', 'XU100.IS', 'THYAO.IS', 'AKBNK.IS', 'GARAN.IS', 'ASELS.IS', 'EREGL.IS', 'KCHOL.IS', 'TUPRS.IS', 'SISE.IS', 'BIMAS.IS', 'YKBNK.IS', 'ISCTR.IS', 'SAHOL.IS', 'FROTO.IS', 'PGSUS.IS', 'TCELL.IS', 'SASA.IS'] };
@@ -374,26 +379,13 @@ function oiChart(el, d) {
   const xi = k => 10 + ks.indexOf(k) * bw + bw / 2;
   if (ks.includes(d.atmK)) b += `<line x1="${xi(d.atmK)}" x2="${xi(d.atmK)}" y1="0" y2="${H - pb}" stroke="var(--gold)" stroke-dasharray="3 3"/>`;
   if (ks.includes(d.maxPain)) b += `<line x1="${xi(d.maxPain)}" x2="${xi(d.maxPain)}" y1="0" y2="${H - pb}" stroke="var(--vio)" stroke-dasharray="3 3"/><text x="${xi(d.maxPain) + 4}" y="12" fill="var(--vio)" font-size="10" font-family="var(--mono)">max pain</text>`;
-  el.innerHTML = `<style>@keyframes grow{from{transform:scaleY(0)}}/* paper book */
-.bk .top2{display:flex;justify-content:space-between;align-items:baseline;gap:8px;padding:12px 14px 4px}
-.bk .nm{font-weight:800;font-size:13.5px}.bk .rt{font:800 20px var(--mono)}
-.bk .st{display:flex;flex-wrap:wrap;gap:6px 14px;padding:0 14px 8px;font:600 10.5px var(--mono);color:var(--mut)}
-.bk .st b{color:var(--txt)}
-.bk .tx{font-size:11.5px;color:var(--mut);line-height:1.5;padding:0 14px 8px}
-.bk .sp svg{width:100%;height:42px;display:block}
-.pp{margin:0 14px 10px;padding:9px 11px;border-radius:11px;border:1px solid var(--line);background:rgba(255,255,255,.025);font-size:12px;line-height:1.55}
-.pp .h{display:flex;justify-content:space-between;gap:8px;font-weight:700}
-.pp .m{font:500 10.5px var(--mono);color:var(--mut)}
-.wait{margin:0 14px 10px;font:500 10.5px var(--mono);color:var(--dim)}
-.lg{padding:7px 14px;border-top:1px solid var(--line);font-size:12px;line-height:1.5}.lg .m{display:block;font:500 10px var(--mono);color:var(--mut)}
-</style><svg viewBox="0 0 ${W} ${H}" height="${H}">${b}</svg>`;
+  el.innerHTML = `<style>@keyframes grow{from{transform:scaleY(0)}}</style><svg viewBox="0 0 ${W} ${H}" height="${H}">${b}</svg>`;
   el.querySelectorAll('g[data-k]').forEach(g => { g.onmousemove = e => { const k = +g.dataset.k; showTip(e, `<b>${smart(k)}</b><div><span class="pos">call</span> ${big(C[k] || 0)}</div><div><span class="neg">put</span> ${big(P[k] || 0)}</div>`); }; g.onmouseleave = hideTip; });
 }
 async function viewOptions(force) {
   if (S.opt === 'bist') return viewBistOptions(force);
   const kr = S.opt === 'kripto';
   const j = await load(kr ? `t=kripto&u=${S.kr}${S.krE ? '&e=' + S.krE : ''}` : `t=us&u=${S.us}${S.usE ? '&e=' + S.usE : ''}`, force), d = j.data;
-  setTimeout(() => expBar(kr ? d.exps.map(e => [e, `${e.slice(4)}.${e.slice(2, 4)}`]) : d.exps.slice(0, 14).map(e => [e, day(e * 1000)]), d.exp, `${nf(d.days, 1)} gün kaldı`, kr ? 'krE' : 'usE'));
   const unit = kr ? '$' : '$';
   const html = `
   <div class="kpis">
@@ -418,6 +410,7 @@ async function viewOptions(force) {
     </div>
   </div>`;
   return { html, after: () => {
+    expBar(kr ? d.exps.map(e => [e, `${e.slice(4)}.${e.slice(2, 4)}`]) : d.exps.slice(0, 14).map(e => [e, day(e * 1000)]), d.exp, `${nf(d.days, 1)} gün kaldı`, kr ? 'krE' : 'usE');
     lineChart($('smile'), [{ n: 'call IV', c: 'var(--call)', pts: d.smile.map(x => [x.k, x.c]), dots: true }, { n: 'put IV', c: 'var(--put)', pts: d.smile.map(x => [x.k, x.p]), dots: true }],
       { yf: v => nf(v * 100, 0) + '%', vlines: [{ x: d.price, c: 'var(--gold)', t: smart(d.price) }] });
     if (kr) lineChart($('term'), [{ n: 'ATM IV', c: 'var(--vio)', pts: d.term.map(x => [x.days, x.iv]), dots: true, fill: true }], { h: 170, yf: v => nf(v * 100, 0) + '%', xf: v => nf(v, 0) + 'g' });
@@ -427,7 +420,6 @@ async function viewOptions(force) {
 }
 async function viewBistOptions(force) {
   const j = await load(`t=bist&u=${S.bist}&e=${S.bistE}`, force), d = j.data;
-  setTimeout(() => expBar(d.exps.map((e, i) => [i, day(e)]), d.expIdx, `${nf(d.days, 0)} gün · ay sonu vadeleri`, 'bistE'));
   const rows = d.rows.map((r, i) => `<tr class="${r.k === d.atmK ? 'atm' : ''}" style="animation-delay:${i * 18}ms">
     <td class="${r.k < d.price ? 'itmC' : ''} pos" style="font-weight:700">${smart(r.c)}</td><td class="${r.k < d.price ? 'itmC' : ''}">${nf(r.cd, 2)}</td><td class="${r.k < d.price ? 'itmC' : ''}">${smart(r.theta)}</td>
     <td class="k">${smart(r.k)}</td>
@@ -449,6 +441,7 @@ async function viewBistOptions(force) {
       <div class="panel"><div class="ph">CALL / PUT PRİMİ <span class="sub">kullanım fiyatına göre</span></div><div class="chart" id="curve"></div></div></div>
   </div>`;
   return { html, after: () => {
+    expBar(d.exps.map((e, i) => [i, day(e)]), d.expIdx, `${nf(d.days, 0)} gün · ay sonu vadeleri`, 'bistE');
     lineChart($('px'), [{ n: 'kapanış', c: 'var(--s1)', pts: d.spark.map((v, i) => [i - d.spark.length + 1, v]), fill: true }], { h: 180, xf: v => nf(v, 0) + 'g' });
     lineChart($('curve'), [{ n: 'call', c: 'var(--call)', pts: d.rows.map(r => [r.k, r.c]) }, { n: 'put', c: 'var(--put)', pts: d.rows.map(r => [r.k, r.p]) }], { h: 200, vlines: [{ x: d.price, c: 'var(--gold)', t: 'fiyat' }] });
   } };
@@ -489,18 +482,18 @@ function setupCalc(d) {
   const upd = () => {
     const kP = +$('rk').value, days = +$('rd').value, sig = +$('rs').value / 100, inv = +$('ri').value;
     for (const id of ['rk', 'rd', 'rs', 'ri']) { const e = $(id); e.style.setProperty('--p', (e.value - e.min) / (e.max - e.min) * 100 + '%'); }
-    const K = S0 * kP / 100, T = days / 365, g = bs(type, S0, K, T, r, sig), px = g.price * ratio, n = Math.floor(inv / px);
+    const K = S0 * kP / 100, T = days / 365, g = bs(type, S0, K, T, r, sig), px = g.price * ratio, none = !(px >= 0.01), n = none ? 0 : Math.floor(inv / px);
     $('vk').textContent = `${smart(K)} (${kP - 100 >= 0 ? '+' : ''}${kP - 100}%)`; $('vd').textContent = days + ' gün'; $('vs').textContent = nf(sig * 100, 0) + '%'; $('vi').textContent = nf(inv, 0) + ' ₺';
-    const be = type === 'C' ? K + g.price : K - g.price, lev = Math.abs(g.delta) * S0 / g.price;
-    $('cout').innerHTML = `<div><small>VARANT FİYATI</small><b style="color:var(--gold)">${nf(px, px < 1 ? 3 : 2)} ₺</b></div><div><small>ADET</small><b>${big(n)}</b></div>
-      <div><small>KALDIRAÇ</small><b>${nf(lev, 1)}x</b></div><div><small>BAŞA BAŞ</small><b>${smart(be)}</b><span class="mini"> ${pct(be / S0 - 1)}</span></div>
+    const be = none ? null : type === 'C' ? K + g.price : K - g.price, lev = none ? null : Math.abs(g.delta) * S0 / g.price;
+    $('cout').innerHTML = `<div><small>VARANT FİYATI</small><b style="color:var(--gold)">${none ? '1 kuruşun altında' : nf(px, px < 1 ? 3 : 2) + ' ₺'}</b></div><div><small>ADET</small><b>${big(n)}</b></div>
+      <div><small>KALDIRAÇ</small><b>${none ? '–' : nf(lev, 1) + 'x'}</b></div><div><small>BAŞA BAŞ</small><b>${smart(be)}</b>${none ? '' : `<span class="mini"> ${pct(be / S0 - 1)}</span>`}</div>
       <div><small>DELTA</small><b>${nf(g.delta, 2)}</b></div><div><small>GÜNLÜK ERİME</small><b class="neg">${nf(g.theta * ratio * n, 0)} ₺</b></div>`;
     const xs = []; for (let i = 0; i <= 60; i++) xs.push(S0 * (0.7 + i * 0.01));
     const atExp = xs.map(x => [x, (Math.max(0, type === 'C' ? x - K : K - x) * ratio - px) * n]);
     const today = xs.map(x => [x, (bs(type, x, K, Math.max(T - 1 / 365, 1e-4), r, sig).price * ratio - px) * n]);
     const mid = xs.map(x => [x, (bs(type, x, K, T / 2, r, sig).price * ratio - px) * n]);
     lineChart($('payoff'), [{ n: 'vadede', c: 'var(--gold)', pts: atExp, w: 2.6 }, { n: `${Math.round(days / 2)} gün sonra`, c: 'var(--vio)', pts: mid, dash: '6 4' }, { n: 'yarın', c: 'var(--s1)', pts: today, dash: '2 3' }],
-      { h: 250, pl: 78, zero: true, noAnim: true, yf: v => big(v) + ' ₺', vlines: [{ x: S0, c: 'rgba(255,255,255,.5)', t: 'bugün' }, { x: be, c: 'var(--gold)', t: 'başa baş' }] });
+      { h: 250, pl: 78, zero: true, noAnim: true, yf: v => big(v) + ' ₺', vlines: [{ x: S0, c: 'rgba(255,255,255,.5)', t: 'bugün' }, ...(none ? [] : [{ x: be, c: 'var(--gold)', t: 'başa baş' }])] });
   };
   document.querySelectorAll('[data-ct]').forEach(b => b.onclick = () => { type = b.dataset.ct; document.querySelectorAll('[data-ct]').forEach(x => x.classList.toggle('on', x === b)); upd(); });
   ['rk', 'rd', 'rs', 'ri'].forEach(id => $(id).oninput = upd);
@@ -603,6 +596,7 @@ addEventListener('resize', () => { moveInd(); if (Math.abs(innerWidth - lastW) <
 const h0 = location.hash.slice(1); if (['opsiyon', 'varant', 'vadeli', 'defter'].includes(h0)) { S.tab = h0; document.body.dataset.tab = h0; document.querySelectorAll('.tab').forEach(x => x.classList.toggle('on', x.dataset.t === h0)); }
 requestAnimationFrame(moveInd); render();
 setInterval(() => { if (!document.hidden && S.tab !== 'varant') render(true, true); }, 5 * 60e3);
+document.addEventListener('visibilitychange', () => { if (!document.hidden && S.tab !== 'varant' && Date.now() - shownAt > 2 * 60e3) render(true, true); });   // the phone was asleep
 </script>
 </body>
 </html>

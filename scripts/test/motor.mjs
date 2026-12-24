@@ -11,8 +11,9 @@
 //     (Blob or cache) fails; no trade may be lost or doubled
 //   · SINIR=1: with settings under which the limits are reached all the time (many more entries, 4 positions, guard at 0.3%, basket out of 25 coins)
 // Run: [DEPO=1 | SINIR=1] node scripts/test/motor.mjs [days] [seed] · LIB=<another lib folder> tests other code · V=1 prints more
+//      KAYIT=<folder> writes what the panels get to see (first, fullest and last check) for sayfa.mjs
 import assert from 'node:assert/strict';
-import { rmSync } from 'node:fs';
+import { rmSync, writeFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { clock, fakeTime, Market, MIN, HOUR, DAY, rng } from './piyasa.mjs';
@@ -177,6 +178,14 @@ function writing(st) {
   wrote = store.doc().lastTick;
 }
 
+// samples for the page test: the more is going on, the better the sample
+const { publicState } = process.env.KAYIT ? await part('engine.js') : {}; let fullest = 0;
+const save = (name, st) => { if (publicState) writeFileSync(join(process.env.KAYIT, `ana_${name}.json`), JSON.stringify({ now: clock.now, state: publicState(st) })); };
+function sample(st) {
+  if (!publicState) return;
+  const n = st.positions.length + 3 * st.positions.filter(p => p.partial).length + 2 * st.positions.filter(p => p.trail).length + (st.basket ? 5 : 0) + (st.news.length ? 1 : 0);
+  if (!prev || prev.ticks <= 1) save('ilk', st); if (n > fullest) { fullest = n; save('dolu', st); } save('son', st);
+}
 const steps = days * 96, RUNS = [{ at: 0.3, sign: -1, pct: 0.6 }, { at: 0.6, sign: 1, pct: -0.45 }]; let i = 0;
 while (i < steps) {
   clock.now = Math.max(clock.now + 1000, T0 + i * 15 * MIN + (i * 7919 % 600) * 1000);
@@ -186,7 +195,7 @@ while (i < steps) {
   const st = await runTick({ source: 'test' });
   if (!st) { bad('kontrol çalışmadı'); i++; continue; }
   if (depo) writing(st);
-  inspect(st);
+  inspect(st); sample(st);
   if (V && i % 24 === 0) console.log(new Date(clock.now).toISOString().slice(0, 16), 'sermaye', st.equity, 'açık', st.positions.length, 'kapanan', nClosed, 'sepet', Object.keys(st.basket?.pos || {}).length, st.basket?.net?.toFixed(2), st.lastError || '');
   if (!gone && i > steps * 0.2 && st.positions.length > 1) {
     const inLab = c => Object.values(st.lab.books).filter(b => b.positions.some(p => p.coin === c)).length;

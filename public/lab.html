@@ -116,8 +116,11 @@ function render(s) {
   $('log').innerHTML = L.log.length ? L.log.slice().reverse().map(l => `<div><span class="dim">${tm(l.t)}</span> <b>${esc(NAMES[l.id] || l.id)}</b> · ${esc(l.coin)} ${esc(l.msg)}</div>`).join('') : '<div class="dim">henüz işlem yok</div>';
 }
 async function load() {
-  try { const r = await fetch('/api/state?tick=0', {cache: 'no-store'}); render(await r.json()); }
-  catch (e) { $('upd').textContent = 'bağlantı hatası'; }
+  try {
+    const r = await fetch('/api/state?tick=0', {cache: 'no-store', signal: AbortSignal.timeout?.(20000)}), s = await r.json().catch(() => ({}));
+    if (!r.ok || s.error) throw new Error(s.error || 'HTTP ' + r.status);
+    render(s);
+  } catch (e) { $('upd').textContent = 'bağlantı hatası: ' + (e.name === 'TimeoutError' ? 'sunucu cevap vermedi' : e.message); }
 }
 load(); setInterval(() => { if (!document.hidden) load(); }, 60_000);
 document.addEventListener('visibilitychange', () => { if (!document.hidden) load(); });

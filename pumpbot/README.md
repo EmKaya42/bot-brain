@@ -7,6 +7,7 @@
    - Zarar durdur −%18.
    - İlk 2 dk'da alıcılar çekiliyorsa erken stop −%10.
    - +%35'te yarısı satılır ve stop başa başa çekilir; kalan kısım zirveden −%20 iz süren stopla kapanır.
+   - Fiyat hiçbir kaynaktan gelmiyorsa karar verilmez, panel "fiyat verisi yok" yazar. Hem 10 dakika hem 15 kontrol boyunca hiç gelmezse son görülen fiyattan, yüksek masrafla kapatılır.
    - 5 dk'da +%10'un altındaysa süre dolar; en uzun tutma 45 dk.
    - Neden bu kadar erken: MadeOnSol'un 65 sinyallik ölçümünde (28 Ağu 2026) zirve medyan 1,45× ve ~4 dk sonra; 1 saat sonra medyan 0,33×.
    - Geliştirici satarsa pozisyon hemen kapanır.

@@ -9,6 +9,7 @@ from . import config as C, curve, scout, tape as tape_mod, check as check_mod, b
 from .sources import parallel
 
 VERSION = 1
+COIN_KEEP = ('mint', 'creator', 'v_sol', 'v_tok', 'real_sol', 'complete', 'mcap_usd', 'pool', 'price_usd')
 
 
 def new_state(now: float | None = None) -> dict:
@@ -93,26 +94,36 @@ def tick(st: dict | None, src, now: float | None = None) -> tuple[dict, dict]:
 
     # ---- Exit: manage open positions first
     def fetch_pos(p):
-        c = src.coin(p['mint']) or p['coin']
-        return c, src.candles(c, sol), src.trades(c)
+        c = src.coin(p['mint'])
+        ref = c or p['coin']                    # the stored coin still finds its trades and tells SOL from USD candles …
+        return c, src.candles(ref, sol), src.trades(ref)
     for p, (c, ks, trs) in zip(list(st['positions']), parallel(fetch_pos, list(st['positions']))):
-        p['coin'] = {k: c.get(k) for k in ('mint', 'creator', 'v_sol', 'v_tok', 'real_sol', 'complete', 'mcap_usd', 'pool', 'price_usd')}
+        if c:
+            p['coin'] = {k: c.get(k) for k in COIN_KEEP}
+        else:
+            c = {**p['coin'], **dict.fromkeys(('v_sol', 'v_tok', 'real_sol', 'mcap_usd', 'price_usd'))}   # … but its old reserves are not a price
         cur = route.spot_usd(c, sol, ks)
-        new_trs = [t for t in trs if t['t'] and t['t'] >= p['last_check']]
-        tp_now = tape_mod.analyze(trs, ks, now)
+        if cur:
+            p['last_px'] = cur
+            p.pop('blind', None)
+        else:                                   # no source knows the price: since when, and for how many checks
+            p['blind'] = {'t': (p.get('blind') or {}).get('t', now), 'n': (p.get('blind') or {}).get('n', 0) + 1}
+        # what came in since the last trade / candle actually read (a source that did not answer moves nothing on)
+        new_trs = [t for t in trs if t['t'] and t['t'] >= p.get('last_tr', p['opened'])]
+        tp_now = tape_mod.analyze(trs, ks, now) if trs else None
         for a in exit_mod.evaluate(p, ks, new_trs, tp_now, cur, now):
             if a['type'] == 'partial':
                 q = p['tokens'] * a['frac']
-                r = route.sell(c, q, sol, src, a['px'], ks)
+                r = route.sell(c, q, sol, src, a['px'], ks, p['last_px'])
                 p['tokens'] -= q; p['got'] += r['usd']; st['cash'] += r['usd']
                 _log(st, now, 'KISMİ', f'{p["symbol"]} · {a["why"]} · {r["venue"]} · ${r["usd"]:.2f} · nakit ${st["cash"]:.2f}')
             else:
-                r = route.sell(c, p['tokens'], sol, src, a['px'], ks)
+                r = route.sell(c, p['tokens'], sol, src, a['px'], ks, p['last_px'])
                 _close(st, p, r['usd'], a['why'], r['venue'], now)
                 break
-        p['last_check'] = now
-        if cur:
-            p['last_px'] = cur
+        if ks:
+            p['last_check'] = now
+        p['last_tr'] = max([t['t'] for t in trs if t['t']] + [p.get('last_tr', p['opened'])])
 
     # ---- day, equity, drawdown
     s0 = stats(st)
@@ -178,7 +189,7 @@ def tick(st: dict | None, src, now: float | None = None) -> tuple[dict, dict]:
                  'cost': usd, 'got': 0.0, 'tp1': False, 'peak': f['px'], 'last_px': f['px'], 'venue': f['venue'],
                  'score': v['brain']['score'], 'conf': v['brain']['conf'], 'thoughts': v['brain']['thoughts'], 'live': c.get('live'),
                  'fill': fill_of(c, sol),
-                 'coin': {k: c.get(k) for k in ('mint', 'creator', 'v_sol', 'v_tok', 'real_sol', 'complete', 'mcap_usd', 'pool', 'price_usd')}}
+                 'coin': {k: c.get(k) for k in COIN_KEEP}}
             st['next_id'] += 1
             st['cash'] -= usd
             st['positions'].append(p)

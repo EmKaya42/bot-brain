@@ -41,8 +41,9 @@ def buy(coin: dict, usd: float, sol_usd: float, src=None, candles=None) -> dict 
     return {'tokens': tokens, 'cost': usd, 'px': usd / tokens, 'venue': venue, 'impact': round(impact, 4)}
 
 
-def sell(coin: dict, tokens: float, sol_usd: float, src=None, at_px: float | None = None, candles=None) -> dict:
-    """at_px: a stop / target price hit between checks (from the K-line); otherwise sell at the current market."""
+def sell(coin: dict, tokens: float, sol_usd: float, src=None, at_px: float | None = None, candles=None, last: float | None = None) -> dict:
+    """at_px: a stop / target price hit between checks (from the K-line); otherwise sell at the current market.
+    last: the last price seen, used only when no source knows today's (an outage is not a total loss)."""
     live = coin.get('v_sol') and coin.get('v_tok') and not coin.get('complete')
     if at_px is not None:
         impact = 0.0
@@ -61,6 +62,6 @@ def sell(coin: dict, tokens: float, sol_usd: float, src=None, at_px: float | Non
         if q:
             usd, venue = q['out'] / curve.LAMPORTS * (1 - C.LATENCY_SLIP) * sol_usd - C.TX_FEE_USD, f'Jupiter ({q["route"]})'
         else:
-            px = spot_usd(coin, sol_usd, candles) or 0
+            px = spot_usd(coin, sol_usd, candles) or last or 0
             usd, venue = tokens * px * (1 - C.PUMP_FEE - C.FALLBACK_SLIP - C.LATENCY_SLIP) - C.TX_FEE_USD, 'son fiyat (tahmini)'
     return {'usd': max(0.0, usd), 'venue': venue}

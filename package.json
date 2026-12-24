@@ -3,6 +3,7 @@
   "private": true,
   "type": "module",
   "scripts": {
+    "test": "node scripts/test/hepsi.mjs",
     "local": "LOCAL_STORE=1 node scripts/local.mjs",
     "preview": "LOCAL_STORE=1 node scripts/serve.mjs"
   },

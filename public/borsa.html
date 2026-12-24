@@ -252,13 +252,14 @@ const dt = t => new Date(t).toLocaleString('tr-TR', { day: '2-digit', month: '2-
 const day = t => new Date(t).toLocaleDateString('tr-TR', { day: '2-digit', month: 'long', year: 'numeric' });
 const SETUP = { breakout: ['kırılım', 'g'], uptrend: ['yükseliş', 'g'], pullback: ['geri çekilme', 'y'], accumulation: ['birikim', 'y'], range: ['yatay', ''], downtrend: ['düşüş', 'r'] };
 
+const showErr = text => { $('err').textContent = text; $('err').style.display = text ? 'block' : 'none'; };
 async function load() {
   try {
-    const r = await fetch('/api/stocks?r=' + Math.floor(Date.now() / 60000));
-    const j = await r.json();
-    if (j.error) throw new Error(j.error);
-    D = j; $('err').style.display = 'none'; render();
-  } catch (e) { $('err').textContent = 'Veri alınamadı: ' + e.message; $('err').style.display = 'block'; }
+    const r = await fetch('/api/stocks?r=' + Math.floor(Date.now() / 60000), { signal: AbortSignal.timeout?.(30000) });
+    const j = await r.json().catch(() => ({}));
+    if (!r.ok || j.error) throw new Error(j.error || 'HTTP ' + r.status);
+    D = j; render();
+  } catch (e) { showErr('Veri alınamadı: ' + (e.name === 'TimeoutError' ? 'sunucu cevap vermedi' : e.message)); }
 }
 
 function render() {
@@ -268,7 +269,7 @@ function render() {
   $('tabs').querySelectorAll('.tab').forEach(b => b.onclick = () => { if (mk === b.dataset.mk) return; mk = b.dataset.mk; localStorage.setItem('borsa-mk', mk); open = null; animNext = true; render(); });
   $('mstat').className = 'tag ' + (m.open ? 'ok' : 'off'); $('mstat').innerHTML = `<i></i>${m.short} ${m.open ? 'AÇIK' : 'KAPALI'}`;
   $('upd').textContent = 'son kontrol ' + (m.lastRun ? ago(m.lastRun) : '—');
-  if (m.lastError) { $('err').textContent = `${m.short}: son kontrolde hata · ${m.lastError}`; $('err').style.display = 'block'; }
+  showErr(m.lastError ? `${m.short}: son kontrolde hata · ${m.lastError}` : '');
   document.body.dataset.mk = mk;
   const ret = m.equity / m.start - 1; document.body.classList.toggle('up', ret > 0); document.body.classList.toggle('down', ret < 0);
   summary(m); kpis(m); plan(m); chart(m); positions(m); flow(m); watch(m); news(m); log(m); closed(m); how(m);
@@ -341,9 +342,9 @@ function plan(m) {
   else if (!rg.on) h += `<p class="note" style="margin-bottom:8px"><b class="neg">Endeks 200 günlük ortalamanın altında.</b> Kural bunu beklemez: endeksten güçlü giden hisseler zayıf piyasada da tutulur. Bu yüzden düşüşler derin olabilir (testte en kötü düşüş ~%33).</p>`;
   const cands = m.watch.filter(w => w.pick).slice(0, R.top + 3);
   const when = m.lastRebal ? '' : `<p class="note" style="margin-bottom:8px"><b>Bekleyen alımlar:</b> ${m.short === 'BIST' ? 'Borsa İstanbul açılınca (10:00 TSİ, ilk kontrol ~10:40)' : 'New York açılınca (17:30 TSİ, ilk kontrol ~18:40)'} işaretli hisseler eşit tutarla alınır. Fiyat o anki fiyat olur.</p>`;
-  h += when + (cands.length ? `<table><tr><th>#</th><th>HİSSE</th><th class="n">6 AY / ENDEKS</th><th>GRAFİK</th><th>ŞİRKET</th></tr>` + cands.map(w => `<tr><td class="dim mono">${w.rank}</td><td><span class="sym">${esc(w.s)}</span> ${w.plan ? '<span class="pill g">SEÇİLDİ</span>' : w.veto ? `<span class="pill r" title="${esc(w.veto)}">HABER</span>` : '<span class="pill">yedek</span>'} ${w.held ? '<span class="pill y">elde</span>' : ''}</td><td class="n ${cls(w.rs)}">${pct(w.rs)}</td><td>${esc((SETUP[w.setup] || [w.setup])[0])}</td><td>${w.fin?.grade ? `<span class="pill ${w.fin.grade === 'güçlü' ? 'g' : w.fin.grade === 'zayıf' ? 'r' : ''}">${esc(w.fin.grade)}</span>` : '<span class="dim">—</span>'}</td></tr>`).join('') + '</table>'
+  h += when + (cands.length ? `<table><tr><th>#</th><th>HİSSE</th><th class="n">6 AY / ENDEKS</th><th>GRAFİK</th><th>ŞİRKET</th></tr>` + cands.map(w => `<tr><td class="dim mono">${w.rank}</td><td><span class="sym">${esc(w.s)}</span> ${w.plan ? '<span class="pill g">SEÇİLDİ</span>' : w.veto ? `<span class="pill r" title="${esc(w.veto)}">${/haber/.test(w.veto) ? 'HABER' : 'GRAFİK'}</span>` : '<span class="pill">yedek</span>'} ${w.held ? '<span class="pill y">elde</span>' : ''}</td><td class="n ${cls(w.rs)}">${pct(w.rs)}</td><td>${esc((SETUP[w.setup] || [w.setup])[0])}</td><td>${w.fin?.grade ? `<span class="pill ${w.fin.grade === 'güçlü' ? 'g' : w.fin.grade === 'zayıf' ? 'r' : ''}">${esc(w.fin.grade)}</span>` : '<span class="dim">—</span>'}</td></tr>`).join('') + '</table>'
     : `<div class="empty">şu an kurala uyan hisse yok</div>`);
-  h += `<p class="note" style="margin-top:10px"><b>Kural:</b> ${esc(R.text)}. Şirket haberleri çok olumsuzsa hisse atlanır, yerine sıradaki alınır. Bir sonraki seçimde listeden düşen satılır; arada zarar durdurma yok (uzun vade).</p>`;
+  h += `<p class="note" style="margin-top:10px"><b>Kural:</b> ${esc(R.text)}. Şirket haberleri çok olumsuzsa ya da grafiğinde açıklanamayan bir sıçrama varsa hisse atlanır, yerine sıradaki alınır. Bir sonraki seçimde listeden düşen satılır; arada zarar durdurma yok (uzun vade).</p>`;
   $('plan').innerHTML = h;
 }
 
@@ -403,7 +404,7 @@ function detail(w, m) {
   const kv = (a, b, c = '') => `<div class="kv"><span class="mut">${a}</span><span class="${c}">${b}</span></div>`;
   const f = w.fin, cn = (m.companyNews || {})[w.s] || [];
   return `<div class="dgrid">
-    <div><h4>GRAFİK</h4>${kv('Durum', esc(w.why))}${kv('Fiyat', nf(w.px))}${kv('50 günlük ort.', nf(w.s50), cls(w.px - w.s50))}${kv('200 günlük ort.', nf(w.s200), cls(w.px - w.s200))}${kv('Yükseliş sinyali fiyatı', w.trigger ? `${nf(w.trigger)} (${pct(w.dist)})` : 'zaten kırıldı')}${kv('RSI (14)', nf(w.rsi, 0))}${kv('1 ay / 3 ay / 1 yıl', `${pct(w.r20)} / ${pct(w.r63)} / ${pct(w.r250)}`)}${kv('1 yıllık zirveden', pct(w.fromHigh), cls(w.fromHigh))}</div>
+    <div><h4>GRAFİK</h4>${kv('Durum', esc(w.why))}${w.veto ? kv('Neden atlanıyor', esc(w.veto), 'neg') : ''}${kv('Fiyat', nf(w.px))}${kv('50 günlük ort.', nf(w.s50), cls(w.px - w.s50))}${kv('200 günlük ort.', nf(w.s200), cls(w.px - w.s200))}${kv('Yükseliş sinyali fiyatı', w.trigger ? `${nf(w.trigger)} (${pct(w.dist)})` : 'zaten kırıldı')}${kv('RSI (14)', nf(w.rsi, 0))}${kv('1 ay / 3 ay / 1 yıl', `${pct(w.r20)} / ${pct(w.r63)} / ${pct(w.r250)}`)}${kv('1 yıllık zirveden', pct(w.fromHigh), cls(w.fromHigh))}</div>
     <div><h4>PARA AKIŞI</h4>${kv('CMF (20g)', nf(w.flow.cmf, 3), cls(w.flow.cmf))}${kv('OBV yönü (20g)', nf(w.flow.obv, 3), cls(w.flow.obv))}${kv('Net akış 20 gün', big(w.flow.net20, m), cls(w.flow.net20))}${kv('Net akış 60 gün', big(w.flow.net60, m), cls(w.flow.net60))}${kv('Hacim (20g / 60g)', '×' + nf(w.flow.vol, 2))}
       <h4 style="margin-top:10px">PUAN ${w.score}/80</h4>${kv('Trend', w.tech + '/30')}${kv('Momentum', w.mom + '/25')}${kv('Para akışı', w.mf + '/25')}</div>
     <div><h4>ŞİRKETİN PARASI ${f?.asOf ? `<span class="dim">(${esc(f.asOf)})</span>` : ''}</h4>${f ? kv('Nakit', big(f.cash, m)) + kv('Borç', big(f.debt, m)) + kv('Net nakit', big(f.netCash, m), cls(f.netCash)) + kv('Ciro (12 ay)', big(f.revenue, m)) + kv('Ciro büyümesi', pct(f.revGrowth), cls(f.revGrowth)) + kv('Net kâr (12 ay)', big(f.netIncome, m), cls(f.netIncome)) + kv('Kâr büyümesi', pct(f.niGrowth), cls(f.niGrowth)) + kv('Net kâr marjı', pct(f.margin), cls(f.margin)) + kv('Serbest nakit akışı', big(f.fcf, m), cls(f.fcf)) : '<div class="dim">bilanço verisi sıradaki kontrolde gelir</div>'}</div>
@@ -428,6 +429,7 @@ function how(m) {
   <p style="margin-top:6px"><b>Ne yapamaz:</b> Bir hissenin "ne zaman" yükseleceğini kimse bilemez. "Yükseliş sinyali fiyatı", grafiğin yukarı döndüğünü gösterecek seviyedir; garanti değildir. Test listeleri bugünün büyük şirketleri olduğu için geçmiş sonuçlar olduğundan iyi görünür (hayatta kalan yanılgısı). Haber puanı kelime sayar, bağlamı anlamaz. Para akışı borsanın gerçek alıcı/satıcı verisi değil, fiyat ve hacimden tahmindir. Fiyatlar Yahoo'dan ve BIST için ~15 dk gecikmelidir. Bu panel eğitim amaçlıdır, yatırım tavsiyesi değildir.</p>`;
 }
 load(); setInterval(() => { if (!document.hidden) load(); }, 5 * 60_000);
+document.addEventListener('visibilitychange', () => { if (!document.hidden) load(); });
 addEventListener('resize', () => D && chart(D.markets[mk]));
 </script>
 </body>

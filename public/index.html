@@ -413,7 +413,7 @@ body.chopen{overflow:hidden}
       <div class="agent" id="ag-exec" style="--c:var(--green)"><div class="hd"><span class="dot"></span><b>İŞLEMCİ</b><span class="st">SANAL</span></div>
         <div class="ds">long + short · komisyon + kayma</div><div class="rule">gerçek emir yok · sanal işlem</div><div class="stat"><span>açık <b id="s-open">0</b>/<span id="s-max">5</span></span><span>komisyon <b id="s-fees">$0</b></span></div></div>
       <div class="agent" id="ag-log" style="--c:var(--orange)"><div class="hd"><span class="dot"></span><b>KAYITÇI</b><span class="st">CANLI</span></div>
-        <div class="ds">her kararı yazar</div><div class="rule">sebepsiz işlem yok</div><div class="stat"><span>kontrol</span><b id="s-ticks">0</b></div></div>
+        <div class="ds">her kararı yazar, kendini denetler</div><div class="rule" id="r-log">sebepsiz işlem yok</div><div class="stat"><span>kontrol</span><b id="s-ticks">0</b></div></div>
       <div class="agent" id="ag-eq" style="--c:var(--blue)"><div class="hd"><span class="dot"></span><b>SERMAYE</b><span class="st">CANLI</span></div>
         <div class="ds">bakiye + grafik</div><div class="rule">her kapanışta güncellenir</div><div class="stat"><span>bakiye</span><b id="s-bal">—</b></div></div>
       <div class="agent" id="ag-learn" style="--c:var(--purple)"><div class="hd"><span class="dot"></span><b>ÖĞRENME</b><span class="st">CANLI</span></div>
@@ -444,7 +444,7 @@ body.chopen{overflow:hidden}
             <div class="mini"><small>DÜŞÜŞ</small><b id="mDD" style="color:var(--red)">0%</b></div>
             <div class="mini"><small>ENGELLENEN</small><b id="mF" style="color:var(--red)">0</b></div>
             <div class="mini"><small>ATLANAN</small><b id="mS">0</b></div>
-            <div class="mini"><small>ORT R</small><b id="mR">—</b></div>
+            <div class="mini"><small id="mRl">ORT R</small><b id="mR">—</b></div>
           </div>
         </div>
       </div>
@@ -486,42 +486,35 @@ const ago = ms => ms < 60e3 ? Math.round(ms / 1e3) + ' sn önce' : ms < 3.6e6 ? 
 const FNG = {'Extreme Fear': 'Aşırı Korku', 'Fear': 'Korku', 'Neutral': 'Nötr', 'Greed': 'Açgözlülük', 'Extreme Greed': 'Aşırı Açgözlülük'};
 const DEC = {WATCH: 'İZLE', ENTER: 'GİRİŞ', OPEN: 'AÇIK', SKIP: 'ATLA', FILTERED: 'ENGEL'};
 const TYP = {ENTER: 'GİRİŞ', EXIT: 'ÇIKIŞ', MOVE: 'STOP', FILTERED: 'ENGEL', SKIP: 'ATLA', SCAN: 'TARAMA', NEWS: 'HABER', SYS: 'SİSTEM', ERR: 'HATA', LESSON: 'DERS', BASKET: 'SEPET'};
-let S = null, lastFetch = 0, prevAgents = {}, busy = false, skew = 0;
+let S = null, lastFetch = 0, prevAgents = {}, busy = false, offline = false, skew = 0;
 let prevRows = {}, prevLogT = 0, prevPos = new Set(), prevK = {}, firstRender = true;
 const bump = (el, v) => { if (prevK[el.id] !== undefined && prevK[el.id] !== v) { el.classList.remove('bump'); void el.offsetWidth; el.classList.add('bump'); } prevK[el.id] = v; };
 
-async function load(manual) {
+const why = e => e.name === 'TimeoutError' ? 'sunucu cevap vermedi' : e.message;
+async function load() {
   if (busy) return; busy = true; $('checkBtn').disabled = true;
   try {
-    const r = await fetch('api/state' + (manual ? '' : ''), {cache: 'no-store'});
-    const d = await r.json();
+    const r = await fetch('api/state', {cache: 'no-store', signal: AbortSignal.timeout?.(20000)});   // without a limit a dead connection would block every later refresh
+    const d = await r.json().catch(() => ({}));
     if (!r.ok || d.error) throw new Error(d.error || 'HTTP ' + r.status);
-    S = d; lastFetch = Date.now(); skew = Date.now() - d.serverTime;
+    S = d; offline = false; lastFetch = Date.now(); skew = Date.now() - d.serverTime;
     try { localStorage.setItem('bb.last', JSON.stringify(d)); } catch (e) {}
     render();
     $('banner').classList.toggle('on', !!d.lastError);
     $('banner').textContent = d.lastError ? 'son kontrolde hata: ' + d.lastError : '';
   } catch (e) {
-    $('banner').classList.add('on'); $('banner').textContent = 'bota ulaşılamıyor: ' + e.message;
-    setStatus('err', 'ÇEVRİMDIŞI');
+    $('banner').classList.add('on'); $('banner').textContent = 'bota ulaşılamıyor: ' + why(e);
+    offline = true; setStatus('err', 'ÇEVRİMDIŞI');
   } finally { busy = false; $('checkBtn').disabled = false; }
 }
 function setStatus(cls, txt) { const t = $('statusTag'); t.className = 'tag ' + cls; t.lastChild.textContent = txt; }
 
 function render() {
   const s = S; if (!s) return;
-  const eq = s.equity ?? s.balance, d = eq - s.startBalance;
-  $('equity').textContent = usd(eq);
-  $('eqDelta').textContent = `${d >= 0 ? '+' : '−'}${usd(Math.abs(d)).replace('−', '')} · ${sg(d / s.startBalance * 100)}%`;
-  $('eqDelta').style.color = d >= 0 ? 'var(--green)' : 'var(--red)';
-  $('equity').style.color = d > 0 ? 'var(--green)' : d < 0 ? 'var(--red)' : '';
+  const eq = s.equity ?? s.balance;
   $('kT').textContent = s.stats.trades; $('kW').textContent = s.stats.wins; $('kL').textContent = s.stats.losses;
   for (const k of ['kT', 'kW', 'kL']) bump($(k), $(k).textContent);
-  const dayPnl = s.day && s.day.eq ? eq - s.day.eq : null;
-  $('kD').textContent = dayPnl == null ? '—' : (dayPnl >= 0 ? '+' : '−') + '$' + Math.abs(dayPnl).toFixed(2);
-  $('kD').style.color = dayPnl > 0 ? 'var(--green)' : dayPnl < 0 ? 'var(--red)' : '';
-  renderSummary(s, eq, dayPnl);
-  document.body.classList.toggle('up', d > 0); document.body.classList.toggle('down', d < 0);
+  renderSummary(s); paintEquity(eq, s.positions.reduce((a, p) => a + (p.upnl || 0), 0), basketNow(s.basket).total);
   if (s.fng) $('fngTag').textContent = `K&A ${s.fng.value} · ${FNG[s.fng.label] || s.fng.label}`;
   // agents
   const nOpen = s.positions.length, cands = s.matrix.filter(r => r.dir).length;
@@ -535,7 +528,7 @@ function render() {
   $('s-conf').textContent = `${cands} coin`;
   $('r-risk').textContent = s.config.strat ? `%${+(s.config.risk * 100).toFixed(3)} risk · 1R’de yarısı kâr · iz süren stop · hedef ${s.config.strat.tpR}R${s.config.gb ? ` · koruma %${+(s.config.gb.pct * 100).toFixed(1)}` : ''}` : `%${+(s.config.risk * 100).toFixed(1)} risk · kâr al 2R · 1R’de başa baş`;
   $('ag-size').title = s.config.gb ? `Koruma: sinyal işlemleri 24 saatlik zirvesinden hesabın %${+(s.config.gb.pct * 100).toFixed(1)}'i kadar geri verirse hepsini kapatır, ${s.config.gb.h} saat ${s.config.gb.risk ? 'daha küçük işlemlerle devam eder' : 'bekler'}. Stop, son dip/tepenin ötesine konur.` : '';
-  $('s-risk').textContent = 'sermayenin %' + +(nOpen * s.config.risk * 100).toFixed(1);
+  $('s-risk').textContent = 'sermayenin %' + +(s.positions.reduce((a, p) => a + Math.max(0, (p.dir === 'LONG' ? 1 : -1) * (p.entry - p.sl) * p.qty), 0) / eq * 100).toFixed(2);   // lost if every stop is hit now
   $('s-open').textContent = nOpen; $('s-max').textContent = s.maxNow ?? s.config.maxOpen; $('s-fees').textContent = usd(s.stats.feesPaid || 0);
   if (s.learn) {
     const Lr = s.learn, nr = Lr.rules.length + Lr.weak.length + (Lr.contraFlow ? 1 : 0);
@@ -545,6 +538,10 @@ function render() {
     $('ag-learn').title = Lr.lessons.map(l => hms(l.t) + ' · ' + l.text).join('\n');
   }
   $('s-ticks').textContent = s.ticks; $('s-bal').textContent = usd(s.balance);
+  const au = s.audit, now = au && au.now;   // the bot checks its own books after every run (lib/denetim.js)
+  $('r-log').textContent = !au ? 'sebepsiz işlem yok' : now.length ? `öz denetim: ${now[0]}${now.length > 1 ? ` (+${now.length - 1})` : ''}`
+    : au.list.length ? `öz denetim: şu an sorun yok · ${au.n} kontrolde ${au.list.length} uyarı` : `öz denetim: ${au.n} kontrolde sorun yok`;
+  $('ag-log').title = au ? au.list.slice(-8).map(x => dhm(x[0]) + ' · ' + x[1]).join('\n') : '';
   const map = {learn: 'ag-learn', charts: 'ag-charts', flow: 'ag-flow', news: 'ag-news', size: 'ag-size', exec: 'ag-exec', log: 'ag-log', eq: 'ag-eq'};
   for (const k in map) if (s.agents[k] && s.agents[k] !== prevAgents[k]) { const el = $(map[k]); el.classList.add('ping'); setTimeout(() => el.classList.remove('ping'), 1400); }
   if (cands) { const el = $('ag-conf'); el.classList.add('ping'); setTimeout(() => el.classList.remove('ping'), 1400); }
@@ -559,7 +556,7 @@ function render() {
   $('mxBody').innerHTML = s.matrix.map((r, i) => {
     const dirc = r.longs > r.shorts ? 'L' : r.shorts > r.longs ? 'S' : '';
     const cells = tfs.map(tf => { const c = r.charts[tf] || {}; const k = (c.vote || 'NEUTRAL')[0];
-      return `<td class="tfc"><span class="v ${k}" title="${esc(tf + ': puan ' + c.score + ' · ' + (c.notes || []).join(', '))}">${k === 'L' ? 'LONG' : k === 'S' ? 'SHORT' : '—'}<small>${tf} · RSI ${c.rsi ?? '—'}</small></span></td>`; }).join('');
+      return `<td class="tfc"><span class="v ${k}" title="${esc(tf + (c.notes ? `: puan ${c.score} · ${c.notes.join(', ')}` : ': veri yok'))}">${k === 'L' ? 'LONG' : k === 'S' ? 'SHORT' : '—'}<small>${tf} · RSI ${c.rsi ?? '—'}</small></span></td>`; }).join('');
     const bars = tfs.map(tf => `<i class="${(r.charts[tf]?.vote || 'N')[0]}"></i>`).join('');
     const sig = (r.decision || 'WATCH') + Math.max(r.longs, r.shorts), cls = firstRender || !(r.coin in prevRows) ? 'rin' : prevRows[r.coin] !== sig ? 'chg' : '';
     nextRows[r.coin] = sig;
@@ -603,9 +600,7 @@ function render() {
   $('term').innerHTML = s.log.slice(-70).map(l => `<div class="ln ${l.type} ${l.pnl < 0 ? 'loss' : ''} ${!firstRender && l.t > prevLogT ? 'new' : ''}" title="${esc(l.msg)}"><span class="ts">${hms(l.t)}</span>  <span class="ty">${TYP[l.type] || l.type}</span>${l.coin ? `<span class="tn">${esc(l.coin)}</span> ` : ''}${esc(l.msg)}</div>`).join('') + '<div class="ln"><span class="cursor"></span></div>';
   prevLogT = s.log.length ? s.log[s.log.length - 1].t : prevLogT;
   // result
-  $('rStart').textContent = usd(s.startBalance); $('rNow').textContent = usd(eq);
-  $('rNow').style.color = d >= 0 ? 'var(--green)' : 'var(--red)';
-  $('rMult').textContent = sg(d / s.startBalance * 100) + '%';
+  $('rStart').textContent = usd(s.startBalance);
   const tot = s.stats.wins + s.stats.losses;
   $('wBar').style.width = tot ? s.stats.wins / tot * 100 + '%' : '0'; $('lBar').style.width = tot ? s.stats.losses / tot * 100 + '%' : '0';
   $('wN').textContent = s.stats.wins; $('lN').textContent = s.stats.losses;
@@ -614,7 +609,7 @@ function render() {
   $('mDD').textContent = '−' + (s.stats.maxDD || 0).toFixed(1) + '%';
   $('mF').textContent = s.stats.filtered; $('mS').textContent = s.stats.skipped;
   const avgR = s.closed.length ? s.closed.reduce((a, c) => a + c.R, 0) / s.closed.length : null;
-  $('mR').textContent = avgR == null ? '—' : sg(avgR) + 'R';
+  $('mR').textContent = avgR == null ? '—' : sg(avgR) + 'R'; if (avgR != null) $('mRl').textContent = `SON ${s.closed.length} ORT`;
   $('eqInfo').textContent = `zirve ${usd(s.stats.peak || s.startBalance)}`;
   drawCurve();
   tickClock();
@@ -636,7 +631,7 @@ function progText(p, px) {
 let mxAll = false, posAll = false, bskAll = false;
 $('bskMore').onclick = () => { bskAll = !bskAll; render(); };
 // the market-neutral basket: P/L per coin and in total, at live prices once they arrive
-const signed = v => (v >= 0 ? '+$' : '−$') + Math.abs(v).toFixed(2), pn = v => 'num ' + (v >= 0.005 ? 'pos' : v <= -0.005 ? 'neg' : '');
+const signed = v => (Math.round(v * 100) >= 0 ? '+$' : '−$') + Math.abs(v).toFixed(2), pn = v => 'num ' + (v >= 0.005 ? 'pos' : v <= -0.005 ? 'neg' : '');
 function basketNow(b) {
   const u = {}; let up = 0;
   if (b) for (const [c, x] of Object.entries(b.pos)) up += (u[c] = x.q * ((LIVE[c] || x.m) - x.e));
@@ -674,46 +669,60 @@ $('mxMore').onclick = () => { mxAll = !mxAll; render(); };
 $('mxBody').addEventListener('click', e => {
   const tr = e.target.closest('tr[data-why]'); if (!tr || innerWidth > 900) return;
   const nx = tr.nextElementSibling; if (nx && nx.classList.contains('whyrow')) { nx.remove(); return; }
-  const r = document.createElement('tr'); r.className = 'whyrow'; r.innerHTML = `<td colspan="10">${tr.dataset.why || 'bu coin için not yok'}</td>`; tr.after(r);
+  const r = document.createElement('tr'); r.className = 'whyrow'; r.innerHTML = `<td colspan="10">${esc(tr.dataset.why || 'bu coin için not yok')}</td>`; tr.after(r);
 });
 $('posList').addEventListener('click', e => { const b = e.target.closest('.chbtn'); if (b) { openChart(b.dataset.id); return; } const c = e.target.closest('.pcard'); if (c) c.classList.toggle('open'); });
-function renderSummary(s, eq, dayPnl) {
-  const d = eq - s.startBalance, tot = s.stats.wins + s.stats.losses, open = s.positions;
-  const up = open.reduce((a, p) => a + (p.upnl || 0), 0), bp = Object.values(s.basket?.pos || {});
-  const bk = {n: bp.length, l: bp.filter(x => x.q > 0).length, total: basketNow(s.basket).total};
+function renderSummary(s) {
+  const tot = s.stats.wins + s.stats.losses, open = s.positions, bp = Object.values(s.basket?.pos || {}), long = bp.filter(x => x.q > 0).length;
   const last = [...s.log].reverse().find(l => l.type === 'ENTER' || l.type === 'EXIT');
-  const money = v => `<span class="${v >= 0 ? 'g' : 'r'}">${v >= 0 ? '+' : '−'}$${Math.abs(v).toFixed(2)}</span>`;
   $('summary').innerHTML = `<h3>KISA ÖZET</h3>
-    Sanal <b>$${s.startBalance.toLocaleString('en-US')}</b> ile başlayan hesap şu an <b>$${eq.toFixed(2)}</b> (${money(d)}).
-    ${dayPnl != null ? `Bugün ${money(dayPnl)}.` : ''}
-    Sinyallerden <b>${open.length}</b> açık işlem var${open.length ? `, şu anki toplam K/Z ${money(up)}` : ''}.
-    ${bk.n ? `Güçlü–zayıf sepetinde <b>${bk.l}</b> coin LONG, <b>${bk.n - bk.l}</b> coin SHORT; sepetin toplam sonucu ${money(bk.total)}.` : ''}
+    Sanal <b>$${s.startBalance.toLocaleString('en-US')}</b> ile başlayan hesap şu an <b id="smE"></b> (<span id="smD"></span>).
+    ${s.day && s.day.eq ? 'Bugün <span id="smT"></span>.' : ''}
+    Sinyallerden <b>${open.length}</b> açık işlem var${open.length ? ', şu anki toplam K/Z <span id="smU"></span>' : ''}.
+    ${bp.length ? `Güçlü–zayıf sepetinde <b>${long}</b> coin LONG, <b>${bp.length - long}</b> coin SHORT; sepetin toplam sonucu <span id="smB"></span>.` : ''}
     ${tot ? `Kapanan ${tot} işlemin <b>${s.stats.wins}</b>'i kazandı, <b>${s.stats.losses}</b>'i kaybetti.` : ''}
     ${last ? `<br><span style="color:var(--mut)">Son hareket ${hms(last.t)}: ${esc(last.coin || '')} ${last.type === 'ENTER' ? 'pozisyon açıldı' : 'pozisyon (kısmen) kapandı'}.</span>` : ''}`;
+}
+// every place that shows the account's value is painted here, so that two of them can never differ (up: open positions, bk: the basket's total)
+function paintEquity(eq, up, bk, live) {
+  const d = eq - S.startBalance, day = S.day && S.day.eq ? eq - S.day.eq : null, col = v => v > 0 ? 'var(--green)' : v < 0 ? 'var(--red)' : '', pc = sg(d / S.startBalance * 100) + '%';
+  for (const [id, text, v] of [['equity', usd(eq), d], ['rNow', usd(eq), d], ['eqDelta', `${d >= 0 ? '+' : '−'}${usd(Math.abs(d))} · ${pc}${live ? ' · canlı' : ''}`, d], ['kD', day == null ? '—' : signed(day), day]]) { $(id).textContent = text; $(id).style.color = col(v); }
+  $('rMult').textContent = pc; $('smE').textContent = '$' + eq.toFixed(2);
+  for (const [id, v] of [['smD', d], ['smT', day], ['smU', up], ['smB', bk]]) { const el = $(id); if (el) { el.textContent = signed(v); el.className = v >= 0 ? 'g' : 'r'; } }
+  document.body.classList.toggle('up', d > 0); document.body.classList.toggle('down', d < 0);
 }
 const liveCoins = s => [...new Set([...s.matrix.map(r => r.coin), ...s.positions.map(p => p.coin), ...Object.keys(s.basket?.pos || {})])];
 
 /* live prices: OKX public websocket, straight from the browser (does not touch the bot) */
-let LIVE = {}, LIVE_T = 0, ws = null, wsPing = null, paintQ = false;
+let LIVE = {}, LIVE_T = 0, ALIVE = 0, ws = null, wsPing = null, wsWait = null, paintQ = false;
 function liveConnect() {
-  if (!S || !('WebSocket' in window)) return;
-  try { ws = new WebSocket('wss://ws.okx.com:8443/ws/v5/public'); } catch (e) { ws = null; return; }
-  ws.onopen = () => {
+  if (ws || !S || !('WebSocket' in window)) return;   // one connection at a time
+  let w; try { w = ws = new WebSocket('wss://ws.okx.com:8443/ws/v5/public'); } catch (e) { return; }
+  ALIVE = Date.now();
+  w.onopen = () => {
     const subs = liveCoins(S);
-    ws.subs = subs.join(',');
-    ws.send(JSON.stringify({op: 'subscribe', args: subs.map(c => ({channel: 'tickers', instId: c + '-USDT-SWAP'}))}));
-    clearInterval(wsPing); wsPing = setInterval(() => ws && ws.readyState === 1 && ws.send('ping'), 25000);
+    w.subs = subs.join(','); LIVE = Object.fromEntries(Object.entries(LIVE).filter(([c]) => subs.includes(c)));
+    w.send(JSON.stringify({op: 'subscribe', args: subs.map(c => ({channel: 'tickers', instId: c + '-USDT-SWAP'}))}));
+    clearInterval(wsPing); wsPing = setInterval(() => w.readyState === 1 && w.send('ping'), 25000);
   };
-  ws.onmessage = e => {
-    if (e.data === 'pong') return;
+  w.onmessage = e => {
+    if (ws !== w) return;
+    ALIVE = Date.now(); if (e.data === 'pong') return;
     let m; try { m = JSON.parse(e.data); } catch (x) { return; }
     if (!m.data) return;
     for (const x of m.data) LIVE[x.instId.replace('-USDT-SWAP', '')] = +x.last;
     LIVE_T = Date.now();
     if (!paintQ) { paintQ = true; setTimeout(() => { paintQ = false; paintLive(); }, 500); }
   };
-  ws.onclose = () => { clearInterval(wsPing); ws = null; setTimeout(liveConnect, 5000); };
-  ws.onerror = () => { try { ws.close(); } catch (x) {} };
+  w.onclose = () => { if (ws !== w) return; ws = null; clearInterval(wsPing); clearTimeout(wsWait); wsWait = setTimeout(liveConnect, 5000); };
+  w.onerror = () => { try { w.close(); } catch (x) {} };
+}
+// a connection that died while the phone slept says nothing. The ping is answered every 25 s, so after a silent minute the prices are not live any more:
+// back to the values of the last check, and a new connection
+function liveCheck() {
+  if (Date.now() - ALIVE < 60e3) return;
+  if (ws) { const w = ws; ws = null; clearInterval(wsPing); try { w.close(); } catch (e) {} liveConnect(); }
+  if (LIVE_T) { LIVE = {}; LIVE_T = 0; render(); }
 }
 function paintLive() {
   if (!S || !LIVE_T) return;
@@ -736,13 +745,9 @@ function paintLive() {
   }
   if (PCH.on) chartLive();
   const bn = basketNow(S.basket); if (S.basket && !$('bsk').hidden) paintBasket(S.basket, bn);
-  const eq = S.balance + up + bn.up, d = eq - S.startBalance, eqEl = $('equity'), prevEq = +eqEl.dataset.v || 0;
+  const eq = S.balance + up + bn.up, eqEl = $('equity'), prevEq = +eqEl.dataset.v || 0;
   if (prevEq && Math.abs(eq - prevEq) >= 0.01) { eqEl.classList.remove('flashU', 'flashD'); void eqEl.offsetWidth; eqEl.classList.add(eq > prevEq ? 'flashU' : 'flashD'); }
-  eqEl.dataset.v = eq;
-  $('equity').textContent = usd(eq);
-  $('equity').style.color = d > 0 ? 'var(--green)' : d < 0 ? 'var(--red)' : '';
-  $('eqDelta').textContent = `${d >= 0 ? '+' : '−'}${usd(Math.abs(d)).replace('−', '')} · ${sg(d / S.startBalance * 100)}% · canlı`;
-  $('eqDelta').style.color = d >= 0 ? 'var(--green)' : 'var(--red)';
+  eqEl.dataset.v = eq; paintEquity(eq, up, bn.total, true);
   $('mxInfo').textContent = `${S.matrix.filter(r => r.dir).length} uyumlu · kontrol ${hms(S.lastTick)} · canlı fiyat ${hms(LIVE_T)}`;
 }
 
@@ -752,12 +757,9 @@ function tickClock() {
   $('clock').firstChild.textContent = hms(S.lastTick);
   $('ago').textContent = ago(since);
   const next = Math.max(0, POLL_MS - (Date.now() - lastFetch));
-  const live = S.liveChecks !== false;
-  $('nextLbl').textContent = live ? `son kontrol · yenileme ${Math.ceil(next / 1000)} sn · 7/24 her 15 dk`
-    : `son kaydedilen kontrol · bot 7/24 her 15 dk kontrol eder · tablo işlem olunca ya da 45 dk'da bir kaydedilir · fiyatlar canlı`;
+  $('nextLbl').textContent = `son kontrol · bot 7/24 her 15 dakikada bir bakar${LIVE_T ? ' · fiyatlar canlı' : ''}`;
   $('prog').style.width = (100 - next / POLL_MS * 100) + '%';
-  const okMs = live ? 3 * 60e3 : 50 * 60e3, staleMs = live ? 40 * 60e3 : 80 * 60e3;
-  if (since < okMs) setStatus('live', 'CANLI'); else if (since < staleMs) setStatus('stale', 'BEKLEMEDE'); else setStatus('err', 'ESKİ');
+  if (offline) setStatus('err', 'ÇEVRİMDIŞI'); else if (since < 20 * 60e3) setStatus('live', 'CANLI'); else if (since < 45 * 60e3) setStatus('stale', 'BEKLEMEDE'); else setStatus('err', 'ESKİ');
 }
 
 /* equity curve */
@@ -916,13 +918,13 @@ async function syncWake() {
 $('wakeBtn').onclick = () => { wantWake = !wantWake; localStorage.setItem('bb.wake', wantWake ? '1' : '0'); syncWake(); };
 document.addEventListener('pointerdown', () => { if (wantWake && !lock) syncWake(); }, {passive: true});
 document.addEventListener('visibilitychange', () => { if (!document.hidden) { load(); syncWake(); } });
-$('checkBtn').onclick = () => load(true);
+$('checkBtn').onclick = load;
 
 window.addEventListener('resize', sizeCanvas);
 try { const c = JSON.parse(localStorage.getItem('bb.last')); if (c && c.matrix) { S = c; render(); } } catch (e) {}
 sizeCanvas(); load(); syncWake();
 setInterval(() => { if (!document.hidden) load(); }, POLL_MS);
-setInterval(tickClock, 1000);
+setInterval(() => { liveCheck(); tickClock(); }, 1000);
 if ('serviceWorker' in navigator && /^https?:$/.test(location.protocol)) navigator.serviceWorker.register('sw.js').catch(() => {});
 })();
 </script>

@@ -37,12 +37,14 @@ export function rng(seed) {
   return () => { a = a + 0x6D2B79F5 | 0; let t = Math.imul(a ^ a >>> 15, 1 | a); t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0) / 4294967296; };
 }
 // Runs the cases of a test file one after the other. `only`: just those with this text in their name (then with the place of the mistake).
+// PART=2/3: only the second of three shares, so that a long file can run in several processes at once.
 export async function run(title, tests, only = process.argv[2]) {
-  let bad = 0, n = 0;
-  for (const [name, fn] of Object.entries(tests)) {
-    if (only && !name.includes(only)) continue;
+  let bad = 0, n = 0; const [part, of] = (process.env.PART || '1/1').split('/').map(Number);
+  for (const [i, [name, fn]] of Object.entries(tests).entries()) {
+    if (i % of !== part - 1 || (only && !name.includes(only))) continue;
     n++;
-    try { await fn(); if (process.env.V) console.log(`  tamam  ${name}`); }
+    const t0 = performance.now();
+    try { await fn(); if (process.env.V) console.log(`  tamam  ${name} · ${Math.round(performance.now() - t0)} ms`); }
     catch (e) { bad++; console.log(`  HATA   ${name}: ${String(e.message).split('\n').filter(Boolean).slice(0, 12).join(' ').slice(0, 400)}${only ? '\n' + e.stack : ''}`); }
   }
   console.log(`${title}: ${n} durum, ${bad} hata`);
