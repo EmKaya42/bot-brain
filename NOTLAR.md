@@ -1541,4 +1541,4 @@ Kurallar sonuçlardan önce yazıldı; taban canlı sepet C2 (sınav Sharpe 1.69
 
 **72, akran gücü:** birlikte hareket eden 5 coinin gücü o coini öngörüyor mu (hisselerdeki sektör momentumunun karşılığı)? Tek başına sınav 0.99, OKX 0.87 ama sepetin dışında katkısı yok (t −1.2; 27 komşunun 27'sinde eksi). Üçüncü parça olarak 1.69 → 1.65, OKX 2.29 → 1.98. Kaldı.
 
-**Masraf denetimi (24 Ara 03:20 UTC):** sepetteki 49 coinin OKX'teki gerçek yarı makası büyüklükle ağırlıklı %0.013 (en geniş NES %0.085); bot %0.03 kayma sayıyor. Sanal sonuç masraf yüzünden iyimser değil.
+**Masraf denetimi (24 Ara 03:07 UTC):** sepetteki 49 coinin OKX'teki gerçek yarı makası büyüklükle ağırlıklı %0.013 (en geniş NES %0.085); bot %0.03 kayma sayıyor. Sanal sonuç masraf yüzünden iyimser değil.
