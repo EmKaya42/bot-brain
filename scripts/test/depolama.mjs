@@ -24,7 +24,7 @@ export class Storage {
   constructor() { this.files = new Map(); this.kv = new Map(); this.n = 0; this.f = {}; this.ops = { put: 0, refused: 0, get: 0, kvGet: 0, kvSet: 0 }; this.fetch = this.fetch.bind(this); }
   hit(name) { if (!(this.f[name] > 0)) return false; this.f[name]--; return true; }
   doc(path = 'botbrain/state-v1.json') { const f = this.files.get(path); return f ? JSON.parse(f.text) : null; }
-  write(path, text) { const etag = `"${(++this.n).toString(16).padStart(8, '0')}"`; this.files.set(path, { text, etag }); return etag; }
+  write(path, text) { const etag = `"${(++this.n).toString(16).padStart(8, '0')}"`, old = this.files.get(path); this.files.set(path, { text, etag, old: old && { text: old.text, etag: old.etag } }); return etag; }
   owns(url) { return /^https:\/\/(vercel\.com\/api\/blob|[^/]*\.blob\.vercel-storage\.com|cache\.test)/.test(url); }
   async fetch(input, init = {}) {
     const url = String(input), u = new URL(url), hang = () => { init.signal?.hang?.(); return new Promise((_, no) => init.signal?.addEventListener('abort', () => no(init.signal.reason))); };
@@ -49,8 +49,9 @@ export class Storage {
     this.ops.get++;
     if (this.hit('getHang')) return hang();
     if (this.hit('getDown')) return new Response('', { status: 503 });
-    const f = this.files.get(decodeURIComponent(u.pathname.slice(1)));
+    let f = this.files.get(decodeURIComponent(u.pathname.slice(1)));
     if (!f || this.hit('get404')) return new Response('', { status: 404 });
+    if (f.old && this.hit('getOld')) f = f.old;                              // the version before the current one, with its own tag
     return new Response(f.text, { status: 200, headers: { etag: this.f.weakTags ? 'W/' + f.etag : f.etag, 'content-type': 'application/json' } });
   }
 }
