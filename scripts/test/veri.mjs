@@ -1,0 +1,105 @@
+// What the bot reads (lib/sources.js, lib/news.js): every request answered by hand, so each filter and each "not known" can be tried on its own.
+// Run: [V=1] [LIB=<another lib folder>] node scripts/test/veri.mjs [part of a name]
+import assert from 'node:assert/strict';
+import { join, resolve } from 'node:path';
+import { pathToFileURL } from 'node:url';
+import { clock, fakeTime, run, MIN, HOUR, DAY } from './piyasa.mjs';
+
+const lib = resolve(process.env.LIB || join(import.meta.dirname, '../../lib')), part = f => import(pathToFileURL(join(lib, f)).href);
+const T0 = Date.UTC(2026, 11, 20, 10, 7, 30); fakeTime(T0);
+const X = await part('sources.js'), { lex, analyzeArticle, newsScores, sameStory, storyKey } = await part('news.js');
+
+// answers: { 'part of the address': (URL, how often asked) => data | Error | { status } }; whatever is not listed is an error of the test
+let answers = {}, asked = [];
+globalThis.fetch = async (input) => {
+  const u = new URL(String(input)), k = Object.keys(answers).find(k => String(u).includes(k)); assert.ok(k, 'beklenmeyen istek ' + u);
+  asked.push({ k, u, t: clock.now });
+  const a = answers[k](u, asked.filter(x => x.k === k).length);
+  if (a instanceof Error) throw a;
+  if (a?.status) return new Response('', { status: a.status });
+  return new Response(typeof a === 'string' ? a : JSON.stringify(u.host === 'www.okx.com' && !a.code ? { code: '0', data: a } : a), { status: 200 });
+};
+const on = a => { answers = a; asked = []; clock.now = T0; };
+const LEN = { '1m': MIN, '5m': 5 * MIN, '15m': 15 * MIN, '1H': HOUR, '4H': 4 * HOUR };
+// OKX's own way: newest first, the running candle marked '0', `after` = only older ones, at most 1,440 candles back
+const okxBars = (price = t => 100 + t % 7) => u => {
+  const len = LEN[u.searchParams.get('bar')], n = +u.searchParams.get('limit'), after = +(u.searchParams.get('after') || 0), last = Math.floor(T0 / len) * len, out = [];
+  assert.ok(n <= 300, 'OKX en çok 300 mum verir');
+  for (let t = after ? Math.min(last, Math.ceil(after / len) * len - len) : last; out.length < n && t > last - 1440 * len; t -= len) { const p = price(t); out.push([String(t), String(p), String(p + 1), String(p - 1), String(p + 0.5), '7', '70', '7000', t + len <= T0 ? '1' : '0']); }
+  return out;
+};
+const tick = (id, last, o = {}) => ({ instId: id, last: String(last), bidPx: String(last), askPx: String(last), volCcy24h: '1000', ...o });
+const swap = o => ({ instId: 'AAA-USDT-SWAP', settleCcy: 'USDT', state: 'live', instCategory: '1', expTime: '', ...o });
+const FLOW = {
+  'rubik/stat/taker-volume?': () => [[6, 10, 20], [5, 10, 20], [4, 10, 20], [3, 10, 20], [2, 10, 20], [1, 10, 20], [0, 1e9, 0]].map(r => r.map(String)),
+  'open-interest-volume': () => Array.from({ length: 14 }, (_, i) => [String(14 - i), String(i === 0 ? 1050 : i === 12 ? 1000 : 5), '1']),
+  'long-short-account-ratio': () => [['1', '1.7'], ['0', '9']],
+  'public/funding-rate?': () => [{ fundingRate: '-0.0003' }],
+  'binance.vision/api/v3/klines': () => [[0, '100', 0, 0, '101', '10', 0, 0, 0, '6'], [0, '101', 0, 0, '102', '10', 0, 0, 0, '6'], [0, '102', 0, 0, '103', '10', 0, 0, 0, '6'], [0, '103', 0, 0, '102', '10', 0, 0, 0, '6'], [0, '102', 0, 0, '500', '1e9', 0, 0, 0, '0']],
+};
+const item = (title, o = {}) => `<item><title><![CDATA[${title}]]></title><link>https://x</link><pubDate>${new Date(o.t ?? T0).toUTCString()}</pubDate><description>${o.desc || ''}</description></item>`;
+const feeds = (a, b, c) => ({ 'www.coindesk.com': () => a, 'cointelegraph.com': () => b, 'decrypt.co': () => c });
+
+const tests = {
+  'fiyatlar: son işlem alış-satış aralığının %1\'den fazla dışındaysa yakın uç': async () => {
+    on({ 'market/tickers': () => [tick('IN-USDT-SWAP', 98.99, { bidPx: '99.98', askPx: '100' }), tick('LOW-USDT-SWAP', 98.97, { bidPx: '99.98', askPx: '100' }), tick('HI-USDT-SWAP', 101.01, { bidPx: '99.98', askPx: '100' }), tick('HIN-USDT-SWAP', 100.99, { bidPx: '99.98', askPx: '100' }), tick('NOB-USDT-SWAP', 50, { bidPx: '', askPx: '' }), tick('ODD-USDT-SWAP', 50, { bidPx: '60', askPx: '40' })] });
+    assert.deepEqual((await X.okxTickers()).prices, { IN: 98.99, LOW: 99.98, HI: 100, HIN: 100.99, NOB: 50, ODD: 50 }); },
+  'fiyatlar: boş, sıfır ya da bozuk fiyat fiyat değildir; başka kontratlar sayılmaz; hacim dolar': async () => {
+    on({ 'market/tickers': () => [tick('A-USDT-SWAP', ''), tick('B-USDT-SWAP', 0), tick('C-USDT-SWAP', 'x'), tick('D-USD-SWAP', 5), tick('E-USDC-SWAP', 5), tick('F-USDT-SWAP', 2, { volCcy24h: '1500.4' }), tick('G-USDT-SWAP', 2, { volCcy24h: '' })] });
+    assert.deepEqual(await X.okxTickers(), { prices: { F: 2, G: 2 }, vols: { F: 3001, G: 0 } }); assert.deepEqual(await X.okxPrices(), { F: 2, G: 2 }); },
+  'önemli istek bir kez daha denenir, 1.2 saniye sonra; cevabı değişmeyecek olan denenmez': async () => {
+    const ok = [tick('A-USDT-SWAP', 5)];
+    for (const bad of [{ status: 500 }, { status: 429 }, new TypeError('fetch failed'), { code: '50011', msg: 'too many', data: [] }]) { on({ 'market/tickers': (u, n) => (n === 1 ? bad : ok) }); assert.deepEqual((await X.okxTickers()).prices, { A: 5 }); assert.equal(asked.length, 2); assert.equal(asked[1].t - asked[0].t, 1200); }
+    for (const bad of [{ status: 404 }, { status: 400 }, { code: '51001', msg: 'no such coin', data: [] }]) { on({ 'market/tickers': (u, n) => (n === 1 ? bad : ok) }); await assert.rejects(X.okxTickers()); assert.equal(asked.length, 1); }
+    on({ 'market/tickers': () => ({ status: 503 }) }); await assert.rejects(X.okxTickers(), /503/); assert.equal(asked.length, 2); },
+  'coin listesi: sadece işlem gören USDT kripto, kaldırılacağı duyurulan coin yok': async () => {
+    on({ 'public/instruments': () => [swap({}), swap({ instId: 'BBB-USDT-SWAP', expTime: '0' }), swap({ instId: 'EXP-USDT-SWAP', expTime: String(T0 + DAY) }), swap({ instId: 'TSLA-USDT-SWAP', instCategory: '3' }), swap({ instId: 'SUS-USDT-SWAP', state: 'suspend' }), swap({ instId: 'INV-USD-SWAP' }), swap({ instId: 'UC-USDT-SWAP', settleCcy: 'USDC' })] });
+    assert.deepEqual(await X.okxCryptoSwaps(), ['AAA', 'BBB']); },
+  'mumlar: eskiden yeniye, süren mum bitmemiş sayılır, hacim dolar': async () => {
+    on({ 'market/candles': okxBars() }); const k = await X.okxCandles('AAA', '15m', 4), last = Math.floor(T0 / (15 * MIN)) * 15 * MIN, p = 100 + last % 7;
+    assert.deepEqual(k.map(c => c.t), [3, 2, 1, 0].map(i => last - i * 15 * MIN)); assert.deepEqual(k.map(c => c.done), [true, true, true, false]); assert.deepEqual(k[3], { t: last, o: p, h: p + 1, l: p - 1, c: p + 0.5, v: 7000, done: false }); assert.equal(asked[0].u.searchParams.get('instId'), 'AAA-USDT-SWAP'); },
+  'boş ya da imkânsız fiyatlı mum kabul edilmez': async () => {
+    const good = [String(T0), '10', '11', '9', '10', '1', '1', '1', '1'];
+    for (const [i, x] of [[1, ''], [2, ''], [3, ''], [4, ''], [3, '0'], [2, '8'], [4, 'x'], [0, '']]) { const b = [...good]; b[i] = x; on({ 'market/candles': () => [good, b, good] }); await assert.rejects(X.okxCandles('AAA', '1m'), /bozuk mum/, `${i} ${x}`); }
+    on({ 'market/candles': () => [good] }); assert.equal((await X.okxCandles('AAA', '1m')).length, 1); },
+  'kesinti sonrası mumlar: eksiksiz, gerekirse daha uzun mumla': async () => {
+    for (const [ago, bar, pages] of [[16 * MIN, '1m', 1], [3 * HOUR, '1m', 1], [23 * HOUR, '1m', 5], [23.4 * HOUR, '5m', 1], [3 * DAY, '5m', 3], [4.8 * DAY, '5m', 5], [5 * DAY, '15m', 2], [14 * DAY, '15m', 5], [15 * DAY, '1H', 2], [70 * DAY, '1H', 5]]) {
+      on({ 'market/candles': okxBars() }); const since = T0 - ago, { k, len } = await X.okxCandlesSince('AAA', since); assert.equal(len, LEN[bar], `${ago / HOUR} saat: ${len / MIN} dk`); assert.ok(asked.length <= pages, `${ago / HOUR} saat: ${asked.length} sayfa`);
+      for (let i = 1; i < k.length; i++) assert.equal(k[i].t - k[i - 1].t, len, 'boşluk ya da tekrar'); assert.equal(k[k.length - 1].t, Math.floor(T0 / len) * len); if (ago <= 58 * DAY) assert.ok(k[0].t <= since, `${ago / HOUR} saat: ilk mum geç`); }
+    on({ 'market/candles': okxBars() }); assert.equal((await X.okxCandlesSince('AAA', T0 - HOUR, ['5m'])).len, 5 * MIN);
+    on({ 'market/candles': (u, n) => (n === 2 ? { status: 500 } : okxBars()(u)) }); assert.ok((await X.okxCandlesSince('AAA', T0 - 10 * HOUR)).k.length >= 600); },
+  'ödenen fonlama: gerçekleşen oran, sadece sonra olanlar': async () => {
+    on({ 'funding-rate-history': () => [{ fundingTime: '300', realizedRate: '0.001', fundingRate: '0.009' }, { fundingTime: '200', realizedRate: '', fundingRate: '-0.002' }, { fundingTime: '150', realizedRate: 'x', fundingRate: '1' }, { fundingTime: '100', realizedRate: '0.5', fundingRate: '0.5' }] });
+    assert.deepEqual(await X.okxFundingHistory('AAA', 100), [{ t: 300, r: 0.001 }, { t: 200, r: -0.002 }]); },
+  'günlük alış ve satış: eskiden yeniye, ikinci sütun satış': async () => { on({ 'taker-volume-contract': () => [['20', '7', '9'], ['10', '1', '2']] }); assert.deepEqual(await X.okxTakerDays('AAA'), [{ t: 10, s: 1, b: 2 }, { t: 20, s: 7, b: 9 }]); assert.equal(asked[0].u.searchParams.get('period'), '1Dutc'); assert.equal(asked[0].u.searchParams.get('unit'), '2'); },
+
+  'para akışı: son 6 satır, 1 saatlik açık pozisyon farkı, kapanmış 4 Binance mumu': async () => { on(FLOW); assert.deepEqual(await X.moneyFlow('AAA'), { coin: 'AAA', taker: 2, oiChg: 5, lsRatio: 1.7, funding: -0.0003, binBuy: 0.6, binChg: 2 }); },
+  'para akışı: gelmeyen, boş ya da işlemsiz veri "bilinmiyor"dur, 0 değil': async () => {
+    const none = { taker: null, oiChg: null, lsRatio: null, funding: null, binBuy: null }, get = async o => { on({ ...FLOW, ...o }); const { coin, binChg, ...x } = await X.moneyFlow('AAA'); return x; }, all = f => Object.fromEntries(Object.keys(FLOW).map(k => [k, f]));
+    assert.deepEqual(await get(all(() => ({ status: 500 }))), none); assert.deepEqual(await get(all(() => [])), none); assert.deepEqual(await get(all(() => new TypeError('fetch failed'))), none);
+    const zero = await get({ 'rubik/stat/taker-volume?': () => [['1', '0', '0']], 'open-interest-volume': () => [['1', '0'], ['0', '0']], 'public/funding-rate?': () => [{}], 'binance.vision/api/v3/klines': () => Array(5).fill([0, '1', 0, 0, '1', '0', 0, 0, 0, '0']) }); assert.deepEqual([zero.taker, zero.oiChg, zero.funding, zero.binBuy], [null, null, null, null]);
+    assert.equal((await get({ 'rubik/stat/taker-volume?': () => [['1', '0', '50']] })).taker, 50); assert.equal((await get({ 'rubik/stat/taker-volume?': () => ({ status: 500 }) })).lsRatio, 1.7); },
+  'balina: 10.000 $ ve üstü işlemler, m = satan taraf': async () => {
+    const t = (p, q, m, T = 1) => ({ p: String(p), q: String(q), m, T }); on({ aggTrades: () => [t(100, 100, false), t(100, 99.99, false), t(100, 300, true)] }); assert.deepEqual(await X.whaleFlow('AAA', T0), { buy: 10000, sell: 30000, n: 2, share: 0.8, net: -0.5 }); assert.equal(+asked[0].u.searchParams.get('startTime'), T0 - 30 * MIN);
+    on({ aggTrades: (u, n) => (n === 1 ? Array(1000).fill(t(1, 1, false, 77)) : [t(100, 200, false)]) }); assert.equal((await X.whaleFlow('AAA', T0)).net, 1); assert.equal(+asked[1].u.searchParams.get('startTime'), 78); on({ aggTrades: () => [] }); assert.equal((await X.whaleFlow('AAA', T0)).net, null); },
+  'korku ve açgözlülük': async () => { on({ 'alternative.me': () => ({ data: [{ value: '23', value_classification: 'Extreme Fear' }] }) }); assert.deepEqual(await X.fearGreed(), { value: 23, label: 'Extreme Fear' }); },
+
+  'haberler: aynı başlık bir kez, yeniden eskiye, gelmeyen kaynak sayılır': async () => {
+    on(feeds(item('Bitcoin &amp; friends', { t: T0 - HOUR }) + item('Same title'), item('SAME TITLE') + item('Newest', { t: T0 + MIN, desc: '<p>Hello&#39;s <b>x</b></p>' }) + item(''), { status: 500 })); const r = await X.fetchNews();
+    assert.deepEqual(r.items.map(a => a.title), ['Newest', 'Same title', 'Bitcoin & friends']); assert.equal(r.failed, 1); assert.equal(r.items[0].desc, "Hello's x"); assert.equal(r.items[2].t, T0 - HOUR - 30 * 1000 + 30 * 1000); assert.equal(r.items[1].src, 'CoinDesk'); },
+  'haber puanı: canlıda yanlış puanlanmış başlıklar': () => {
+    const good = ["Bitcoin's forced selling is over, says analyst who called the crash", 'SEC staff says certain DeFi lending activities don\'t require registration', 'Mercado Bitcoin Reopens Crypto Withdrawals Six Weeks After Hack', 'SEC approves spot Solana ETF', 'Bitcoin recovering from overnight plunge as buyers return'];
+    const bad = ["Bitcoin slips below $45,000 as the dollar 'wrecking-ball' rally continues", 'Exchange hacked, $40M stolen', 'Ethereum plunges as ETF outflows continue', 'Hackers drain DeFi protocol in new exploit', 'Bitcoin falls 5% as liquidations pass $1B'], zero = ['Nobody is leaving bitcoin futures even at bear market depths', 'Protocol publishes plan to recover stolen funds: airdrop follows', 'Nvidia stock surges to record'];
+    for (const t of good) assert.ok(lex(t).s > 0, `${t}: ${lex(t).s}`); for (const t of bad) assert.ok(lex(t).s <= -1, `${t}: ${lex(t).s}`); for (const t of zero) assert.ok(lex(t).s <= 0, `${t}: ${lex(t).s}`); assert.equal(lex(zero[0]).s, 0); assert.equal(lex(zero[2]).s, 0);
+    assert.equal(lex('Airdrop issued by the foundation').s, 0); assert.equal(lex('Bankruptcy ban').s, -5); },
+  'haber hangi coin için': () => {
+    const c = (title, U = ['BTC', 'PEPE', 'ONE', 'HYPE', 'AB']) => analyzeArticle({ title, desc: '' }, U).coins; assert.deepEqual(c('Bitcoin and Ether rise'), ['BTC', 'ETH']); assert.deepEqual(c('PEPE jumps, ONE thing to know about AB'), ['PEPE']); assert.deepEqual(c('The hype is real'), []); assert.deepEqual(c('HYPE is real'), ['HYPE']); assert.deepEqual(c('A sui generis case'), []);
+    const a = analyzeArticle({ title: 'Anthropic Stock Jumps as Claude Maker Secures Deal', desc: '' }); assert.equal(a.crypto, false); assert.equal(analyzeArticle({ title: 'Crypto exchange hacked', desc: 'Rally continues, record high' }).score, -3); assert.equal(analyzeArticle({ title: 'hacked exploit stolen fraud BTC', desc: '' }).score, -4); },
+  'haber puanı: 6 saatte e kat azalır, aynı haber bir kez, genel haber en çok ±1': () => {
+    const a = (title, score, o = {}) => ({ title, score, t: T0, coins: ['BTC'], ...o }), s = l => newsScores(l, ['BTC', 'ETH'], T0).coins;
+    assert.equal(s([a('Bitcoin hacked somewhere', -3)]).BTC.score, -3); assert.equal(s([a('Bitcoin hacked somewhere', -3, { t: T0 - 6 * HOUR })]).BTC.score, -1.1); assert.equal(s([a('Bitcoin hacked somewhere', -3, { t: T0 + HOUR })]).BTC.score, -3); assert.equal(s([a('x', -3)]).ETH.score, 0);
+    assert.equal(s([a('CertiK reports $9.6B lost in crypto hacks', -3.8), a('Crypto hacks: $9.6 billion lost, CertiK says', -3)]).BTC.score, -3.4); assert.equal(s([a('Bitcoin exchange hacked in Asia', -3), a('Ethereum bridge exploit drains wallets', -3)]).BTC.score, -6);
+    const m = n => Array.from({ length: n }, (_, i) => a(`Story number${i} alpha${i} beta${i} gamma${i}`, -3, { coins: [] })); assert.equal(s(m(1)).ETH.score, -0.9); assert.equal(s(m(4)).ETH.score, -1); assert.equal(s([a('AI stock story', -4, { coins: [], crypto: false })]).BTC.score, 0);
+    assert.ok(!sameStory(storyKey('Bitcoin rises to new high'), storyKey('Ethereum falls to yearly low'))); },
+};
+await run('veri', tests);

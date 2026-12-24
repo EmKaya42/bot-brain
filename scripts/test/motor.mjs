@@ -163,7 +163,18 @@ function inspect(st) {
   // 6. the curve on the panel runs forward in time
   for (let i = 1; i < st.curve.length; i++) if (st.curve[i][0] < st.curve[i - 1][0]) { bad('grafik zaman sırasında değil'); break; }
   K.check(st, { trades: seenTrades, total: sumClosed, first: !depo });
-  prev = structuredClone({ positions: st.positions, ticks: st.ticks, basket: b?.pos || {} });
+  prev = structuredClone({ positions: st.positions, ticks: st.ticks, lastTick: st.lastTick, basket: b?.pos || {}, basketTrades: b?.trades });
+}
+
+// DEPO: a check with a trade must be in the lasting copy at once, a quiet one only every 45 minutes (the free plan counts every write)
+let wrote = 0; const saves = { işlemli: 0, sakin: 0 };
+function writing(st) {
+  if (!prev || Object.keys(store.f).length || st.lastTick === prev.lastTick) { wrote = store.doc()?.lastTick || 0; return; }
+  const was = new Map(prev.positions.map(p => [p.id, p.qty])), traded = st.positions.some(p => was.get(p.id) !== p.qty) || prev.positions.some(p => !st.positions.some(x => x.id === p.id)) || st.basket?.trades !== prev.basketTrades;
+  const now = store.doc().lastTick === st.lastTick;
+  if (traded) { saves.işlemli++; if (!now) bad('işlem olan kontrol kalıcı yazılmadı'); }
+  else if (st.lastTick - wrote < 44 * MIN) { saves.sakin++; if (now && !st.log.some(l => l.t >= st.lastTick - 1000 && l.type === 'LESSON')) bad('sakin kontrol gereksiz yazıldı', `${Math.round((st.lastTick - wrote) / MIN)} dk sonra`); }
+  wrote = store.doc().lastTick;
 }
 
 const steps = days * 96, RUNS = [{ at: 0.3, sign: -1, pct: 0.6 }, { at: 0.6, sign: 1, pct: -0.45 }]; let i = 0;
@@ -174,6 +185,7 @@ while (i < steps) {
   M.served = {};
   const st = await runTick({ source: 'test' });
   if (!st) { bad('kontrol çalışmadı'); i++; continue; }
+  if (depo) writing(st);
   inspect(st);
   if (V && i % 24 === 0) console.log(new Date(clock.now).toISOString().slice(0, 16), 'sermaye', st.equity, 'açık', st.positions.length, 'kapanan', nClosed, 'sepet', Object.keys(st.basket?.pos || {}).length, st.basket?.net?.toFixed(2), st.lastError || '');
   if (!gone && i > steps * 0.2 && st.positions.length > 1) {
@@ -197,7 +209,8 @@ console.log(`motor: ${checks} kontrol, ${days} gün, ${M.coins.length} coin · $
 if (depo) {
   const d = store.doc(), kept = prev.ticks / checks;
   console.log(`  depolama: ${servers.length ? 'sunucular değişerek' : ''} · kontrollerin %${(kept * 100).toFixed(0)}'i saklandı · ${store.ops.put} yazma, ${store.ops.get} okuma · hatalar ${Object.entries(notes).map(([k, n]) => `${k} ${n}`).join(', ')} · kopyalar ${JSON.stringify(d.io)}`);
-  if (kept < 0.9) bad('kontroller kayboluyor', kept.toFixed(2));
+  console.log(`  yazma: ${saves.işlemli} işlemli kontrol hemen kalıcı, ${saves.sakin} sakin kontrol yazılmadan geçti`);
+  if (kept < 0.9) bad('kontroller kayboluyor', kept.toFixed(2)); if (days >= 3 && !(saves.işlemli > 5 && saves.sakin > 20)) bad('yazma kuralı denenmedi', JSON.stringify(saves));
   if (store.ops.put > checks * 0.75) bad('çok fazla yazma', store.ops.put);
 }
 { const { akis, elenen, ...n } = K.seen; console.log(`  kurallar: ${Object.entries(n).map(([k, x]) => `${k} ${x}`).join(', ')} · akış puanları ${JSON.stringify(akis)} · elenenler ${JSON.stringify(elenen)} · fırlayan ${RUNS.map(r => r.done || '-').join(', ')}`); }

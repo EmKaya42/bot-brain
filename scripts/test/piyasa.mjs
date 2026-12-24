@@ -36,6 +36,18 @@ export function rng(seed) {
   let a = seed | 0;
   return () => { a = a + 0x6D2B79F5 | 0; let t = Math.imul(a ^ a >>> 15, 1 | a); t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0) / 4294967296; };
 }
+// Runs the cases of a test file one after the other. `only`: just those with this text in their name (then with the place of the mistake).
+export async function run(title, tests, only = process.argv[2]) {
+  let bad = 0, n = 0;
+  for (const [name, fn] of Object.entries(tests)) {
+    if (only && !name.includes(only)) continue;
+    n++;
+    try { await fn(); if (process.env.V) console.log(`  tamam  ${name}`); }
+    catch (e) { bad++; console.log(`  HATA   ${name}: ${String(e.message).split('\n').filter(Boolean).slice(0, 12).join(' ').slice(0, 400)}${only ? '\n' + e.stack : ''}`); }
+  }
+  console.log(`${title}: ${n} durum, ${bad} hata`);
+  process.exit(bad || !n ? 1 : 0);
+}
 const gauss = R => Math.sqrt(-2 * Math.log(1 - R())) * Math.cos(2 * Math.PI * R());
 const hash = s => { let h = 2166136261; for (let i = 0; i < s.length; i++) h = Math.imul(h ^ s.charCodeAt(i), 16777619); return h >>> 0; };
 const unit = s => rng(hash(s))();     // the same text always gives the same number between 0 and 1
