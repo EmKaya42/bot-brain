@@ -6,16 +6,20 @@ export const MIN = 60_000, HOUR = 36e5, DAY = 864e5;
 export const clock = { now: 0 };
 // From here on Date.now() is the test clock and timers run on it: when nothing else is left to do, the clock jumps to the next timer. The time limit
 // of a request (AbortSignal.timeout) runs out like a real one while something waits; a made-up server that lets a request hang calls signal.hang().
+// Math.random comes from a fixed seed, too (the libraries use it for their retry pauses): the same code always gives the same result.
 export function fakeTime(t0) {
   clock.now = t0;
   Date.now = () => Math.round(clock.now);
+  Math.random = rng(+(process.env.SEED || 20261224));
   let timers = [], limits = [], id = 0, due = false;      // limits: in the order they run out
   const first = l => l.reduce((a, b) => (b.at < a.at || (b.at === a.at && b.id < a.id) ? b : a));
   const plan = () => { if (!due && timers.length) { due = true; soon(next); } };
   const next = () => {
     due = false; if (!timers.length) return;
     const t = first(timers), run = x => { clock.now = Math.max(clock.now, x.at); x.fn(); };
-    while (limits.length && limits[0].at <= t.at) { const l = limits.shift(); run(l); if (l.waited) return plan(); }     // something waits for this one: let it go on first
+    while (limits.length && limits[0].at <= t.at) {     // a limit somebody waits for, or one that ended a wait (a retry pause): let that go on first
+      const l = limits.shift(), n = timers.length; run(l); if (l.waited || timers.length !== n) return plan();
+    }
     timers = timers.filter(y => y !== t); run(t); plan();
   };
   globalThis.setTimeout = (fn, ms = 0, ...a) => { const t = { id: ++id, at: clock.now + ms, fn: () => fn(...a), ref: () => t, unref: () => t }; timers.push(t); plan(); return t; };
