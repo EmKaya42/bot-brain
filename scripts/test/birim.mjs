@@ -49,7 +49,7 @@ const account = () => ({ balance: 1000, positions: [], stats: { feesPaid: 0 } })
 const lastPx = K => Object.fromEntries(Object.entries(K).map(([c, k]) => [c, k[k.length - 1].c]));
 async function bstep(st, K, o = {}) {
   const said = [], asked = [], prices = o.prices || lastPx(K);
-  const src = { daily: async c => { asked.push(c); if (!K[c] || o.noCandles?.includes(c)) throw new Error('okunamadı'); return structuredClone(K[c]); }, taker: async c => { if (o.noTaker?.includes(c)) throw new Error('okunamadı'); return K[c].map(x => ({ t: x.t, b: x.b, s: x.s })).slice(-20).map(x => (o.taker ? o.taker(c, x) : x)); }, funding: async (c, since) => (o.funding || []).filter(f => f.t > since && (!f.c || f.c === c)) };
+  const src = { daily: async c => { asked.push(c); if (!K[c] || o.noCandles?.includes(c)) throw new Error('okunamadı'); return structuredClone(o.oldCandles?.includes(c) ? K[c].slice(0, -1) : K[c]); }, taker: async c => { if (o.noTaker?.includes(c)) throw new Error('okunamadı'); return K[c].map(x => ({ t: x.t, b: x.b, s: x.s })).slice(-20).map(x => (o.taker ? o.taker(c, x) : x)); }, funding: async (c, since) => (o.funding || []).filter(f => f.t > since && (!f.c || f.c === c)) };
   const done = await basketStep(st, { now: clock.now, prices, coins: Object.keys(K), log: (t, c, m) => said.push([c, m]), runJobs: (l, f) => Promise.all(l.map(f)), src });
   return { done, said, asked, prices };
 }
@@ -121,7 +121,9 @@ const tests = {
     assert.deepEqual([g(3, 0), g(3, 5), g(4, 0), g(4, 1), g(3, 0, T0 + 1), g(3, 0, T0, 'BBB'), g(3, 0, T0, 'AAA', 'LONG')], [false, false, false, true, true, true, true]); },
   'zayıf görünen kurulum sadece not edilir, girişi engellemez': () => {
     const L = freshLearn(); for (let i = 0; i < 20; i++) learnFromClose(L, { coin: 'X' + i, dir: 'SHORT', R: i % 2 ? -1 : 0.1, pnl: 0, why: 'x', closedAt: T0 - 9 * HOUR, ctx: { v: 2, agree: 3, flow: 0, fng: 50, h4: 'with' } });
-    assert.ok(L.buckets['dir:SHORT'].weak); assert.equal(learnedGate(L, { coin: 'AAA', dir: 'SHORT', longs: 0, shorts: 3, charts: { '4H': { vote: 'SHORT' } } }, 0, { value: 50 }, T0), null); },
+    assert.ok(L.buckets['dir:SHORT'].weak); assert.equal(learnedGate(L, { coin: 'AAA', dir: 'SHORT', longs: 0, shorts: 3, charts: { '4H': { vote: 'SHORT' } } }, 0, { value: 50 }, T0), null);
+    const weak = R => { const K = freshLearn(); for (let i = 0; i < 5; i++) learnFromClose(K, { coin: 'X' + i, dir: 'SHORT', R, pnl: 0, why: 'x', closedAt: T0 - 9 * HOUR, ctx: { v: 2, agree: 3, flow: 0, fng: 50, h4: 'with' } }); return K.buckets['dir:SHORT'].weak; };
+    assert.deepEqual([weak(-0.2499), weak(-0.25)], [false, true], 'sınır yuvarlanmış ortalamayla karşılaştırılıyor'); },
 
   // ==== lasting writes of the state
   'ayda en çok ~1.560 kalıcı kayıt, her kontrolde işlem olsa bile': () => {
@@ -158,10 +160,19 @@ const tests = {
     assert.equal(st2.basket.fundT, clock.now); near(st2.basket.net - free.basket.net, want, 'sonuç', 0.001);
     const one = Object.entries(pos0).find(([, x]) => x.q > 0)[0], st3 = structuredClone(st); await bstep(st3, K, { prices: px, funding: pay.slice(1, 2).map(f => ({ ...f, c: one })) }); near(st3.basket.fund, -pos0[one].q * px[one] * 0.001, 'LONG öder'); assert.ok(st3.basket.fund < 0);
     next(K); clock.now = T0 + 39 * HOUR; const f0 = st2.basket.fund; await bstep(st2, K, { prices: px, funding: pay }); near(st2.basket.fund, f0, 'ikinci kez sayıldı'); },
-  'elde tutulan coinin mumları okunamazsa o gün ayar beklenir, satılmaz': async () => {
-    const { st, K } = await opened(), held = Object.keys(st.basket.pos)[0], other = Object.keys(K).find(c => !st.basket.pos[c]), q = st.basket.pos[held].q; for (const k of Object.values(K)) { k.push({ ...k[k.length - 1], t: DAY0 + DAY }); } clock.now = T0 + DAY;
-    await assert.rejects(bstep(st, K, { noCandles: [held] }), /günlük mumlar eksik/); assert.equal(st.basket.pos[held].q, q); assert.equal(st.basket.day, DAY0);
-    clock.now += 11 * MIN; await bstep(st, K, { noCandles: [other] }); assert.equal(st.basket.day, DAY0 + DAY); },
+  'elde tutulan coinin dünkü mumu yoksa 06:00\'ya kadar beklenir, satılmaz; sonra o coin olduğu gibi kalır, öbürleri ayarlanır': async () => {
+    const setup = async () => { const x = await opened(), held = Object.keys(x.st.basket.pos)[0], other = Object.keys(x.K).find(c => !x.st.basket.pos[c]); for (const k of Object.values(x.K)) k.push({ ...k[k.length - 1], t: DAY0 + DAY }); return { ...x, held, other, six: DAY0 + 2 * DAY + 6 * HOUR }; };
+    for (const [way, o] of [['okunamıyor', 'noCandles'], ['cevap bir gün eski', 'oldCandles']]) {   // the second: an answer, but without the closed day
+      const { st, K, held, other, six } = await setup(), was = structuredClone(st.basket.pos[held]);
+      clock.now = six - 1; await assert.rejects(bstep(st, K, { [o]: [held] }), /günlük mumlar eksik \(1\/40/, way); assert.deepEqual([st.basket.pos[held].q, st.basket.day], [was.q, DAY0], way);
+      const a = structuredClone(st); a.basket.tryAt = 0; clock.now = six; const n = a.basket.trades, px = { ...lastPx(K), [held]: was.m * 1.01 };
+      await bstep(a, K, { [o]: [held], prices: px });
+      assert.deepEqual([a.basket.pos[held].q, a.basket.pos[held].ref, a.basket.day], [was.q, was.m * 1.01, DAY0 + DAY], way); assert.ok(a.basket.trades > n, 'öbür coinler ayarlanmadı');
+      const f = structuredClone(st); f.basket.tryAt = 0; clock.now = six - 1; await bstep(f, K, { [o]: [other] }); assert.equal(f.basket.day, DAY0 + DAY, `${way}: elde olmayan coin beklemeyi gerektirmez`);
+    }
+    // no wait for a coin that is listed since today, or that has had no candle for days
+    const { st, K, held } = await setup(), free = Object.keys(K).filter(c => !st.basket.pos[c] && !st.basket.half.w[c]).slice(0, 3); assert.equal(free.length, 3); K.YENI = [{ ...K[held].at(-1), t: DAY0 + 2 * DAY, done: false }]; for (const c of free) K[c] = K[c].slice(0, -3);
+    clock.now = DAY0 + 2 * DAY + 10 * MIN; await bstep(st, K); assert.equal(st.basket.day, DAY0 + DAY); },
   'mumların %5\'inden fazlası eksikse ayar beklenir': async () => {
     const K = market(), c = Object.keys(K); clock.now = T0; const a = account(); await assert.rejects(bstep(a, K, { noCandles: c.slice(0, 3) }), /günlük mumlar eksik/); assert.deepEqual(a.basket.pos, {}); assert.equal(a.balance, 1000); const b = account(); await bstep(b, K, { noCandles: c.slice(0, 2) }); assert.ok(Object.keys(b.basket.pos).length > 10); },
   'başarısız ayar 10 dakika sonra yeniden denenir, daha önce değil': async () => {
@@ -177,7 +188,7 @@ const tests = {
     for (let d = 1; d <= 4; d++) { for (const k of Object.values(K)) k.push({ ...k[k.length - 1], t: DAY0 + d * DAY }); clock.now = DAY0 + (d + 1) * DAY + 7 * HOUR; await bstep(st, K, { noTaker: all }); const h = Object.fromEntries(Object.entries(st.basket.half.w).map(([c, x]) => [c, x[1]])); if (d <= 3) { assert.equal(st.basket.half.f, 0.5, `gün ${d}`); for (const c of Object.keys(h0)) near(h[c] || 0, h0[c], c, 1e-4); assert.equal(st.basket.half.day, DAY0); } else assert.equal(st.basket.half.f, 0); } },
   'küçük fark için alım satım yok, sıfıra inecek pozisyon kapanır': async () => {
     const { st, K, b, px } = await opened(), [x, y] = Object.keys(b.pos); clock.now = T0 + DAY; for (const k of Object.values(K)) k.push({ ...k[k.length - 1], t: DAY0 + DAY }); const T = basketTarget(K, DAY0 + DAY), eq = total(st, px), want = c => T.w[c] * 0.5 * eq / px[c];
-    for (const c of Object.keys(b.pos)) if (T.w[c]) b.pos[c].q = want(c); b.pos[x].q += 0.0009 * eq / px[x]; b.pos[y].q += 0.0012 * eq / px[y]; b.pos.ZZZ = { q: 0.0005 * eq, e: 1, o: T0, ref: 1, m: 1 }; const q = b.pos[x].q, n = b.trades, rest = Object.keys({ ...T.w, ...b.pos }).filter(c => c !== 'ZZZ' && (!T.w[c] || (!b.pos[c] && Math.abs(T.w[c] * 0.5) >= 0.001))).length; K.ZZZ = coinDays(5, { days: 5 }); await bstep(st, K, { prices: { ...px, ZZZ: 1 } });
+    for (const c of Object.keys(b.pos)) if (T.w[c]) b.pos[c].q = want(c); b.pos[x].q += 0.0009 * eq / px[x]; b.pos[y].q += 0.0012 * eq / px[y]; b.pos.ZZZ = { q: 0.0005 * eq, e: 1, o: T0, ref: 1, m: 1 }; const q = b.pos[x].q, n = b.trades, rest = Object.keys({ ...T.w, ...b.pos }).filter(c => c !== 'ZZZ' && (!T.w[c] || (!b.pos[c] && Math.abs(T.w[c] * 0.5) >= 0.001))).length; K.ZZZ = coinDays(5, { days: 5 }); K.ZZZ.push({ ...K.ZZZ.at(-1), t: DAY0 + DAY }); await bstep(st, K, { prices: { ...px, ZZZ: 1 } });
     assert.equal(b.pos[x].q, q); near(b.pos[y].q, want(y), 'büyük fark', 0.002); assert.equal(b.pos.ZZZ, undefined); assert.equal(b.trades, n + 2 + rest); },
   'altın ve sabit paralar sepete girmez': async () => { const K = market(); for (const c of C.BASKET.skip) K[c] = coinDays(7, { v: 1e12, drift: 0.05 }); const { st } = await opened(K); for (const c of ['XAUT', 'PAXG', 'USDC']) assert.equal(st.basket.pos[c], undefined, c); K.GOLD = coinDays(7, { v: 1e12, drift: 0.05 }); const r = await opened(K); assert.ok(r.b.pos.GOLD?.q > 0); },
   'yön değişen coinin giriş fiyatı ve zamanı yenilenir': async () => {
@@ -199,7 +210,7 @@ const tests = {
   'laboratuvar: korku dersi (contra)': () => { no(['flow1', 'contra'].sort((a, b) => NORMAL.indexOf(a) - NORMAL.indexOf(b)), { flow: 0 }, { fng: 15 }); no(['flow1'], { flow: 0 }, { fng: 16 }); no([], { flow: 1 }, { fng: 5 }); no(['contra', 'flow1', 'short5'], { flow: 0, dir: 'LONG' }, { fng: 85 }); no(['flow1', 'short5'], { flow: 0, dir: 'LONG' }, { fng: 84 }); no(['flow1'], { flow: 0 }, { fng: 90 }); },
   'laboratuvar: en hacimli 30': () => { no([], { vrank: 29 }); no(['top30'], { vrank: 30 }); },
   'laboratuvar: piyasa genişliği': () => { const br = x => ({ breadth: { LONG: 0.3, SHORT: x } }); no([], {}, br(0.049)); no(['brx', 'brx25', 'brup'], {}, br(0.05)); no(['brx', 'brx25', 'brup'], {}, br(0.199)); no([], {}, br(0.2)); no(['brx', 'brx25', 'short5', 'brup'].sort((a, b) => NORMAL.indexOf(a) - NORMAL.indexOf(b)), { dir: 'LONG' }, { breadth: { LONG: 0.1, SHORT: 0.3 } }); },
-  'laboratuvar: genişlik azalıyorsa (brup)': () => { const h = (x, ago = 4 * HOUR) => lab => { lab.brHist = [{ t: T0 - ago, LONG: 0, SHORT: x }]; }; no(['brup'], {}, {}, h(0.31)); no([], {}, {}, h(0.3)); no([], {}, {}, h(0.31, 4 * HOUR + 46 * MIN)); no(['brup'], {}, {}, h(0.31, 3 * HOUR + 15 * MIN)); no([], {}, { breadth: { LONG: 0, SHORT: 0.04 } }, h(0.31)); },
+  'laboratuvar: genişlik azalıyorsa (brup)': () => { const h = (x, ago = 4 * HOUR) => lab => { lab.brHist = [{ t: T0 - ago, LONG: 0, SHORT: x }]; }; no(['brup'], {}, {}, h(0.31)); no([], {}, {}, h(0.3)); no(['brup'], {}, {}, h(0.3001)); no(NORMAL.filter(x => x === 'brup' || x === 'short5'), { dir: 'LONG' }, {}, lab => { lab.brHist = [{ t: T0 - 4 * HOUR, LONG: 0.3001, SHORT: 0 }]; }); no([], {}, {}, h(0.31, 4 * HOUR + 46 * MIN)); no(['brup'], {}, {}, h(0.31, 3 * HOUR + 15 * MIN)); no([], {}, { breadth: { LONG: 0, SHORT: 0.04 } }, h(0.31)); },
   'laboratuvar: balinalar': () => { no(['whaleN'], { whale: 0.39 }); no(['whaleV', 'whaleN'], { whale: 0.4 }); no(['whaleN'], { whale: -0.19 }); no([], { whale: -0.2 }); no(['whaleN'], { whale: null }); no(['whaleV', 'whaleN', 'short5'], { dir: 'LONG', whale: -0.4 }); },
   'laboratuvar: kapanıştan sonra 30 dakika, stoptan sonra 6 saat sıkı şart': () => {
     no(NORMAL, {}, {}, lab => each(lab, b => { b.cooldown.AAA = T0 + 1; })); no([], {}, {}, lab => each(lab, b => { b.cooldown.AAA = T0; })); const rule = t => lab => each(lab, b => { b.stopRule['AAA:SHORT'] = t; });
@@ -244,6 +255,7 @@ const tests = {
     const day = lab => each(lab, b => { b.day = { d: '2026-12-20', eq: 1000, hit: false }; }), at = (eq, set) => { const lab = freshLab(T0); clock.now = T0; day(lab); each(lab, b => { b.balance = eq; b.eqH = [[T0 - 25 * HOUR, 2000]]; }); set?.(lab); return refused(lab, {}); }, free = ['nodl', 'w20', 'short5'], who = l => NORMAL.filter(x => !free.includes(x) && !l.includes(x));
     assert.deepEqual(at(980.1), []); assert.deepEqual(at(980), who(['x2', 'x3', 'lev', 'lev30'])); assert.deepEqual(at(960), who(['x3', 'lev30'])); assert.deepEqual(at(940), who(['lev30'])); assert.deepEqual(at(900), who([])); assert.deepEqual(at(1000, l => each(l, b => { b.day.hit = true; })), ['sticky']); const l = freshLab(T0); day(l); each(l, b => { b.balance = 900; b.day.hit = true; b.day.d = '2026-12-19'; }); assert.deepEqual(refused(l, {}), []); },
   'laboratuvar: w20 ve short5 koruması %3, sonra 24 saat yarım büyüklük': () => {
+    { const lab = freshLab(T0); clock.now = T0; each(lab, b => { b.balance = 1000.1234; }); lstep(lab, {}); assert.deepEqual([lab.books.w20.eqH.at(-1)[1], lab.books.ctrl.day.eq], [1000.1234, 1000.1234], 'zirve ya da gün başı yuvarlandı'); }
     const go = (hi, ago = HOUR) => { const lab = no([], {}, {}, l => each(l, b => { b.eqH = [[T0 - HOUR, 1000]]; })); clock.now = T0 + 15 * MIN; each(lab, b => { b.eqH = [[clock.now - ago, hi]]; }); lstep(lab, { prices: { AAA: 100, BBB: 100 }, rows: [row({ coin: 'BBB' })] }); return lab; };
     let l = go(1000 / 0.9705); assert.equal(l.books.w20.positions.length, 2); l = go(1000 / 0.9695); for (const id of ['w20', 'short5']) { assert.deepEqual(l.books[id].positions.map(p => p.coin), ['BBB']); assert.match(l.books[id].closed[0].why, /koruma/); assert.equal(l.books[id].pause, clock.now + DAY); near(l.books[id].positions[0].r * l.books[id].positions[0].qty0 / l.books[id].balance, (id === 'w20' ? 0.0025 : 0.01) / 2, 'yarım', 1e-6); } assert.equal(l.books.ctrl.positions.length, 2);
     l = go(2000, DAY + 1); assert.equal(l.books.w20.positions.length, 2); l = freshLab(T0); clock.now = T0; each(l, b => { b.pause = T0; }); lstep(l, { rows: [row()] }); assert.equal(risk(l.books.w20), 0.25); },

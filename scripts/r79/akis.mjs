@@ -27,11 +27,12 @@ async function rows(kind, sym, ym) {   // → [t, open, close, $ volume, $ bough
   memo.set(key, p); if (memo.size > 900) memo.delete(memo.keys().next().value); return p;
 }
 const months = (a, b) => { const o = []; for (let d = new Date(a); d.getTime() <= b;) { o.push(d.toISOString().slice(0, 7)); d = new Date(Date.UTC(d.getUTCFullYear(), d.getUTCMonth() + 1, 1)); } return o; }, n5 = x => +x.toPrecision(5);
-const sets = fs.readdirSync(root).filter(s => /^(h\d|bull|crash|luna|ftx|calm|aug|chop|oct)/.test(s) && (!only.length || only.includes(s))).sort(), jobs = sets.flatMap(s => fs.readdirSync(`${root}/${s}`).filter(f => f.endsWith('_15m.json')).map(f => [s, f.slice(0, -9)])).filter((_, i) => i % parts === part - 1);
+const sets = fs.readdirSync(root).filter(s => only.length ? only.includes(s) : /^(h\d|bull|crash|luna|ftx|calm|aug|chop|oct)[^.]*$/.test(s)).sort(), jobs = sets.flatMap(s => fs.readdirSync(`${root}/${s}`).filter(f => f.endsWith('_15m.json')).map(f => [s, f.slice(0, -9)])).filter((_, i) => i % parts === part - 1);
 let done = 0; const noSpot = {};
 async function one([set, coin]) {
   const out = `${root}/${set}/${coin}_flow.json`; if (fs.existsSync(out)) { done++; return; }
-  const k = JSON.parse(fs.readFileSync(`${root}/${set}/${coin}_15m.json`)), end = k.at(-1).t + 9e5, from = Math.floor((end - days * DAY - DAY) / H) * H, ms = months(from, end - 1);
+  const k = JSON.parse(fs.readFileSync(`${root}/${set}/${coin}_15m.json`)); if (!k.length) { done++; return; }   // not listed yet in that period
+  const end = k.at(-1).t + 9e5, from = Math.floor((end - days * DAY - DAY) / H) * H, ms = months(from, end - 1);
   const get = async (kind, sym) => (await Promise.all(ms.map(m => rows(kind, sym, m)))).flat().filter(r => r[0] >= from && r[0] < end);
   const fut = await get('futures/um', coin + 'USDT'), spot = await get('spot', coin.replace(/^1000+(?=[A-Z])/, '') + 'USDT'), hour = new Map();
   for (const [t, , , q, b] of fut) { const h = Math.floor(t / H) * H, x = hour.get(h) || { t: h, buy: 0, sell: 0, n: 0 }; x.buy += b; x.sell += q - b; x.n++; hour.set(h, x); }

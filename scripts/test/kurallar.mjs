@@ -115,8 +115,8 @@ export function kurallar({ M, C, lib, bad, replay, sell }) {
     if (sure && st.soft !== soft) bad('yarım büyüklük süresi yanlış', `${st.soft} / ${soft}, koruma ${iso(now.fire)}`);
 
     // 2. R of the trades closed in this check, and the numbers that follow from the last trades
-    for (const c of st.closed) { if (c.closedAt < T - DAY * 2) break; if (!was.pos.some(p => p.id === c.id)) continue; if (!near(rOf(c), c.R, 0.0061)) bad('R yanlış', `${c.id} bot ${c.R}, olması gereken ${rOf(c).toFixed(3)}`); }
-    const lastR = st.closed.slice(0, 2).map(rOf), mult = lastR.length === 2 && lastR.every(r => +r.toFixed(2) <= -0.8) ? 0.5 : 1;
+    for (const c of st.closed) { if (c.closedAt < T - DAY * 2) break; if (!was.pos.some(p => p.id === c.id)) continue; if (!near(rOf(c), c.R, 0.0011)) bad('R yanlış', `${c.id} bot ${c.R}, olması gereken ${rOf(c).toFixed(3)}`); }
+    const lastR = st.closed.slice(0, 2).map(rOf), mult = lastR.length === 2 && lastR.every(r => +r.toFixed(4) <= -0.8) ? 0.5 : 1;
     const lastN = st.closed.slice(0, C.EQ_FILTER.n), cold = lastN.length === C.EQ_FILTER.n && sum(lastN, c => c.R) < 0, room = cold ? Math.min(C.MAX_OPEN, C.EQ_FILTER.open) : C.MAX_OPEN;
     if (st.stats.trades !== st.stats.wins + st.stats.losses || (first && st.stats.trades !== trades.size)) bad('işlem sayısı tutmuyor', `${st.stats.trades} = ${st.stats.wins} + ${st.stats.losses}, gerçek ${trades.size}`);
     if (sure && st.maxNow !== room) bad('pozisyon sınırı yanlış', `${st.maxNow} / ${room}`);
@@ -124,7 +124,7 @@ export function kurallar({ M, C, lib, bad, replay, sell }) {
 
     // 3. which SHORT signals fit all rules now
     const lastClose = c => Math.max(0, ...[...trades.values()].filter(t => t.coin === c).map(t => t.closedAt));
-    const stopped = c => [...trades.values()].some(t => t.coin === c && t.dir === 'SHORT' && t.closedAt + 6 * HOUR > T && +rOf(t).toFixed(2) <= -0.8);
+    const stopped = c => [...trades.values()].some(t => t.coin === c && t.dir === 'SHORT' && t.closedAt + 6 * HOUR > T && +rOf(t).toFixed(4) <= -0.8);
     const judge = coin => {            // null = fits, else the first rule that is against it
       const row = rows.get(coin), at = tf => M.asked[coin + tf]; if (!row || !P(coin)) return 'veri yok';
       const k = { '5m': closed(coin, 5, at('5m')), '15m': closed(coin, 15, at('15m')), '1H': closed(coin, 60, at('1H')), '4H': closed(coin, 240, at('4H')) };

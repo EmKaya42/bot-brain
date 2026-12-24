@@ -146,6 +146,11 @@ export class Market {
     const t = +r[0], s = 0.47 + 0.06 * unit(`${this.seed}${coin}${Math.floor((t - this.shift) / DAY / 6)}`) + 0.01 * unit(`${this.seed}${coin}${t - this.shift}`);
     return [r[0], String(+r[7] * (1 - s)), String(+r[7] * s)];
   }
+  // all contracts of a coin in the five minutes from t on: every row differs, so a window of the wrong length gives another answer
+  taker5(coin, t) {
+    const k = t - this.shift, s = 0.3 + 0.28 * unit(`t${this.seed}${coin}${Math.floor(k / HOUR)}`) + 0.12 * unit(`t5${this.seed}${coin}${k}`), v = 1e5 * (0.5 + unit(`v5${this.seed}${coin}${k}`));
+    return { sell: v * (1 - s), buy: v * s };
+  }
   funding(coin, t) { return +((unit(`f${this.seed}${coin}${Math.floor((t - this.shift) / (8 * HOUR))}`) - 0.45) * 0.0004).toFixed(6); }
 
   async fetch(url) {
@@ -166,7 +171,7 @@ export class Market {
       if (p === '/market/candles' && !q.get('after')) this.asked[coin + q.get('bar')] = now;
       if (p === '/market/candles') return ok(this.candles(coin, q.get('bar'), Math.min(+q.get('limit') || 100, 300), +q.get('after') || 0));
       const five = Math.floor(now / (5 * MIN)) * 5 * MIN;
-      if (p === '/rubik/stat/taker-volume') return ok(note(coin, 'taker', Array.from({ length: 12 }, (_, i) => { const x = unit(`t${this.seed}${coin}${Math.floor((five - this.shift) / HOUR)}`) * 0.4 + 0.3; return [String(five - i * 5 * MIN), String(1e5 * (1 - x)), String(1e5 * x)]; })));
+      if (p === '/rubik/stat/taker-volume') return ok(note(coin, 'taker', Array.from({ length: 24 }, (_, i) => { const t = five - i * 5 * MIN, x = this.taker5(coin, t); return [String(t), String(x.sell), String(x.buy)]; })));
       if (p === '/rubik/stat/contracts/open-interest-volume') return ok(note(coin, 'oi', Array.from({ length: 20 }, (_, i) => [String(five - i * 5 * MIN), String(1e7 * (1 + 0.02 * unit(`o${this.seed}${coin}${Math.floor((five - i * 5 * MIN - this.shift) / HOUR)}`))), '1000'])));
       if (p === '/rubik/stat/contracts/long-short-account-ratio') return ok([[String(five), '1.2']]);
       if (p === '/public/funding-rate') return ok([{ instId: q.get('instId'), fundingRate: String(note(coin, 'fund', this.funding(coin, now))) }]);

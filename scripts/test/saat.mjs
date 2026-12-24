@@ -32,8 +32,8 @@ const save = (file, x, change) => { put('a', file, x); if (change) put('b', file
     save(`mum/${c}_funding.json`, times(t0, 8 * HOUR).map(t => ({ t, f: (R() - 0.45) * 0.0012 })), x => x.map(k => (k.t <= CUT ? k : { t: k.t, f: (Z() - 0.5) * 0.004 })));
     save(`mum/${c}_ovol.json`, h1.map(k => ({ t: k.t, c: k.c, v: k.v * k.c })), x => x.map(k => late(k, k.t + HOUR, CUT, 'c', 'v')));
     save(`mum/${c}_met.json`, h1.map(k => [k.t + HOUR, 1 + R(), 1e6 * (1 + R()), 1 + R(), (R() - 0.5) * 0.6]), x => x.map(k => late(k, k[0], CUT, 1, 2, 3, 4)));
-    save(`mum/${c}_flow.json`, { taker: h1.map(k => ({ t: k.t, buy: 1e6 * (0.7 + 0.6 * R()), sell: 1e6 * (0.7 + 0.6 * R()) })), oi: h1.map(k => ({ t: k.t, oi: 1e8 * (1 + 0.02 * R()) })), bin: rows(c, 15).map(k => ({ t: k.t, o: k.o, c: k.c, v: k.v, b: k.v * (0.35 + 0.3 * R()) })) },
-      x => ({ taker: x.taker.map(k => late(k, k.t + HOUR, CUT, 'buy', 'sell')), oi: x.oi.map(k => late(k, k.t, CUT, 'oi')), bin: x.bin.map(k => late(k, k.t + 15 * MIN, CUT, ...(k.t >= CUT ? ['o'] : []), 'c', 'v', 'b')) }));
+    save(`mum/${c}_flow.json`, { taker: h1.map(k => ({ t: k.t, buy: 1e6 * (0.7 + 0.6 * R()), sell: 1e6 * (0.7 + 0.6 * R()) })), ...(c === COINS[1] ? {} : { tk15: rows(c, 15).map(k => ({ t: k.t, buy: 3e5 * (0.6 + 0.8 * R()), sell: 3e5 * (0.6 + 0.8 * R()) })) }), oi: h1.map(k => ({ t: k.t, oi: 1e8 * (1 + 0.02 * R()) })), bin: rows(c, 15).map(k => ({ t: k.t, o: k.o, c: k.c, v: k.v, b: k.v * (0.35 + 0.3 * R()) })) },
+      x => ({ taker: x.taker.map(k => late(k, k.t + HOUR, CUT, 'buy', 'sell')), ...(x.tk15 ? { tk15: x.tk15.map(k => late(k, k.t + 15 * MIN, CUT, 'buy', 'sell')) } : {}), oi: x.oi.map(k => late(k, k.t, CUT, 'oi')), bin: x.bin.map(k => late(k, k.t + 15 * MIN, CUT, ...(k.t >= CUT ? ['o'] : []), 'c', 'v', 'b')) }));
   }
   save('fng.json', Array.from({ length: WARM + DAYS + 1 }, (_, i) => ({ t: t0 + i * DAY, v: Math.round(15 + 70 * R()) })), x => x.map(k => (k.t <= CUT ? k : { t: k.t, v: Math.round(100 * Z()) })));
 }
@@ -104,7 +104,8 @@ const MISTAKES = {
   'kapanmamış mumla grafik oyu': ['sinyal', ['PqD0'], 'backtest.mjs', 'n = firstAfter(k, T - TFMS[tf] + 1)', 'n = firstAfter(k, T + 1)'],
   'sonraki fonlama oranı': ['sinyal', ['PqD0'], 'backtest.mjs', 'for (const x of fund[coin]) { if (x.t > T) break; v = x.f; }', 'for (const x of fund[coin]) { v = x.f; if (x.t > T) break; }'],
   'bitmemiş saatin hacmi': ['sinyal', [withOpt('vol.')], 'backtest.mjs', 'if (k[mid].t + 3.6e6 <= T) lo = mid + 1', 'if (k[mid].t <= T) lo = mid + 1'],
-  'bitmemiş saatin para akışı': ['sinyal', ['PqD0'], 'backtest.mjs', 'const i = lastBefore(F.taker, T, 3.6e6);', 'const i = lastBefore(F.taker, T, 0);'],
+  'bitmemiş saatin para akışı': ['sinyal', ['Pqs20gsm60'], 'backtest.mjs', 'lastBefore(F.taker, T, 3.6e6);', 'lastBefore(F.taker, T, 0);'],
+  'bitmemiş çeyrek saatin para akışı': ['sinyal', ['PqD0'], 'backtest.mjs', 'lastBefore(F.tk15, T, 9e5)', 'lastBefore(F.tk15, T, 0)'],
   'yarınki korku endeksi': ['sinyal', [withOpt('fear')], 'backtest.mjs', 'const fngAt = T => { let v = null; for (const x of FNG) { if (x.t > T) break; v = x.v; } return v; };', 'const fngAt = T => fund.BTC.find(x => x.t > T)?.f ?? null;'],
   'coinleri dönem sonundaki sonuca göre seçmek': ['sinyal', ['PqD0'], 'backtest.mjs', "  for (let T0 = from; T0 + late <= to; T0 += TFMS['15m']) {\n", "  const ret = c => data[c + '5m'].at(-1).c / data[c + '5m'].at(-800).c; COINS.sort((a, b) => ret(a) - ret(b)); COINS.length = 4;\n  for (let T0 = from; T0 + late <= to; T0 += TFMS['15m']) {\n", 'gelecek'],
   'trend testinde kapanmamış 4 saatlik mum': ['trend', ['D'], 'trend-backtest.mjs', 'const sg = sigs[c] || signal(V, k, end);', 'const sg = sigs[c] || signal(V, k, Math.min(end + 1, k.length));'],

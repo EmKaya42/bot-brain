@@ -1632,3 +1632,22 @@ Soru, dünya taramasından ("canlı ile test aynı kararı vermeli", AutoQuant).
 4. *Bekleme süresi:* kontrolün kapattığı coin (sinyal döndü, haber, koruma) için 30 dakika, kapanışın yazıldığı andan sayılıyordu; birkaç saniye farkla bir sonraki uygun kontrol kaçıyor, bekleme 45 dakika oluyordu.
 
 Test bilerek konan 17 hatayla denendi (canlıya 13, geçmiş testine 4): 14'ünü bu test yakalıyor. Kaçan üçünü (yuvarlama, eşit puan sırası, bekleme süresi) elle kurulmuş testler yakalıyor (`veri`, `sahne`); üçü de eski kodla kırmızı.
+
+**Düzeltilmiş hesapla 43 dönem (`bt/r78f`), kararlar önceden yazılan kurala göre**
+- Sinyal tarafı (araştırma büyüklüğünde, % puan): ort +2,9, 24 dönem kârda, düşüş 10,5. Bütün bot (0,7 × sinyal + 0,5 × sepet): **ort +4,4, 31/43 kârda, düşüş ort 7,2 / en büyük 11,3** (düzeltmeden önce +5,2 / 35 / 7,1 yazıyordum).
+- Çıkış ayarları yeniden denendi: hedef 2R −0,4 · 2,5R −0,8 (t −2,5) · 4R +0,8 (t 1,6) · hedefsiz +1,2 (t 1,9) · yarım satış yok +0,9 (t 1,5) · üçte bir +0,3 · iz 1 / 2 / 2,5 ATR +0,5 / −0,6 / −0,3. Hiçbiri t ≥ 3 değil → değişiklik yok.
+- Seçim: canlının eski sırası ve 12 sorgu sınırı fark etmiyor (+0,3 / 0,0). Karışım: 0,7 + 0,65 sepet +0,7 puan (t 3,7) ama düşüşü büyütüyor (7,8) → 0,7 + 0,5 kalır.
+- Kontrolün 10 dakika gecikmesi: girişler 10 dakika geç olunca +2,9 yerine +1,6 (t −1,5), ama dönemlerin sadece %58'inde kötü (şart %60 idi) → saatler değişmedi (:10, :25, :40, :55).
+
+## Araştırma 79: para akışı kuralı uzun geçmişte (24 Ara) → KURAL KALIYOR, test canlının penceresine geçti
+Eksik: canlı bot her SHORT'tan önce para akışına bakıyor (toplam oy < 0 ise açmıyor), ama 43 dönemin 39'unda testte bu veri yoktu; kural neredeyse hiç ölçülmemişti. Üstelik canlı son 30 dakikaya, test son tam saate bakıyordu; gerçek veride (48 coin, 6 saat) iki pencerenin oyu sadece %50 aynı, SHORT izni %64 aynı. Binance arşivinden 2.160 coin-dönem için 15 dakikalık alıcı/satıcı, açık pozisyon ve spot verisi indirildi (`scripts/r79/akis.mjs`).
+- 30 dakikalık kural ↔ kuralsız: **+0,6 puan** (t 1,4; 24/43 iyi; işlem 396 ↔ 405). Son tam saatle +0,1. 30 dakika ↔ tam saat +0,5 (t 1,1).
+- Parçalar tek tek çıkarılınca +0,1…+0,6, yani hiçbiri tek başına belirleyici değil.
+- Karar (önceden yazılı): zararlı değil → kural kalır; ama işe yaradığı da kanıtlanmadı. Geçmiş testi 15 dakikalık veri olan yerde artık canlı gibi son 30 dakikayı okur; yeni taban `Pqs20gs`, bütün dönemlerde (`JOBS=r39/jobs_p.txt`). Akışsız `Nq…` varyantları aynen kaldı.
+- **Bugünkü botun en yakın ölçüsü:** 0,7 + 0,5 = ort **+4,9**, orta +4,7, **31/43 kârda**, düşüş 7,1 / 11,1, en kötü gün −3,5. Kontrollerin gecikmesi ~1 puan götürebilir: 55 günde +%4…5 de. 959 $'dan 30/60/90 günde 1.000 $ üstü: %44 / 60 / 69 (`mc.py`).
+- Yolda çıkan kendi hatam: yeni akış dosyaları klasöre girince eski *akışsız* varyantların sırası da sessizce değişti (`noFlow` ile kapatıldı, eski sayı yeniden üretildi).
+
+**Aynı gece bulunan üç açık (hepsi testli, eski kodla kırmızı)**
+- *Yuvarlama yine:* eşlik testinin uydurma akışına beş dakikada bir değişen satırlar koyunca koruma canlıda testten 30 dakika önce çalıştı. Nedeni: 24 saatlik zirve kuruşa yuvarlanıyor (1.004,9354 → 1.004,94), düşüş sınırı aşmış görünüyordu. Dün para akışında düzelttiğim hatanın eşi; o zaman bütün repoda aramamıştım. Şimdi arandı: zirve, gün başı, açık kazanç, işlemin R'si (−0,8 ve "son 40 işlem" sınırları), piyasa genişliği, BTC gidişi, balina farkı, zayıf kurulum ortalaması → hepsi yuvarlanmadan saklanıyor (`sahne`: "karar sayıları yuvarlanmadan saklanır"). Etkisi kuruş düzeyindeydi.
+- *Sepet:* elde tutulan coinin dünkü mumu borsadan geç gelirse coin listeden düşüyor, sebepsiz satılıyordu. Artık 06:00 UTC'ye kadar beklenir, sonra o coin olduğu gibi kalır, diğerleri ayarlanır.
+- *Testin penceresi:* geleceği okuma denetimi yeni 15 dakikalık veriyi de kapsıyor (bilerek konan hatayı yakalıyor). Eşlik testi artık yanlış pencereyi (25 ya da 60 dakika), yuvarlamayı ve 0,0001R'lik farkı görüyor. Bilinen fark: açık pozisyon testte tam saatlerde, canlıda son 60 dakikada ölçülüyor.

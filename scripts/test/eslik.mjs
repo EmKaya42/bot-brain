@@ -2,6 +2,7 @@
 // Here both see the same made-up market for some days: the real engine asks the exchange (piyasa.mjs) every 15 minutes, the test reads the same candles
 // and money flow from files. With the settings of lib/config.js (variant `canli`) they must open and close the same trades, at the same prices.
 // Left out on purpose, because the test cannot know them: news, stray last prices, the basket, the volume limit, the limit of money-flow requests per check.
+// Known and hidden here: the past has open interest only at full hours, the live bot compares with 60 minutes ago; so in this market it changes at full hours only.
 // usage: node scripts/test/eslik.mjs [part of a name] · V=1 prints what was compared · LIB=<another lib folder> · TEST=<another backtest.mjs>
 import { spawnSync } from 'node:child_process';
 import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
@@ -40,7 +41,9 @@ function save(M, dir, seed) {
       const a = M.tf(c, m), x = []; for (let j = 0; j < a.o.length; j++) { const t = M.start + j * m * MIN; if (t >= from && t + m * MIN <= end) x.push({ t, o: a.o[j], h: a.h[j], l: a.l[j], c: a.c[j], v: a.v[j] }); } put(c, k, x);
     }
     const hours = Array.from({ length: DAYS * 24 + 4 }, (_, i) => T0 + (i - 3) * HOUR), h = t => Math.floor(t / HOUR), q = M.tf(c, 15), at = t => Math.round((t - M.start) / M15);
-    put(c, 'flow', { taker: hours.map(t => { const s = U('t', c, h(t)) * 0.4 + 0.3; return { t: t - HOUR, sell: 1e5 * (1 - s), buy: 1e5 * s }; }), oi: hours.map(t => ({ t, oi: 1e7 * (1 + 0.02 * U('o', c, h(t))) })),
+    // buyers and sellers: the exchange's newest row is the running one, so a check on the quarter hour sees the rows t … t − 25 min; here they stand as the two quarters before it
+    const sum = (from, n) => Array.from({ length: n }, (_, i) => M.taker5(c, from + (i + 1) * 5 * MIN)).reduce((a, x) => ({ sell: a.sell + x.sell, buy: a.buy + x.buy }));
+    put(c, 'flow', { taker: hours.map(t => ({ t: t - HOUR, ...sum(t - HOUR, 12) })), tk15: Array.from({ length: DAYS * 96 + 8 }, (_, i) => T0 + (i - 8) * M15).map(t => ({ t, ...sum(t, 3) })), oi: hours.map(t => ({ t, oi: 1e7 * (1 + 0.02 * U('o', c, h(t))) })),
       bin: CORE.includes(c) ? Array.from({ length: DAYS * 96 + 8 }, (_, i) => T0 + (i - 8) * M15).map(t => ({ t, v: 1000, b: 1000 * (0.35 + 0.3 * U('b', c, t)), o: q.o[at(t)], c: q.c[at(t)] })) : [] });
     put(c, 'funding', Array.from({ length: DAYS * 3 + 4 }, (_, i) => T0 + (i - 3) * 8 * HOUR).map(t => ({ t, f: M.funding(c, t) })));
   }
@@ -59,7 +62,7 @@ const test = (seed, { set, env = {}, least = 25, guards = 0 } = {}) => () => {
     for (const [k, x] of A) {
       const y = B.get(k); if (!y) { bad.push(`${k}: testte yok (canlıda ${kind(x.why)}, ${x.R}R)`); continue; }
       if (kind(x.why) !== kind(y.why) || Math.abs(x.z - y.t) > MIN) bad.push(`${k}: çıkış ${kind(x.why)} ${iso(x.z)} ↔ ${kind(y.why)} ${iso(y.t)}`);
-      if (Math.abs(x.R - y.R) > 0.0051 || Math.abs(x.entry / y.entry - 1) > 1e-9) bad.push(`${k}: ${x.R}R @${x.entry} ↔ ${y.R.toFixed(3)}R @${y.entry}`);
+      if (Math.abs(x.R - y.R) > 1e-4 || Math.abs(x.entry / y.entry - 1) > 1e-9) bad.push(`${k}: ${x.R}R @${x.entry} ↔ ${y.R.toFixed(3)}R @${y.entry}`);
       if (Math.abs(x.size / (y.qty * y.entry) - 1) > 2e-3) bad.push(`${k}: büyüklük ${x.size.toFixed(3)} ↔ ${(y.qty * y.entry).toFixed(3)}`);
     }
     for (const [k, x] of A) { const y = B.get(k); if (y && Math.abs(x.pnl - y.pnl) > 0.006 + 2e-3 * Math.abs(y.pnl)) bad.push(`${k}: kazanç ${x.pnl} $ ↔ ${y.pnl.toFixed(3)} $`); }

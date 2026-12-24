@@ -19,7 +19,7 @@ const watch = (o, known, what, open = []) => {   // open: the fields that are kn
 };
 const RULES = {   // what the backtests' files hold, and when it could be known
   funding: j => j.map(r => watch(r, r.t, 'fonlama')), ovol: j => j.map(r => watch(r, r.t + H, 'hacim')),
-  flow: j => ({ ...j, taker: (j.taker || []).map(r => watch(r, r.t + H, 'alıcı/satıcı')), bin: (j.bin || []).map(r => watch(r, r.t + 9e5, 'spot', ['o'])), oi: (j.oi || []).map(r => watch(r, r.t, 'açık pozisyon')) }),
+  flow: j => ({ ...j, taker: (j.taker || []).map(r => watch(r, r.t + H, 'alıcı/satıcı')), ...(j.tk15 ? { tk15: j.tk15.map(r => watch(r, r.t + 9e5, 'alıcı/satıcı 15m')) } : {}), bin: (j.bin || []).map(r => watch(r, r.t + 9e5, 'spot', ['o'])), oi: (j.oi || []).map(r => watch(r, r.t, 'açık pozisyon')) }),
   met: j => j.map(r => { const o = [r[0]]; for (let i = 1; i < r.length; i++) { const v = r[i]; Object.defineProperty(o, i, { enumerable: true, get() { seen(r[0], `oran[${i}]`, r[0]); return v; } }); } return o; }),
 };
 const candles = (rows, kind) => rows.map(r => watch(r, r.t + SPAN[kind], 'mum ' + kind, ['o']));

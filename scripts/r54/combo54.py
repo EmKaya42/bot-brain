@@ -14,11 +14,14 @@ def r4of(p,W,cost=COST):   # W[d] = target at the end of day d; return of every 
             i=6*(d+1)+b; g=(w0*(np.where(np.isfinite(C[i,j]),C[i,j],base)/base-1)).sum(); fu=(w0*np.nan_to_num(p.F4[i,j])).sum(); c+=fu; e=1+g-c; out[i]=e/last-1; last=e
         prev=np.zeros(p.N); prev[j]=w0*(C[6*(d+1)+5,j]/base)/e
     return out
-def curves(var='s20gs'):   # [(set, off, times, returns)] 4-hourly
-    out=[]
+def curves(var=None):   # [(set, off, times, returns)] 4-hourly
+    # CURVES=<folder under bt>:<variant with prefix>: which measurement to read. r79:Pqs20gsm30 = the live rules (corrected half close, money flow of the last 30
+    # minutes; Research 78, 79). The older ones (r78f:, r52: …) had no money flow in 39 of the 43 periods, and before r78f they were about one point per period too good.
+    out=[]; dir_,full=(os.environ.get('CURVES') or 'r79:Pqs20gsm30').split(':') if var is None else ('r52','')
+    var=var or 's20gs'
     for l in open(f'{R}/jobs_n.txt'):
         S,o,D,F,V,T,E=l.split(); s=os.path.basename(S)
-        for f in (f'{BT}/r52/eq/{s}_{o}_{V}{var}.json',f'{BT}/r53c/eq/{s}_{o}_{V}{var}.json',f'{BT}/r53b/eq/{s}_{o}_{V}{var}.json'):
+        for f in (f"{BT}/{dir_}/eq/{s}_{o}_{full or V+var}.json",f'{BT}/r52/eq/{s}_{o}_{V}{var}.json',f'{BT}/r53c/eq/{s}_{o}_{V}{var}.json',f'{BT}/r53b/eq/{s}_{o}_{V}{var}.json'):
             if os.path.exists(f): break
         c=dict(json.load(open(f))); t=np.array(sorted(x for x in c if x%H4==0)); e=np.array([c[x] for x in t])/1000; out.append((s,o,t[1:],e[1:]/e[:-1]-1))
     return out

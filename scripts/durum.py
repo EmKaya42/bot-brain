@@ -11,7 +11,7 @@ print(f"kontrol {ts(s['lastTick'])} ({(now - s['lastTick']) / 6e4:.0f} dk önce)
 print(f"hesap {s.get('equity')} · bakiye {s['balance']:.2f} · kapanan {s['stats'].get('trades')} (kazanan {s['stats'].get('wins')}) · yarım büyüklük bitişi {ts(s.get('pauseUntil'))} · soft {s.get('soft')} · en fazla {s.get('maxNow')} pozisyon")
 print('ayar', {k: c.get(k) for k in ('risk', 'maxOpen', 'noLong', 'dayLoss', 'gb', 'basket')})
 for p in s.get('positions', []):
-    print(f"  açık {p['coin']} {p['dir']} · {p.get('notional', 0):.0f}$ · giriş {p['entry']:.6g} stop {p.get('sl') or 0:.6g} · K/Z {p.get('upnl')} · {ts(p.get('openedAt') or p.get('opened') or p.get('t'))}")
+    print(f"  açık {p['coin']} {p['dir']} · {p.get('notional', 0):.0f}$ · giriş {p['entry']:.6g} stop {p.get('sl') or 0:.6g} · K/Z {p.get('upnl') or 0:+.2f} · {ts(p.get('openedAt') or p.get('opened') or p.get('t'))}")
 b = s.get('basket')
 if b:
     side = {1: [], -1: []}

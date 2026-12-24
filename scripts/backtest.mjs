@@ -34,27 +34,31 @@ const fundAt = (coin, T) => { let v = null; for (const x of fund[coin]) { if (x.
 const FNG = process.env.FNG ? JSON.parse(fs.readFileSync(process.env.FNG)) : [];
 const fngAt = T => { let v = null; for (const x of FNG) { if (x.t > T) break; v = x.v; } return v; };
 // Money flow history (scripts: fetchFlow): OKX 1H taker volume + open interest, Binance spot 15m taker-buy share.
-// Same vote as the live flowScore (engine.js), on the last closed hour instead of the last 30 minutes.
+// Same vote as the live flowScore (engine.js). Buyers/sellers: the last 30 minutes as in the live bot where the file has 15-minute rows (tk15, scripts/r79/akis.mjs),
+// otherwise (the old OKX sets) or with S.flow.m = 60 the last closed hour. S.flow.skip leaves one part out (tk, bn, oi or fr); S.noFlow: the data is not looked at at all.
 const flowData = {};
 for (const coin of COINS) { try { flowData[coin] = JSON.parse(fs.readFileSync(`${dir}/${coin}_flow.json`)); } catch { flowData[coin] = null; } }
 const lastBefore = (arr, T, span) => { let lo = 0, hi = arr.length; while (lo < hi) { const m = (lo + hi) >> 1; if (arr[m].t + span <= T) lo = m + 1; else hi = m; } return lo - 1; };
 let flowParts = null;   // Research 8b: the last flowAt() call's parts (taker, binance buy share, OI, funding), each -1..+1
-function flowAt(coin, dir, T) {
+function flowAt(coin, dir, T, o = {}) {
   const F = flowData[coin]; flowParts = null; if (!F) return null;
   const d = dir === 'LONG' ? 1 : -1; let s = 0, n = 0; const P = (flowParts = { tk: 0, bn: 0, oi: 0, fr: 0 });
-  const i = lastBefore(F.taker, T, 3.6e6);
-  if (i >= 0) { const x = F.taker[i], r = x.buy / (x.sell || 1); P.tk = d * (r > 1.08 ? 1 : r < 0.92 ? -1 : 0); s += P.tk; n++; }
+  const half = o.m !== 60 && F.tk15, i = half ? lastBefore(F.tk15, T, 9e5) : lastBefore(F.taker, T, 3.6e6);
+  if (i >= (half ? 1 : 0)) {
+    const x = half ? { buy: F.tk15[i].buy + F.tk15[i - 1].buy, sell: F.tk15[i].sell + F.tk15[i - 1].sell } : F.taker[i], r = x.buy / (x.sell || 1);
+    if (o.skip !== 'tk') P.tk = d * (r > 1.08 ? 1 : r < 0.92 ? -1 : 0); s += P.tk; n++;
+  }
   const j = lastBefore(F.bin, T, 9e5);
   let binChg = null;
   if (j >= 3) {
     const k = F.bin.slice(j - 3, j + 1), vol = k.reduce((a, x) => a + x.v, 0), buy = k.reduce((a, x) => a + x.b, 0), bb = buy / (vol || 1);
-    P.bn = d * (bb > 0.55 ? 1 : bb < 0.45 ? -1 : 0); s += P.bn; n++;
+    if (o.skip !== 'bn') P.bn = d * (bb > 0.55 ? 1 : bb < 0.45 ? -1 : 0); s += P.bn; n++;
     binChg = (k[3].c - k[0].o) / k[0].o * 100;
   }
-  const o = lastBefore(F.oi, T, 0);
-  if (o >= 1 && binChg != null) { const chg = (F.oi[o].oi - F.oi[o - 1].oi) / F.oi[o - 1].oi * 100; if (Math.abs(chg) > 0.3 && chg > 0) { P.oi = d * Math.sign(binChg); s += P.oi; } }
+  const q = lastBefore(F.oi, T, 0);
+  if (q >= 1 && binChg != null && o.skip !== 'oi') { const chg = (F.oi[q].oi - F.oi[q - 1].oi) / F.oi[q - 1].oi * 100; if (Math.abs(chg) > 0.3 && chg > 0) { P.oi = d * Math.sign(binChg); s += P.oi; } }
   const fr = fundAt(coin, T);
-  if (fr != null) { P.fr = d * (fr > 0.0005 ? -1 : fr < -0.0005 ? 1 : 0); s += P.fr; }
+  if (fr != null && o.skip !== 'fr') { P.fr = d * (fr > 0.0005 ? -1 : fr < -0.0005 ? 1 : 0); s += P.fr; }
   return n ? s : null;
 }
 const fundAvg = (coin, T, n = 21) => { const xs = fund[coin].filter(x => x.t <= T).slice(-n); return xs.length >= 6 ? xs.reduce((a, x) => a + x.f, 0) / xs.length : null; };
@@ -486,7 +490,7 @@ function run(S, { from, to }) {
     const brD = d => br4 ? br[d] - br4[d] : null;
     // Research 34: S.qSort = the live order: quality = charts that agree + money-flow score (lib/learn.js quality), ties by 24h volume;
     // S.volSort = charts that agree, ties by 24h volume (no flow). Both are deterministic, so seeds do not change them.
-    const qOf = r => (r.q ??= quality(Math.max(r.longs, r.shorts), flowAt(r.coin, r.dir, T) ?? 0));
+    const qOf = r => (r.q ??= quality(Math.max(r.longs, r.shorts), (S.noFlow ? null : flowAt(r.coin, r.dir, T, S.flow)) ?? 0));
     const volOf = r => (r.v24 ??= usdVol(r.coin, T, 24));
     const dcEntries = () => {
       if (!D || T0 % H4 !== 0 || (pauseUntil > T && !S.gb?.risk)) return;
@@ -574,7 +578,7 @@ function run(S, { from, to }) {
       const agree = Math.max(r.longs, r.shorts);
       let flow = null;
       if (S.flow) {
-        flow = flowAt(r.coin, r.dir, T);
+        flow = flowAt(r.coin, r.dir, T, S.flow);
         if (flow == null) { if (S.flow.need) continue; flow = 0; }
         if (S.flowNoBin && flowParts) flow -= flowParts.bn;            // Research 8b: score without the Binance spot buy share
         if (S.flowBinInv && flowParts) flow -= 2 * flowParts.bn;       // ... or with it counted against
@@ -822,7 +826,8 @@ function run(S, { from, to }) {
   for (const [pre, b] of [['P', V.P], ['Pq', V.Pq]]) { V[`${pre}tp25`] = { ...b, tpR: 2.5 }; V[`${pre}n30`] = { ...b, vol: { n: 30 } }; }
   // Research 35: the same at 2% risk (day limit 4%, same 3%/24h guard), and the no-flow versions for the old sets d4, d5, d90 (N = n7t15)
   V.P2 = { ...V.P, risk: 0.02, dayLoss: 0.04 }; V.P2q = { ...V.Pq, risk: 0.02, dayLoss: 0.04 };
-  V.Nq = { ...V.n7t15, risk: 0.01, dayLoss: 0.02, gb: { pct: 0.03, h: 24 }, qSort: true }; V.N2q = { ...V.Nq, risk: 0.02, dayLoss: 0.04 };
+  V.Nq = { ...V.n7t15, risk: 0.01, dayLoss: 0.02, gb: { pct: 0.03, h: 24 }, qSort: true, noFlow: true };   // noFlow: also not for the order, since the long-history sets have flow files too (Research 79)
+  V.N2q = { ...V.Nq, risk: 0.02, dayLoss: 0.04 };
   // ... and 2% risk with the guard scaled up (4/5/6% below the 24h high), since at 2% the 3% guard fires about twice as often
   for (const x of [4, 5, 6]) { V[`P2q${x}`] = { ...V.P2q, gb: { pct: x / 100, h: 24 } }; V[`N2q${x}`] = { ...V.N2q, gb: { pct: x / 100, h: 24 } }; }
   V.P2g4 = { ...V.P2, gb: { pct: 0.04, h: 24 } };   // seeded 2% with the 4% guard
@@ -912,6 +917,10 @@ function run(S, { from, to }) {
     for (const m of [5, 10, 14]) V[`${pre}s20gsL${m}`] = { ...V[`${pre}s20gs`], late: m };
     for (const [k, o] of [['S', { score: true }], ['M', { max: 12 }], ['SM', { score: true, max: 12 }]]) V[`${pre}s20gs${k}`] = { ...V[`${pre}s20gs`], sel: o };
     for (const [k, o] of [['tp2', { tpR: 2 }], ['tp25', { tpR: 2.5 }], ['tp4', { tpR: 4 }], ['tp0', { tpR: 99 }], ['pf0', { partialFrac: 0 }], ['pf3', { partialFrac: 1 / 3 }], ['tr1', { trailAtr: 1 }], ['tr2', { trailAtr: 2 }], ['tr25', { trailAtr: 2.5 }]]) V[`${pre}s20gs${k}`] = { ...V[`${pre}s20gs`], ...o };
+    // Research 79: the money-flow rule with the live bot's 30-minute window (m30, since then the same as Pqs20gs), with the last full hour (m60; in the folder r79
+    // this was called s20gs), each part left out (x…), and the bot without the rule and its data (nf)
+    if (pre === 'Pq') { const f = V.Pqs20gs.flow; for (const m of [30, 60]) V[`Pqs20gsm${m}`] = { ...V.Pqs20gs, flow: { ...f, m } }; for (const k of ['tk', 'bn', 'oi', 'fr']) V[`Pqs20gsx${k}`] = { ...V.Pqs20gs, flow: { ...f, m: 30, skip: k } }; }
+    if (pre === 'Nq') V.Pqs20gsnf = V.Nqs20gs;
     for (const m of ['C', 'Z', 'B']) for (let i = 1; i <= 20; i++) V[`${pre}s20gs${m}${i}`] = { ...V[`${pre}s20gs`], rnd: { mode: m, seed: i, key: `${pre}s20gs` } };   // Research 68
     V[`${pre}s20cw`] = { ...s20, ls: { w: [0.5, 1, 1.5] }, tk: { h: 4, w: [1.6, 1.2, 0.5], x: 0.94 } };
     V[`${pre}s20cwl`] = { ...s20, ls: { w: [0.7, 1, 1.3] }, tk: { h: 4, w: [1.3, 1.1, 0.75] } };
