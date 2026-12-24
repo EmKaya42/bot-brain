@@ -416,7 +416,7 @@ function news(m) {
   $('news').innerHTML = m.news.length ? m.news.map(a => `<a href="${esc(a.link)}" target="_blank" rel="noopener"><div class="tt"><span class="sc ${a.score > 0 ? 'p' : a.score < 0 ? 'n' : ''}">${a.score > 0 ? '+' : ''}${a.score}</span>${esc(a.title)}</div><div class="mt">${esc(a.src || '')} · ${ago(a.t)}${a.stocks?.length ? ' · ' + a.stocks.map(esc).join(', ') : ''}</div></a>`).join('') : '<div class="empty">haber yok</div>';
 }
 function log(m) {
-  $('log').innerHTML = [...m.log].reverse().map(l => `<div><span class="t">${dt(l.t)}</span><span class="lt ${l.type}">${l.type === 'BUY' ? 'AL' : l.type === 'SELL' ? 'SAT' : l.type === 'REBAL' ? 'SEÇİM' : l.type === 'NEWS' ? 'HABER' : l.type === 'ERR' ? 'HATA' : l.type === 'SKIP' ? 'ATLA' : 'SİSTEM'}</span>${l.s ? `<b class="mono">${esc(l.s)}</b> ` : ''}${esc(l.msg)}</div>`).join('');
+  $('log').innerHTML = [...m.log].reverse().map(l => `<div><span class="t">${dt(l.t)}</span><span class="lt ${l.type}">${l.type === 'BUY' ? 'AL' : l.type === 'SELL' ? 'SAT' : l.type === 'REBAL' ? 'SEÇİM' : l.type === 'NEWS' ? 'HABER' : l.type === 'ERR' ? 'HATA' : l.type === 'SKIP' ? 'ATLA' : l.type === 'SPLIT' ? 'BÖLÜNME' : l.type === 'DIV' ? 'TEMETTÜ' : 'SİSTEM'}</span>${l.s ? `<b class="mono">${esc(l.s)}</b> ` : ''}${esc(l.msg)}</div>`).join('');
 }
 function closed(m) {
   const c = m.closed;
@@ -427,7 +427,7 @@ function how(m) {
   <p style="margin-top:6px"><b>Neden bu kural:</b> 4 yıllık günlük veriyle test edildi (2022-12 → 2026-12). ${esc(m.rule.test)}. Son 6 ayda endeksten güçlü giden hisselerin bir süre daha güçlü gitme eğilimi (momentum) borsalarda uzun yıllardır görülen bir etkidir. Kısa vadeli al-sat iki borsada da endeksin gerisinde kaldı.</p>
   <p style="margin-top:6px"><b>Ne yapamaz:</b> Bir hissenin "ne zaman" yükseleceğini kimse bilemez. "Yükseliş sinyali fiyatı", grafiğin yukarı döndüğünü gösterecek seviyedir; garanti değildir. Test listeleri bugünün büyük şirketleri olduğu için geçmiş sonuçlar olduğundan iyi görünür (hayatta kalan yanılgısı). Haber puanı kelime sayar, bağlamı anlamaz. Para akışı borsanın gerçek alıcı/satıcı verisi değil, fiyat ve hacimden tahmindir. Fiyatlar Yahoo'dan ve BIST için ~15 dk gecikmelidir. Bu panel eğitim amaçlıdır, yatırım tavsiyesi değildir.</p>`;
 }
-load(); setInterval(load, 5 * 60_000);
+load(); setInterval(() => { if (!document.hidden) load(); }, 5 * 60_000);
 addEventListener('resize', () => D && chart(D.markets[mk]));
 </script>
 </body>

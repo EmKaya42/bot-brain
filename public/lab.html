@@ -119,7 +119,8 @@ async function load() {
   try { const r = await fetch('/api/state?tick=0', {cache: 'no-store'}); render(await r.json()); }
   catch (e) { $('upd').textContent = 'bağlantı hatası'; }
 }
-load(); setInterval(load, 60_000);
+load(); setInterval(() => { if (!document.hidden) load(); }, 60_000);
+document.addEventListener('visibilitychange', () => { if (!document.hidden) load(); });
 </script>
 </body>
 </html>

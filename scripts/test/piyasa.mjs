@@ -9,21 +9,22 @@ export const clock = { now: 0 };
 export function fakeTime(t0) {
   clock.now = t0;
   Date.now = () => Math.round(clock.now);
-  let timers = [], limits = [], id = 0, due = false;
+  let timers = [], limits = [], id = 0, due = false;      // limits: in the order they run out
   const first = l => l.reduce((a, b) => (b.at < a.at || (b.at === a.at && b.id < a.id) ? b : a));
   const plan = () => { if (!due && timers.length) { due = true; soon(next); } };
   const next = () => {
     due = false; if (!timers.length) return;
-    const t = first(timers), l = limits.length ? first(limits) : null, x = l && l.at <= t.at ? l : t;
-    timers = timers.filter(y => y !== x); limits = limits.filter(y => y !== x);
-    clock.now = Math.max(clock.now, x.at); x.fn(); plan();
+    const t = first(timers), run = x => { clock.now = Math.max(clock.now, x.at); x.fn(); };
+    while (limits.length && limits[0].at <= t.at) { const l = limits.shift(); run(l); if (l.waited) return plan(); }     // something waits for this one: let it go on first
+    timers = timers.filter(y => y !== t); run(t); plan();
   };
   globalThis.setTimeout = (fn, ms = 0, ...a) => { const t = { id: ++id, at: clock.now + ms, fn: () => fn(...a), ref: () => t, unref: () => t }; timers.push(t); plan(); return t; };
   globalThis.clearTimeout = t => { timers = timers.filter(x => x !== t); };
   AbortSignal.timeout = ms => {
     const c = new AbortController();
-    limits.push({ id: ++id, at: clock.now + ms, fn: () => c.abort(new DOMException('The operation was aborted due to timeout', 'TimeoutError')) });
-    c.signal.hang = () => globalThis.setTimeout(() => {}, ms);
+    const l = { at: clock.now + ms, fn: () => c.abort(new DOMException('The operation was aborted due to timeout', 'TimeoutError')) };
+    let i = limits.length; while (i && limits[i - 1].at > l.at) i--; limits.splice(i, 0, l);
+    c.signal.hang = () => { l.waited = true; return globalThis.setTimeout(() => {}, ms); };
     return c.signal;
   };
 }
