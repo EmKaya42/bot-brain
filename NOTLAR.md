@@ -379,6 +379,8 @@ Kullanıcı isteği: emin olunan işlemlere 30x gibi gerçek kaldıraç, diğerl
 - Beklenti: 30x'te tek likidasyon bakiyenin ~%10'u; 2R kâr ~%17. Bu coinlerde günlük %3 hareket olağan, likidasyon sık olabilir. Fonlama ücreti hesaba katılmıyor (pozisyonlar kısa süreli).
 - Test (yerel): 30x pozisyon %3 düşüşte likide oldu (−$103.82), 1% stoplu 30x pozisyon 2R'de +$41.05 kapandı, düşüş koruması 10x'e indirdi, teminat sınırı 4 × $100'de durdu.
 - Karar: 30 işlemden sonra ctrl, x3 ve lev ile karşılaştırılır. Defter zirveden %50 düşerse kademeler küçültülür (30x→20x).
+- **24 Ara 08:10 UTC, %25 sınırı ilk kez tetiklendi.** ZIL LONG (30x) 07:50'de likide oldu: teminatın tamamı gitti (−81,29 $, −1,19R). Defter 709,84 $, zirveden −%29,2; koruma açık, düşüş %12'nin altına inene kadar bütün yeni işlemler 10x ve %4 teminat (ilk işlem SENT LONG 28,4 $ teminatla 10x girdi, zaten normal kademeydi).
+- 36 işlemde karşılaştırma (aynı sinyaller): lev30 −%29,0 (kazanma %47, ort. −0,11R) · x3 −%3,9 · lev (en fazla 5x) +%3,8 · ctrl −%0,9. Yüksek kaldıraç kazandırmıyor: 30x'te stop %2,8'e sıkışıyor ve tek likidasyon bakiyenin ~%10'unu götürüyor. Kullanıcının istediği deneme olduğu için defter duruyor, ana bota alınacak bir yanı yok. %50 kuralı geçerli.
 
 ## Araştırma 6 (20 Ara 2026): kazanana ekleme, pozisyon sayısı, "çok emin" kademesi, ücretler
 Kullanıcı sordu: "bir günde nasıl kâra geçirirsin, yeni neler eklenebilir". `scripts/backtest.mjs` r6/n6, x/y varyantları.
@@ -1542,3 +1544,19 @@ Kurallar sonuçlardan önce yazıldı; taban canlı sepet C2 (sınav Sharpe 1.69
 **72, akran gücü:** birlikte hareket eden 5 coinin gücü o coini öngörüyor mu (hisselerdeki sektör momentumunun karşılığı)? Tek başına sınav 0.99, OKX 0.87 ama sepetin dışında katkısı yok (t −1.2; 27 komşunun 27'sinde eksi). Üçüncü parça olarak 1.69 → 1.65, OKX 2.29 → 1.98. Kaldı.
 
 **Masraf denetimi (24 Ara 03:07 UTC):** sepetteki 49 coinin OKX'teki gerçek yarı makası büyüklükle ağırlıklı %0.013 (en geniş NES %0.085); bot %0.03 kayma sayıyor. Sanal sonuç masraf yüzünden iyimser değil.
+
+## Araştırma 73: sepette daha az ya da daha hızlı alım satım (24 Ara) → değişiklik yok
+Soru: sepetin masrafı (brüt 1'de yılda ~%4,9) azaltılabilir mi? Kural ve tahmin sonuçlardan önce yazıldı (`bt/r41/hipotez73.md`); kod `scripts/r73/`.
+
+| kural (brüt 1) | günlük devir, Binance | sınav Sharpe | Binance farkı %/yıl (2020–22 / 2023–26) | OKX Sharpe · fark |
+|---|---|---|---|---|
+| **canlı** (5 günün ortalaması, %0,1'den küçük farka dokunma) | 0,169 | 1,73 | – | 2,29 |
+| a: %0,4'ten küçük farka dokunma (asıl aday) | 0,138 | 1,76 | −2,6 / −0,0 | 2,23 · −1,0 |
+| b: %20'ye girince al, %30'dan çıkınca bırak | 0,147 | 1,56 | −0,7 / −6,6 (t −2,6) | 2,14 · −6,6 (t −3,1) |
+| 73b: son 3 günün ortalaması (daha hızlı) | 0,226 | 1,41 | +0,1 / −4,9 | 2,29 · +1,7 (t 0,7) |
+| son 1 gün | 0,415 | 0,98 | +3,7 / −12,1 | 1,89 · −3,5 |
+| son 10 gün (daha yavaş) | 0,113 | 1,55 | −6,8 / −5,8 (t −2,5) | 2,12 · −5,8 |
+
+- Az alım satım masrafı yılda %0,3–1,6 düşürüyor ama gecikme daha çok götürüyor: bandın 5 komşusunun hiçbiri iki borsada birden artı değil. Hissede işe yarayan "girişi zor, çıkışı daha zor" listesi burada zararlı, çünkü coinlerin gücü çabuk değişiyor.
+- Daha hızlısı da iyi değil: masraf artıyor, Binance sınavı 1,73 → 1,41. 43 dönemde hepsi +4,8…+5,3 arasında, yani fark yok.
+- Bugünkü ayar (5 gün, küçük bant) iki yönde de tepede: **sepetin hızına ve en küçük işlem ayarına dokunma.**
