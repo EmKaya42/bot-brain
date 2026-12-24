@@ -1525,3 +1525,20 @@ Listeden hiçbir şey kurulmadı: onu gerçek hesapla emir verebiliyor (LangAlph
 - Model "düşen geri çıkar" diyor, bu ufukta kriptoda tersi oluyor; büyük model daha inatçı, daha çok kaybediyor. Tersini kullanmanın yeni bir yanı yok: o zaten canlı sepet (E ile −0.61, akış ile −0.57 ilişkili).
 - 10 günlük sıra ilişkisi yine artı (+0.065, t 3.3) ama para kaybettiriyor (69'daki ders).
 - Özgün kod işlemcide çok yavaştı; `scripts/r70/kfast.py` geçmişi bir kez hesaplayıp aynı sonucu ~25 kat hızlı veriyor (fark < 1e-6).
+
+## Araştırma 71–72: sepeti kendi sonucuna göre boyutlamak ve akran gücü (24 Ara) → eklenmedi
+Kurallar sonuçlardan önce yazıldı; taban canlı sepet C2 (sınav Sharpe 1.69, OKX 2.29, 43 dönemin 2022'den sonraki 35'inde sinyallerle +5.2). Kod `scripts/r71/`, `scripts/r72/` (6–14 sn).
+**71, "faktör momentumu"** (Fieberg ve ark. 2023: kazanan faktör kazanmaya devam ediyor):
+
+| deneme | sınav Sharpe | OKX | 35 dönem |
+|---|---|---|---|
+| a: sepetin son 60 günü eksiyse yarı büyüklük | 1.61 | 2.20 | +5.0 |
+| b: son 60 günde iyi giden yarıya 2/3 pay | 1.64 | 2.21 | +5.2 |
+| c: fiyat gücü yarısının son 60 günü eksiyse payının yarısı alıcı yarısına | 1.73 | 2.43 | +5.5 |
+
+- Sepet kötü 60 günden sonra da kazanıyor (sonraki 20 gün +%0.6, iyi 60 günden sonra +%2.7): küçültmek sadece kârı azaltıyor. **Zararda diye sepeti küçültme.**
+- c, a ve b'nin tablosuna bakılınca doğdu, bu yüzden şartı ağırdı: sınavda +0.04 (şart +0.10), komşuların 14/21'i iyi (şart %75), farkın t'si 1.0, kötü gün −4.2 → −4.4. Kaldı. Sebebi gerçek olabilir (fiyat gücü yarısı kendi sonucunu öngörüyor: 2020–22 t 3.0, 2023–26 t 1.4; alıcı yarısı hiç öngörmüyor), 6 ay yeni veriyle bir kez daha bakılabilir.
+
+**72, akran gücü:** birlikte hareket eden 5 coinin gücü o coini öngörüyor mu (hisselerdeki sektör momentumunun karşılığı)? Tek başına sınav 0.99, OKX 0.87 ama sepetin dışında katkısı yok (t −1.2; 27 komşunun 27'sinde eksi). Üçüncü parça olarak 1.69 → 1.65, OKX 2.29 → 1.98. Kaldı.
+
+**Masraf denetimi (24 Ara 03:20 UTC):** sepetteki 49 coinin OKX'teki gerçek yarı makası büyüklükle ağırlıklı %0.013 (en geniş NES %0.085); bot %0.03 kayma sayıyor. Sanal sonuç masraf yüzünden iyimser değil.
