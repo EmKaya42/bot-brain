@@ -369,7 +369,7 @@ function run(S, { from, to }) {
   // maker = a resting limit order (take-profit, partial): maker fee, no slippage. Entry fee is p.feeIn (taker unless a limit entry).
   const fill = (p, price, qty, maker = false) => {
     const d = p.dir === 'LONG' ? 1 : -1, f = maker ? price : price * (1 - d * C.SLIP);
-    const fees = qty * p.entry * (p.feeIn ?? C.FEE) + qty * f * (maker ? MAKER : C.FEE), pnl = d * (f - p.entry) * qty - fees;
+    const fees = qty * p.entry * ((p.feeIn ?? C.FEE) + (S.xc || 0)) + qty * f * ((maker ? MAKER : C.FEE) + (S.xc || 0)), pnl = d * (f - p.entry) * qty - fees;   // S.xc: extra cost per traded dollar, each way (Research 80)
     p.realized += pnl; p.rSum += d * (f - p.entry) * qty / (p.qty0 * p.r); p.qty -= qty; balance += pnl; feeSum += fees;
   };
   const close = (p, price, why, t, maker = false) => {
@@ -393,9 +393,10 @@ function run(S, { from, to }) {
     for (const p of [...open]) {
       const k5 = data[p.coin + WALK];
       for (let i5 = firstAfter(k5, p.lastCheck); i5 < k5.length; i5++) {
-        const c = k5[i5];
+        let c = k5[i5];
         if (c.t < p.lastCheck) continue;
         if (c.t + WMS > T) break;
+        if (S.thr) c = p.dir === 'LONG' ? { ...c, h: c.h * (1 - S.thr) } : { ...c, l: c.l * (1 + S.thr) };   // S.thr: how far through a limit order the price must go (Research 80); only once the candle is over
         let done = false;
         for (const a of stepPosition(p, c, p.atrS, S)) {
           if (a.type === 'partial') fill(p, a.price, p.qty0 * a.frac, !!S.makerExit);
@@ -921,6 +922,10 @@ function run(S, { from, to }) {
     // this was called s20gs), each part left out (x…), and the bot without the rule and its data (nf)
     if (pre === 'Pq') { const f = V.Pqs20gs.flow; for (const m of [30, 60]) V[`Pqs20gsm${m}`] = { ...V.Pqs20gs, flow: { ...f, m } }; for (const k of ['tk', 'bn', 'oi', 'fr']) V[`Pqs20gsx${k}`] = { ...V.Pqs20gs, flow: { ...f, m: 30, skip: k } }; }
     if (pre === 'Nq') V.Pqs20gsnf = V.Nqs20gs;
+    // Research 80 (audit): extra cost each way in basis points · a limit order is only filled when the price goes 3 bp through it · neighbours of the live settings
+    for (const c of [5, 10, 20]) V[`${pre}s20gsc${c}`] = { ...V[`${pre}s20gs`], xc: c / 1e4 };
+    const g = V[`${pre}s20gs`], x80 = { n15: small(15, 0.00333), n30: small(30, 0.00167), g25: { gb: { ...g.gb, pct: 0.025 } }, g35: { gb: { ...g.gb, pct: 0.035 } }, cap3: { stopCap: 0.03 }, cap5: { stopCap: 0.05 }, b15: { coolMin: 15 }, b60: { coolMin: 60 }, m48: { mom: { bars: 48, min: 0 } }, m72: { mom: { bars: 72, min: 0 } }, eq0: { eqFilter: undefined }, thr: { thr: 3e-4 } };
+    for (const k in x80) V[`${pre}s20gs${k}`] = { ...g, ...x80[k] };
     for (const m of ['C', 'Z', 'B']) for (let i = 1; i <= 20; i++) V[`${pre}s20gs${m}${i}`] = { ...V[`${pre}s20gs`], rnd: { mode: m, seed: i, key: `${pre}s20gs` } };   // Research 68
     V[`${pre}s20cw`] = { ...s20, ls: { w: [0.5, 1, 1.5] }, tk: { h: 4, w: [1.6, 1.2, 0.5], x: 0.94 } };
     V[`${pre}s20cwl`] = { ...s20, ls: { w: [0.7, 1, 1.3] }, tk: { h: 4, w: [1.3, 1.1, 0.75] } };

@@ -1651,3 +1651,49 @@ Eksik: canlı bot her SHORT'tan önce para akışına bakıyor (toplam oy < 0 is
 - *Yuvarlama yine:* eşlik testinin uydurma akışına beş dakikada bir değişen satırlar koyunca koruma canlıda testten 30 dakika önce çalıştı. Nedeni: 24 saatlik zirve kuruşa yuvarlanıyor (1.004,9354 → 1.004,94), düşüş sınırı aşmış görünüyordu. Dün para akışında düzelttiğim hatanın eşi; o zaman bütün repoda aramamıştım. Şimdi arandı: zirve, gün başı, açık kazanç, işlemin R'si (−0,8 ve "son 40 işlem" sınırları), piyasa genişliği, BTC gidişi, balina farkı, zayıf kurulum ortalaması → hepsi yuvarlanmadan saklanıyor (`sahne`: "karar sayıları yuvarlanmadan saklanır"). Etkisi kuruş düzeyindeydi.
 - *Sepet:* elde tutulan coinin dünkü mumu borsadan geç gelirse coin listeden düşüyor, sebepsiz satılıyordu. Artık 06:00 UTC'ye kadar beklenir, sonra o coin olduğu gibi kalır, diğerleri ayarlanır.
 - *Testin penceresi:* geleceği okuma denetimi yeni 15 dakikalık veriyi de kapsıyor (bilerek konan hatayı yakalıyor). Eşlik testi artık yanlış pencereyi (25 ya da 60 dakika), yuvarlamayı ve 0,0001R'lik farkı görüyor. Bilinen fark: açık pozisyon testte tam saatlerde, canlıda son 60 dakikada ölçülüyor.
+
+
+## Araştırma 75–77: üç yeni kazanç fikri (24 Ara gecesi) → üçü de kaldı, bota eklenmedi
+Kural ve tahmin her birinde sonuçtan önce yazıldı (`bt/r41/hipotez75…77.md`).
+- **75, zorla kapatılan pozisyonlardan sonra:** fiyat bir saatte sert düşerken (≤ −max(%4, 3σ)) açık pozisyon da ≥ %5 azalıyorsa satanlar tasfiye edilen LONG'lardır; satış bitince fiyat toparlanır mı? 29 Binance dönemi, 1.499 olay, 411 gün: 10 dakika sonra LONG'un net t değeri 1/4/12/24 saatte +0,3 / +0,2 / +0,6 / +0,9. Açık pozisyonu azalmayan aynı düşüşler de aynı kadar toparlanıyor, piyasadan arındırınca ikisi de sıfır: şelale bilgi taşımıyor. Tersi (yükseliş şelalesi → SHORT) sınavda eksi.
+- **76, borsadan çıkarma duyurusundan sonra SHORT:** Binance'in 2022–2026 arasındaki 25 duyurusu, vadeli kontratı olan 59 coin. Duyuru saati, kapanan çiftlerin aynı saatte birlikte düşmesinden bulundu (haber sitesi sadece gün veriyor). 3 günde coin başına net −%1,3, duyuru başına −%0,1 (t 0,0); ortanca +%5,6 ve %59'u artı ama birkaçı katlanıyor (HFT 3 katı, VIDT 2 katı) ve hepsini siliyor. %20 stopla 0,0. Bir hafta +%6,9 (t 0,7).
+- **77, çiftler** (birlikte giden iki coin ayrılınca geri dönmesini beklemek): 60 coin, 4 saatlik, 12 ayar, masraf ve fonlama dahil: 2023–2026 Sharpe −1,65 … +0,08; masrafsız bile en çok +0,86. Kod önce cevabı bilinen uydurma coinlerle sınandı (gerçekten dönen çiftlerde Sharpe +10…+20, bağımsız coinlerde sıfırın altı): kod doğru, piyasada bu ilişki yok. Bu sınama artık her araştırmada yapılacak (ders 3).
+- **75'in ikinci yarısı:** botun 11.416 SHORT'unun 269'u (%2,4) böyle bir şelaleden sonraki 4 saatte açılmış: ort −0,08R, diğerleri +0,07R; fark t −1,5 (şart 2,5 ve ≥ %3) → filtre eklenmedi (`scripts/r75/bizim.py`).
+
+## Araştırma 80: bağımsız denetim (24 Ara gecesi) → kazanç rastgele girişlerden iyi, ama beklenti fazla iyi yazılmıştı
+Kullanıcının "kusursuz çalışmanı istiyorum" isteği için stratejinin kendisi de dışarıdan bir denetim listesiyle sorgulandı (trading-strategy-auditor; sınırlar sonuçtan önce yazıldı, `bt/r41/hipotez80.md`). Seri: canlıdaki büyüklükle 0,7 × sinyal + 0,5 × sepet, 1 Ocak 2021 – 21 Aralık 2026, 2.181 gün.
+
+| ölçü | sonuç | şart |
+|---|---|---|
+| kazancı sıfırlayan ek masraf (her alış ve satışta) | bütün bot 12 bp · sinyaller tek 7 · sepet tek 48 | ≥ 10 → geçti, pay ince |
+| en iyi 5 günün payı | %33; onlar çıkınca +176 yerine +117 puan | ≤ %50 → geçti |
+| günlük ortalamanın %90 aralığı | bütün bot +0,037…+0,126 · sepet +0,030…+0,066 · sinyaller tek −0,007…+0,073 | > 0 → bütün bot geçti, sinyaller tek başına kesin değil |
+| gerçek girişler ↔ rastgele SHORT (10'ar tohum, araştırma büyüklüğü) | +3,69 ↔ aynı an rastgele coin +1,01 (t 4,4) · aynı coin başka saat −2,48 (t 4,1) · ikisi rastgele −2,78 (t 4,7) | geçti: girişler şans değil |
+| deneme sayısına göre düzeltilmiş Sharpe | 15 deneme 0,95 · 107 deneme 0,83 · 250 deneme 0,76 | ≥ 0,95 → **KALDI** (tahmin de buydu) |
+| komşu ayarlar | 32 ayarın 32'si artı (+1,35…+4,12), hiçbiri canlıdan belirgin iyi değil | geçti |
+| piyasa türü | yükseliş bull24 −3,4 (sinyal −9,5, sepet +6,7) · çöküşler +7…+18,5 · en kötü h2301 −11,1 | ≥ −12 → geçti |
+| ikinci program (denetim eklentisi) | toplam, düşüş, Sharpe benimkiyle aynı | geçti |
+| yarım makas (560 OKX kontratı, 2 dakikada bir) | ortanca 1,7 bp, ortalama 2,3 (sayılan kayma 3) | geçti |
+
+- **Kendi hatam: günler iki kez sayılıyordu.** 43 dönem birbiriyle çakışıyor; çakışan günlerin çoğu botun kazandığı büyük düşüşler. 27 sıradan dönemin ortalaması +4,5, seçilmiş 16 dönemin +5,7. `mc.py` de aynı günleri iki üç kez sayıyordu (günde +%0,109 yerine +%0,081). Düzeltildi: her takvim günü bir kez.
+- **Yeni dürüst beklenti** (`mc.py`): 55 günlük bütün pencerelerde ort **+%4,3**, ortanca +%3,1, **üçte biri zararda**, kötü %5 −%7,2, en kötü −%16,1. "Yüzlerce deneme içinden seçildi" payı: günlerin bir yarısında seçilen ayar öbür yarıda Sharpe'ının dörtte üçünü koruyor (1,49 → 1,12) → beklentinin dörtte biri düşülür: **55 günde +%3 civarı**. 959 $'dan 30/60/90 günde 1.000 $ üstü: %35 / 48 / 56 (dörtte bir eksiğiyle 33 / 43 / 49); önceki 44 / 60 / 69 fazla iyiydi.
+- Yıl yıl (puan): 2021 +38 · 2022 +40 · 2023 −5 · 2024 +23 · 2025 +57 · 2026 +23. En büyük düşüş %16,9, **en sonuncusu**: 24 Haziran – 11 Kasım 2026 (iki taraf da zayıf); Kasım +6, Aralık +6. Aralık 2022 – Nisan 2024 arası 479 gün yerinde saydı.
+- Araç "HOLD" dedi (en iyi ihtimalle "izlemeye değer" diyebiliyor): sınav verisi defalarca kullanıldı, BTC tutmaya üstünlük kesin değil (Sharpe farkı +0,77, %90 −0,29…+1,79). İlk koşuda bir sayı tutmadı: başlangıç gününü bir gün geç yazmıştım.
+- Karar: bot aynı kalır; beklenti her yerde yeni sayılarla yazılır.
+- Yayından önceki `saat` testi, bu araştırma için yazdığım satırda bitmemiş mumdan kopyalanan bir fiyatı yakaladı. Fiyat kullanılmadan atılıyordu (düzeltmeden sonra 7 dönemin sonucu satır satır aynı), ama kural kural: test kırmızıyken yayın yok.
+
+## Araştırma 81: iki tarafın payı, düzeltilmiş hesapla → KALDI, 0,7 + 0,5 kalır
+2021–23'te seçilen 0,45 + 0,65, 2024–26'da geçti; 2024–26'da seçilen 0,25 + 1,0, 2021–23'te düşüşü büyüttü. Bütün veride 0,45 + 0,65: ort +4,76 ↔ +4,94, kârda 33 ↔ 31, düşüş 6,2 ↔ 7,1, aynı oynaklıkta t 2,9; OKX verili dönemlerde +5,77 ↔ +6,58. Tahminim (geçer, %60) yanlıştı.
+
+## Araştırma 82: girişte önce limit emir → KALDI
+Giriş masrafı kazancın büyük kısmı olduğu için: önce o anki fiyata limit emir, W dakikada dolmazsa piyasa emri. 14.230 SHORT, 36 dönem, Binance'in gerçek 1 dakikalık fiyatı (`scripts/r82/pasif.mjs`; kod uydurma fiyatlarda beklenen sayıyı verdi).
+- 15 dakika, fiyat 3 bp öteye geçince dolar: işlem başı **+0,002R** (t 0,9; şart +0,010R, t 3), dönem başına +0,06 puan. 5 bp şartıyla −0,003R.
+- Neden: emirlerin %95'i ortalama 1,4 dakikada doluyor ama dolmayan %5 en iyi işlemler (piyasa emriyle +0,33R; dolanlar +0,016R). Beklemek onlarda 107 bp kaybettiriyor.
+- Yan ölçü: hedef ve yarı satış emirleri ancak 3 bp öteye geçince dolsaydı dönem başına −0,14 puan (80'deki −0,35'in çoğu tek dönemin gürültüsü).
+
+## Araştırma 83: hiç bakılmamış yıl, 2020 → sinyaller geçti, pay değişikliği kaldı
+"Sınav verisi defalarca kullanıldı" eleştirisine cevap: sinyal tarafı 2021–2026'da ayarlandı, 2020 hiç açılmamıştı. Kural veri indirilmeden yazıldı. Setler `bn/h2003 h2004 h2006 h2008 h2010 h2012` (306 gün, 24–60 coin; Mart çöküşündeki imkânsız fitiller gerçek kayıt, bırakıldı).
+- **Sinyaller:** araştırma büyüklüğünde +27,9 puan, canlı büyüklükte **+20,0** (Mart +12,4, Nisan–Aralık +7,6), 6 dönemin 4'ü artı, düşüş en çok %9,1. Rastgele girişler: aynı an başka coin +13,3, başka saat −3,9, ikisi rastgele −17,6; **30 rastgele denemenin hiçbiri gerçeği geçmedi**. Dönem az olduğu için t 1,2–2,2: tek başına kanıt değil, ama taze yılda da aynı yön.
+- **Eşit risk (0,45 + 0,65):** sapma ve ortalama daha iyi, 2020–2026 aynı oynaklıkta t 3,6, düşüş 14,4 ↔ 16,9; ama taze yılda düşüş 4,2 ↔ 4,1 ve sepetin kazancı yarıya inince 7,5 ↔ 6,7 → yazılı şart geçmedi, pay aynı kaldı. Bu veriyle yeniden bakılmaz; 2027'nin yeni günleriyle bakılabilir (canlıda iki taraf ayrı ayrı kaydediliyor).
+
+**Site izinleri (24 Ara 22:51 UTC):** Kronos denemesi için açılan huggingface.co ve us.aws.cdn.hf.co, kullanıcının onayıyla ayarlardan çıkarıldı ve geri okundu. 23 Ara'da "kapandı" demiştim, listede duruyordu (ders 20).

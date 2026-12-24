@@ -19,10 +19,10 @@ def curves(var=None):   # [(set, off, times, returns)] 4-hourly
     # minutes; Research 78, 79). The older ones (r78f:, r52: …) had no money flow in 39 of the 43 periods, and before r78f they were about one point per period too good.
     out=[]; dir_,full=(os.environ.get('CURVES') or 'r79:Pqs20gsm30').split(':') if var is None else ('r52','')
     var=var or 's20gs'
-    for l in open(f'{R}/jobs_n.txt'):
+    for l in open(os.environ.get('CURVEJOBS') or f'{R}/jobs_n.txt'):   # CURVEJOBS: another list of periods (Research 83: r83/jobs.txt = 2020)
         S,o,D,F,V,T,E=l.split(); s=os.path.basename(S)
-        for f in (f"{BT}/{dir_}/eq/{s}_{o}_{full or V+var}.json",f'{BT}/r52/eq/{s}_{o}_{V}{var}.json',f'{BT}/r53c/eq/{s}_{o}_{V}{var}.json',f'{BT}/r53b/eq/{s}_{o}_{V}{var}.json'):
-            if os.path.exists(f): break
+        fs=[f"{BT}/{dir_}/eq/{s}_{o}_{full or V+var}.json"]+([f'{BT}/{x}/eq/{s}_{o}_{V}{var}.json' for x in ('r53c','r53b')] if dir_=='r52' else [])   # a missing curve stops here: another measurement must not fill the gap unseen
+        f=next(x for x in fs if os.path.exists(x))
         c=dict(json.load(open(f))); t=np.array(sorted(x for x in c if x%H4==0)); e=np.array([c[x] for x in t])/1000; out.append((s,o,t[1:],e[1:]/e[:-1]-1))
     return out
 def stat(t,x):

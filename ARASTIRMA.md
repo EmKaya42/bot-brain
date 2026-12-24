@@ -9,6 +9,8 @@ Sonuçlar ve kararlar `NOTLAR.md`'de. Burada sadece veri, komutlar ve ölçütle
 | 9 uzun geçmiş | `bn/bull21 crash21 luna22 ftx22 calm23 bull24 aug24 chop25 oct25` | büyük olaylara göre seçildi (Araştırma 37), ~60 gün, para akışı yok |
 | 7 eski | `d3 dall d4 d5 d90 d6 w/w1` | d3, dall, d6, w1'de para akışı var; d6 ve w1 beşer kaydırılmış 24 günlük pencere; w1 = 150 OKX coini (17 Kas–22 Ara), canlıya en yakını |
 
+| 6 taze dönem, 2020 | `bn/h2003 h2004 h2006 h2008 h2010 h2012` | Araştırma 83'te ilk ve tek kez kullanıldı; 306 gün, 24–60 coin, para akışı var; iş listesi `r83/jobs.txt`; 43 döneme katma |
+
 - **Kesintisiz geçmiş (Araştırma 54):** Binance vadelinin bütün USDT coinleri, listeden kalkanlar dahil, 4 saatlik mum + fonlama, Ocak 2020 – 22 Ara 2026: `python3 -I scripts/fetch-long.py list|get|build` → `long/<COIN>.npz`; `python3 scripts/r54/xs54.py build` → `long/panel.npz`. Günlük/haftalık kurallar için (saniyeler sürer), `scripts/r54/`: `xs54.py` (P = günlük panel, `ls`, `sim`, `line`), `combo54.py` (43 dönemde s20gs eğrileriyle karıştır: `curves`, `table`), `okx54.py` + `okxd.mjs` (OKX günlük mumları). 2026'daki hisse/altın kontratlarını `drop_tradfi` çıkarır (OKX enstrüman listesi `okxinst/i.json` gerekir). İş klasörü `SCRATCH` değişkeni.
 - **Alıcı/satıcı ve kalabalık verisi, günlük (Araştırma 58–61, `scripts/r58/`; betikler `$SCRATCH/r55` içinden çalışır):**
   - Binance vadeli akışı: `python3 scripts/r58/taker.py` (fetch-long'un ham mumlarından) → `r55/taker.npz`; `flowlib.py` (flow, resid, comb), panel `lib55.py`.
@@ -19,7 +21,7 @@ Sonuçlar ve kararlar `NOTLAR.md`'de. Burada sadece veri, komutlar ve ölçütle
 - Geleceği görme denetimi gerçek veride: `node --import ./scripts/test/casus.mjs scripts/backtest.mjs <veri> <varyantlar>` (sonunda okunan / erken okunan sayı); varyant adları `node scripts/backtest.mjs <veri> --list`. İşlem listesi: `DUMP=<varyant>`.
 - Geniş setler: `bn/x2404 x2405 x2409 x2410 x2412 x2502 x2504 x2506 x2511 x2601 x2603 x2604` (150 coin, canlıdaki gibi; Araştırma 46).
 - Binance "metrics" arşivi (5 dk: açık pozisyon, uzun/kısa oranları, alıcı/satıcı; Aralık 2021'den beri) setlerde `<COIN>_met.json`; OKX 5 dakikalık veriyi son günler için, günlüğü Şubat 2024'ten beri veriyor (`rubik/stat/contracts/…-contract`, period=1Dutc).
-- Bütün setler artık görüldü. Yeni bir fikrin temiz sınavı: yeni günler (`w2`, ~29 Aralık'tan sonra) ve henüz indirilmemiş aylar (2020, daha az coin; arşivde olup olmadığına bak).
+- Bütün setler artık görüldü, 2020 de (83). Yeni bir fikrin temiz sınavı: yeni günler (`w2`, ~29 Aralık'tan sonra).
 - Yeni dönem: `python3 -I scripts/fetch-binance.py <ad> <başlangıç YYYY-AA-GG> <bitiş> [60] [25]` → `bn/<ad>` + `bn/<ad>.meta.json` (`days` = test günü).
 - Geniş set yenileme (~haftada bir): `node fetchW1.mjs w2 150 35`, sonra `node fetchFlow.mjs w/w2 36` ve `node fetchOvol.mjs w/w2 <başlangıçtan 10 gün önce>`.
 - `fng_all.json` = 2018'den beri Korku-Açgözlülük.
@@ -57,7 +59,7 @@ Sonuçlar ve kararlar `NOTLAR.md`'de. Burada sadece veri, komutlar ve ölçütle
 
 ## Şans testi ve formül kitaplığı (Araştırma 68–69)
 - Yeni bir giriş kuralı önce şans testinden geçer: `sh scripts/run43.sh r68 s20gs s20gsC1 … s20gsB10` (C = aynı an rastgele coin, Z = kaydırılmış saat, B = ikisi; ~20 dk), sonra `python3 -I scripts/r68/t68.py r68`. Başka taban için `rnd: { mode, seed, key }` (key = tabanın adı).
-- `python3 scripts/r68/mc.py <hesap $>`: hesabın 30/60/90 günde 1.000 $ üstünde olma olasılığı (10 günlük bloklarla).
+- `CURVES=r80:Pqs20gs python3 scripts/r68/mc.py <hesap $>`: dürüst beklenti (her takvim günü bir kez: 55 günlük pencereler, yıl yıl) ve hesabın 30/60/90 günde 1.000 $ üstünde olma olasılığı (10 günlük bloklarla).
 - Kitaplık (`$SCRATCH/r69`): `close.py`, `feat.py` (158 formül, 45 sn), `train.py 5 <tohum> 2021,…,2026 1 [z]` (LightGBM + ridge; ayrı bir Python ortamında `pip install lightgbm scikit-learn`), `t69.py [z]`, `zoo.py <parça> 3` + `zoosum.py` (tek tek formüller ve şans düzeltmesi).
 - Hazır tahmin modeli (Araştırma 70, `scripts/r70/`, çalışma klasörü `$SCRATCH/r70`): `prep.py b|o` günlük mumlar, `run.py <klasör> b <model> <çevirici> <ad> <parça> 4` (4 parça; mini 10 dk, small 28 dk), sonra `t70.py <ad>`. Model kodu `r70/code/model/` (shiyu-coder/Kronos), ağırlıklar huggingface.co/NeoQuasar, PyTorch işlemci sürümü conda-forge'dan. Yeni bir mum modeli denenecekse `run.py`'deki tahmin satırını değiştirmek yeter; önce boş modelle dene (`random`, sonuç ~0 olmalı). 23 Ara'da kullanıcının isteğiyle site izinleri kapatıldı, `r70` klasörü ve makine öğrenmesi ortamları silindi (69'dan sadece `c2.npz` duruyor, `mc.py` onu kullanır): yeniden denemek için kurulum ve izin gerekir.
 
@@ -68,3 +70,10 @@ Sonuçlar ve kararlar `NOTLAR.md`'de. Burada sadece veri, komutlar ve ölçütle
 - Para akışı geçmişi: `NODE_USE_ENV_PROXY=1 node scripts/r79/akis.mjs <veri klasörü> …` (Binance arşivi → `_flow.json`: `taker` saatlik, `tk15` 15 dakikalık, `oi`, `bin` spot).
 - Akışla 43 dönem: `awk '{$5="Pq"; print}' r39/jobs_n.txt > r39/jobs_p.txt`, sonra `EQ=1 JOBS=r39/jobs_p.txt sh scripts/run43.sh <klasör> <taban> <varyantlar>` ve `sum43.py`. Klasör `r79`'da adlar eski: `s20gs` = son tam saat, `s20gsm30` = canlıdaki gibi (yeni kodda `s20gs`), `s20gsnf` = akışsız.
 - Sinyal + sepet karışımı (`combo54.py`): `CURVES=<klasör>:<önekli varyant>` hangi ölçümün okunacağını seçer, varsayılan `r79:Pqs20gsm30`.
+
+## Denetim ve yeni fikirler (Araştırma 75–83)
+- `backtest.mjs` seçenekleri: `xc` = her alış ve satışta ek masraf (`s20gsc5 c10 c20`: 5/10/20 bp), `thr` = limit emir ancak fiyat o kadar öteye geçince dolar (`s20gsthr`: 3 bp), komşular `s20gsn15 n30 g25 g35 cap3 cap5 b15 b60 m48 m72 eq0`.
+- Denetim (`scripts/r80/`): `denetim.py r80 r80r` (masraf payı, yoğunluk, blok örnekleme, piyasa türleri, rastgele girişe göre; günlük seriyi `r80_gunler.npz`'ye yazar), `denemeler.py <bt>` (bütün denemeler → düzeltilmiş Sharpe, PBO), `deneme_sepet.py` (sepetin 107 kuralı), `kanit.py r80r <denetim eklentisi> <çıkış>` (ikinci program), `pay.py` (iki tarafın payı, 81). Hepsi `SCRATCH=<scratchpad> python3 -W ignore …`.
+- Gerçek 1 dakikalık fiyatla giriş denemesi (82): işlem listeleri `DUMP=Pqs20gs`, sonra `NODE_USE_ENV_PROXY=1 node scripts/r82/pasif.mjs <listeler> <çıkış> <parça>/4` ve `python3 -I scripts/r82/pasif.py <çıkışlar>`.
+- 2020 sınavı (83): `EQ=1 JOBS=r83/jobs.txt sh scripts/run43.sh r83 s20gs s20gsnf s20gsc10 s20gsC1 …`, sonra `scripts/r83/taze.py`. Başka bir dönem listesinin eğrileri: `CURVES=<klasör>:<varyant> CURVEJOBS=<iş listesi>`.
+- Şelale (75): `scripts/r75/pak.py <setler>` → `olay.py <klasör>` → `bizim.py <klasör> <işlem listeleri>`. Çıkarma duyurusu (76): `spot.mjs` → `duyuru.py` → `veri.py` → `olay.py`. Çiftler (77): `scripts/r77/t77.py`.
