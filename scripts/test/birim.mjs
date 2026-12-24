@@ -139,6 +139,15 @@ const tests = {
     const K = market(20), flat = (k, a) => k.forEach((x, i) => { x.c = 10 * 1.02 ** i * (i % 2 ? 1 + a : 1); }); flat(K.C00, 0.002); flat(K.C01, 0.02); flat(K.C02, 0.08);        // all three rise all the time
     const T = basketTarget(K, DAY0, { ...C.BASKET, flow: null, tranches: 1 }), u = Object.fromEntries(universe(K, DAY0, C.BASKET).map(r => [r.coin, r.vol])); assert.ok(u.C00 < 0.01 && u.C01 < 0.03 && u.C02 > 0.06, JSON.stringify([u.C00, u.C01, u.C02]));
     near(T.w.C00, T.w.C01, 'taban'); near(T.w.C00 / T.w.C02, u.C02 / 0.03, 'pay'); },
+  'sepette eşit puan: kalan yer eşit paylaşılır, isim ve fiyatın büyüklüğü seçmez (Araştırma 74)': () => {
+    const B = { ...C.BASKET, flow: null, tranches: 1 }, wave = (end, big = 1) => coinDays(1).map((x, i) => ({ ...x, c: big * (10 + (i < 99 ? 0.05 * ((i * 7) % 10) : end)) })), id = i => 'C' + String(i).padStart(2, '0');   // calm coins: all get the same share
+    // 40 coins, 8 places a side. Bottom: 3 at their low, then 10 with the same score for the 5 places left. Top: 12 at their high for 8 places. The rest in the middle.
+    const kind = i => (i < 3 ? -0.1 : i < 13 ? 0.01 : i < 25 ? 0.6 : 0.1 + i / 1000), part = i => (i < 3 ? -1 / 8 : i < 13 ? -0.5 / 8 : i < 25 ? 1 / 12 : 0) / 2;
+    const check = (name, coins) => { const { w } = basketTarget(coins, DAY0, B); for (let i = 0; i < 40; i++) near(w[name(i)] || 0, part(i), name(i), 1e-9); };
+    check(id, Object.fromEntries(Array.from({ length: 40 }, (_, i) => [id(i), wave(kind(i))]))); check(i => id(39 - i), Object.fromEntries(Array.from({ length: 40 }, (_, i) => [id(39 - i), wave(kind(i))])));
+    check(id, Object.fromEntries(Array.from({ length: 40 }, (_, i) => [id(i), wave(kind(i), 2 ** (i % 12 * 4 - 30))]))); },
+  'sepette 60 gün hiç kıpırdamayan coin en zayıf sayılmaz': () => {
+    const K = market(20); K.C00.forEach(x => { x.c = 1; }); assert.equal(basketTarget(K, DAY0, { ...C.BASKET, flow: null, tranches: 1 }).w.C00, undefined); },
   'fonlama: LONG öder, SHORT alır, her ödeme bir kez': async () => {
     const { st, K, b, px } = await opened(), before = total(st, px), pos0 = structuredClone(b.pos), pay = [{ t: T0 - 1, r: 0.01 }, { t: T0 + 6 * HOUR, r: 0.001 }, { t: T0 + 14 * HOUR, r: 0.002 }, { t: T0 + 40 * HOUR, r: 0.05 }];
     const next = K2 => { for (const k of Object.values(K2)) { const x = k[k.length - 1]; k.push({ ...x, t: x.t + DAY }); } }; next(K); clock.now = T0 + 15 * HOUR; const free = structuredClone(st); await bstep(free, K, { prices: px }); const st2 = structuredClone(st); await bstep(st2, K, { prices: px, funding: pay });

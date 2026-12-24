@@ -20,7 +20,7 @@ const usd = v => `${v < 0 ? '−' : ''}${Math.abs(v).toFixed(2)} $`;
 
 // Thresholds that need a decision; take a line out when it has been decided (NOTLAR.md, CLAUDE.md "Laboratuvardan ana bota terfi").
 const SIGNALS_FROM = 102;                                                    // closed trades when the main bot became SHORT-only (23 Dec 2026)
-const LOOK = { binInv: 30, tp25: 30, brx: 30, brx25: 30, brup: 30, top30: 30, dc60: 30, h0: 60, max3: 60 };
+const LOOK = { tp25: 30, brx: 30, brx25: 30, brup: 30, top30: 30, dc60: 30, h0: 60, max3: 60 };
 const DATES = [[Date.UTC(2026, 11, 29), 'yeni veri seti w2 hazırlanabilir (s20gs ve sepetle birleşimleri dene)'], [Date.UTC(2027, 0, 21, 12), 'TCMB kararı: lib/derivs.js TCMB_RATE'],
   [Date.UTC(2027, 5, 1), 'kalabalığın tersi (Araştırma 59), üçüncü dilimler (67, 69) ve 71c yeni veriyle yeniden bakılabilir']];
 

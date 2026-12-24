@@ -26,7 +26,7 @@ Vercel Schedules: ana bot 15 dakikada bir, hisseler hafta içi 2 saatte bir. Pan
 ## Testler
 ```bash
 npm install
-npm test              # hepsi, ~1 dakika · npm test -- <adın bir parçası> · V=1 npm test
+npm test              # hepsi, ~1,5 dakika · npm test -- <adın bir parçası> · V=1 npm test
 ```
 Testler ağa çıkmaz: kendi uydurma borsasını, depo sunucusunu, tarayıcısını ve saatini getirir. Vercel'deki derleme de bunları çalıştırır; biri kalırsa yeni sürüm yayınlanmaz.
 

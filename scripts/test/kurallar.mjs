@@ -46,8 +46,7 @@ export function kurallar({ M, C, lib, bad, replay, sell }) {
   }
 
   // the basket's target weights: mean of the last five daily lists, half by price range, half by who trades with market orders. Coins with the same
-  // place: several at their 60-day low in the order of their names, several at their high in the order of their prices (that is what the tiny number
-  // under the fraction does, in the research as well as in the bot)
+  // score (several at their 60-day low or high) take equal parts of the places that are left for them, so neither names nor prices choose
   function target(coins, now) {
     const B = C.BASKET, last = Math.floor(now / DAY) * DAY - DAY, w = {}, K = Object.fromEntries(coins.map(c => [c, daily(c, now)]));
     for (let back = 0; back < 5; back++) {
@@ -55,14 +54,18 @@ export function kurallar({ M, C, lib, bad, replay, sell }) {
       for (const c of coins) {
         const i = K[c].findIndex(x => x.t === day), k = K[c].slice(0, i + 1); if (k.length < 60) continue;
         const ret = k.slice(-31).map((x, j, a) => (j ? Math.log(x.c / a[j - 1].c) : 0)).slice(1), m = sum(ret, x => x) / 30;
-        const place = n => { const cl = k.slice(-n).map(x => x.c); return (cl[n - 1] - Math.min(...cl)) / (Math.max(...cl) - Math.min(...cl) + 1e-12); };
+        const place = n => { const cl = k.slice(-n).map(x => x.c); return (cl[n - 1] - Math.min(...cl)) / (Math.max(...cl) - Math.min(...cl)); };
         const tk = k.slice(-10).map(x => M.taker(c, [String(x.t), '', '', '', '', '', '', String(x.v)]));
         rows.push({ c, vol: sum(k.slice(-30), x => x.v), sd: Math.sqrt(sum(ret, x => (x - m) ** 2) / 30), e: (place(20) + place(40) + place(60)) / 3, h: sum(tk, r => r[2] - r[1]) / sum(tk, r => +r[2] + +r[1]) });
       }
-      const uni = rows.sort((a, b) => b.vol - a.vol).slice(0, B.n).sort((a, b) => (a.c < b.c ? -1 : 1)), q = Math.round(uni.length * 0.2);
+      const uni = rows.sort((a, b) => b.vol - a.vol).slice(0, B.n), q = Math.round(uni.length * 0.2);
       for (const key of B.flow ? ['e', 'h'] : ['e']) {
-        const s = [...uni].sort((a, b) => a[key] - b[key]), part = B.flow ? 0.5 : 1;
-        for (const [side, l] of [[-0.5, s.slice(0, q)], [0.5, s.slice(-q)]]) { const z = sum(l, x => 1 / Math.max(x.sd, 0.03)); for (const x of l) w[x.c] = (w[x.c] || 0) + side * part / 5 / Math.max(x.sd, 0.03) / z; }
+        const part = B.flow ? 0.5 : 1;
+        for (const [side, before] of [[-0.5, (x, y) => x[key] < y[key]], [0.5, (x, y) => x[key] > y[key]]]) {
+          // the share of a place that a coin gets: places left after the better ones, divided by all with its score
+          const l = uni.map(x => { const better = uni.filter(y => before(y, x)).length, equal = uni.filter(y => y[key] === x[key]).length; return [x, Math.min(1, Math.max(0, (q - better) / equal)) / Math.max(x.sd, 0.03)]; }), z = sum(l, x => x[1]);
+          for (const [x, m] of l) if (m) w[x.c] = (w[x.c] || 0) + side * part / 5 * m / z;
+        }
       }
     }
     return w;

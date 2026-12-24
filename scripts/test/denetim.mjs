@@ -24,6 +24,21 @@ assert.ok(close && set, 'test: uygun kontrol bulunamadı');
 const run = ([x, y, now], f = () => {}, info = {}) => { const p = structuredClone(x), q = structuredClone(y); const r = f(q, p) || {}; return auditMain(p, q, r.now || now, { ...info, ...r }); };
 assert.deepEqual(run(close), [], 'temiz kontrolde sorun bildirildi'); assert.deepEqual(run(set), [], 'temiz sepet kontrolünde sorun bildirildi');
 
+// n trades of the last 24 hours that were opened and closed again; n more positions, each half as large as the account, with a very close stop
+const trades = (q, n, coin, from = 0) => { for (let i = 0; i < n; i++) { const t = close[2] - from - (i + 1) * 5 * MIN; q.closed.push({ ...q.closed[0], id: 'G' + i, coin: coin(i), openedAt: t, closedAt: t + MIN, realized: 0, pnl: 0, R: 0 }); } };
+const wide = (q, n) => { for (let i = 0; i < n; i++) { const e = q.equity * 0.5; q.positions.push({ ...q.positions[0], id: 'W' + i, coin: 'W' + i, dir: 'SHORT', entry: 100, mark: 100, r: 1e-3, sl: 100 + 1e-3, qty: e / 100, qty0: e / 100, notional: e, be: false, realized: 0, upnl: 0, lastCheck: close[2] }); } };
+// what is normal must not be reported: a busy day, many positions, a coin that left the basket, a basket that was set again after a gap or with other rules
+const quiet = (pair, f, name) => assert.deepEqual(run(pair, f), [], name + ' için yanlış alarm');
+assert.ok(Object.keys(close[1].basket.pos).length > 5, 'test: kapanış anında sepet boş');
+quiet(close, q => { q.closed = q.closed.filter(c => close[2] - c.openedAt < 0 || close[0].closed.some(x => x.id === c.id) || c.id === q.closed[0].id); trades(q, 12, () => 'DONGU'); }, 'günde 12 giriş');
+quiet(close, q => { trades(q, 13, () => 'DONGU', 24 * HOUR); }, 'dünkü 13 giriş');
+quiet(close, q => { trades(q, 150, i => 'D' + i); }, 'günde 150 giriş');
+quiet(close, q => { wide(q, 5); }, 'hesabın 2,5 katı açık pozisyon');
+quiet(close, q => { const c = Object.keys(q.basket.pos)[0], x = q.basket.pos[c], u = x.q * (x.m - x.e); delete q.basket.pos[c]; q.basket.net += u; q.balance += u; }, 'sepetten çıkan coin');
+quiet(set, q => { q.basket.turn += q.equity * 0.05; }, 'olağan sepet ayarı');
+quiet(set, (q, p) => { q.basket.turn += q.equity * 0.3; p.basket.day -= 24 * HOUR; }, 'bir gün atlayan sepet ayarı');
+quiet(set, (q, p) => { q.basket.turn += q.equity * 0.3; p.basket.rule = 'range'; }, 'kuralı değişen sepet');
+
 const books = Object.keys(close[1].lab.books), cases = {
   'bakiyeye para eklendi': [close, q => { q.balance += 0.05; }, /bakiyede açıklanamayan/],
   'zarar iki kez yazıldı': [close, q => { q.balance += q.closed[0].realized; }, /bakiyede açıklanamayan/],
@@ -48,6 +63,12 @@ const books = Object.keys(close[1].lab.books), cases = {
   'stop atlandı': [close, q => { const p = q.positions[0], d = p.dir === 'LONG' ? 1 : -1; p.mark = p.sl - d * 1.2 * p.r; }, /fiyat stopu çoktan geçmiş/],
   'zarar stopun çok ötesinde': [close, q => { q.closed[0].R = -2.4; }, /zarar stoptan büyük/],
   'kapanış açılıştan önce': [close, q => { q.closed[0].closedAt = q.closed[0].openedAt - 1; }, /kapanış zamanı/],
+  'aynı coinde günde 13 giriş': [close, q => { trades(q, 13, () => 'DONGU'); }, /^DONGU: 24 saatte 13 giriş/],
+  'günde 200 giriş': [close, q => { trades(q, 200, i => 'D' + i); }, /^24 saatte 2\d\d giriş/],
+  'açık pozisyonların toplamı hesabın 3 katından büyük': [close, q => { wide(q, 7); }, /açık pozisyonların toplamı/],
+  'sepete gün ortasında alım': [close, q => { Object.values(q.basket.pos)[0].q *= 1.01; }, /gün ortasında değişti/],
+  'sepete gün ortasında yeni coin': [close, q => { q.basket.pos.YENI = { ...Object.values(q.basket.pos)[0] }; }, /gün ortasında değişti \(YENI/],
+  'sepetin yarısından çoğu bir günde değişti': [set, q => { q.basket.turn += q.equity * 0.26; }, /bir günde çok değişti/],
   'sepet iki katı': [set, q => { for (const x of Object.values(q.basket.pos)) x.q *= 2; }, /sepet çok büyük/],
   'sepetin SHORT tarafı eksik': [set, q => { for (const [c, x] of Object.entries(q.basket.pos)) if (x.q < 0) delete q.basket.pos[c]; }, /sepet dengesiz/],
   'sepet bugün ayarlanmadı': [close, (q, p) => { p.basket.day = q.basket.day -= 24 * HOUR; const now = Math.floor(close[2] / (24 * HOUR)) * 24 * HOUR + 9 * HOUR; p.lastTick = now - 15 * MIN; for (const x of q.positions) x.lastCheck = now; return { now }; }, /sepet bugün/],

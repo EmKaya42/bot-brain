@@ -1,6 +1,6 @@
 // Backtest the chart rules on past candles (Binance spot klines saved as JSON by fetch script).
 // Money flow and news are not available for the past, so both variants are tested on charts and exits only.
-// Usage: node scripts/backtest.mjs <dataDir> [variant ...]
+// Usage: node scripts/backtest.mjs <dataDir> [variant ... | --list]
 import fs from 'fs';
 import { CONFIG as C } from '../lib/config.js';
 import { readChart, atr } from '../lib/indicators.js';
@@ -379,6 +379,7 @@ function run(S, { from, to }) {
     return last.length === 2 && last.every(t => t.R <= -0.8) ? R0 / 2 : R0;
   };
   for (let T = from; T <= to; T += TFMS['15m']) {
+    globalThis.NOW = T;   // the simulated clock: scripts/test/saat.mjs checks that nothing is read before it could be known
     // 1. walk 5m candles since the last check
     for (const p of [...open]) {
       const k5 = data[p.coin + '5m'];
@@ -638,7 +639,8 @@ function run(S, { from, to }) {
       }
       // Research 9 (label only): would a resting limit order k×ATR(15m) better than the signal price have filled within
       // h 15-minute bars? pull[`${k}_${h}`] = entry gain in R if filled, else null (the trade would have been missed).
-      {
+      // The only place that looks ahead (a label for the DUMP list, never a decision), so it is left out of every other run: scripts/test/saat.mjs
+      if (process.env.DUMP) {
         const d = r.dir === 'LONG' ? 1 : -1, fut = slice(r.coin, '15m', T + 8 * TFMS['15m'], 8).filter(c => c.t >= T);
         p.pull = {};
         for (const k of [0.25, 0.5, 1]) for (const h of [2, 4, 8]) {
@@ -907,7 +909,8 @@ const all = data[(COINS.includes('BTC') ? 'BTC' : COINS[0]) + '15m'];
 const to = all[all.length - 1].t + TFMS['15m'] - (+(process.env.OFFSET || 0)) * 864e5;
 const days = +(process.env.DAYS || 28);
 const start = to - days * 864e5;
-const names = process.argv.slice(3).length ? process.argv.slice(3) : Object.keys(VARIANTS);
+const list = process.argv[3] === '--list', names = list ? [] : process.argv.slice(3).length ? process.argv.slice(3) : Object.keys(VARIANTS);
+if (list) console.log(JSON.stringify(VARIANTS));   // for scripts/test/saat.mjs
 const half = (start + to) / 2;
 console.log(`test: ${new Date(start).toISOString().slice(0, 16)} → ${new Date(to).toISOString().slice(0, 16)} (${days} gün), ${COINS.length} coin, en fazla ${MAXO} açık pozisyon`);
 console.log('variant'.padEnd(13), 'işlem kazanç%  K/Z%   maxDD   PF   ortR   longR shortR  komis değiş(R) | 1.yarı K/Z% 2.yarı K/Z%  kötü gün%');

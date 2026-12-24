@@ -19,8 +19,8 @@ def ls3(p,sig,uni,q=.2,H=5,vf=.03):
     for d in range(p.D):
         a=np.flatnonzero(np.isfinite(X[d])); k=int(round(len(a)*q))
         if len(a)<15 or k<2: continue
-        o=a[np.argsort(X[d,a],kind='stable')]
-        for s,g in ((o[-k:],.5),(o[:k],-.5)): z=1/np.maximum(p.vol[d,s],vf); W[d,s]=g*z/z.sum()
+        x=X[d,a]; s=np.sort(x); z=1/np.maximum(p.vol[d,a],vf)   # equal scores at the cut share the places that are left (Research 74; until then the order of the names decided)
+        for g,cut,i in ((.5,s[-k],x>s[-k]),(-.5,s[k-1],x<s[k-1])): m=i+(x==cut)*(k-i.sum())/(x==cut).sum(); W[d,a]+=g*m*z/(m*z).sum()
     c=np.cumsum(np.vstack([np.zeros(p.N),W]),0); T=np.zeros_like(W); T[H-1:]=(c[H:]-c[:-H])/H; return T
 score=lambda p:(rngs(p,20)+rngs(p,40)+rngs(p,60))/3
 if __name__=='__main__':

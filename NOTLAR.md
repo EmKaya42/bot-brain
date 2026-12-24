@@ -1593,3 +1593,31 @@ Karar değişmedi. ABD listesinde kaydedilmemiş bölünme yok.
 **Bilerek bırakılanlar** (etkisi kuruş ya da lehimize değil): sinyal pozisyonlarının fonlaması işlenmiyor (lehimize, çok küçük); giriş ücreti kapanışta yazılıyor; pozisyon büyüklüğü bir önceki kontrolün fiyatlarıyla; acil stop günlük ayarla aynı ana gelirse sat-geri al (~0,06 $); emirler alış/satış fiyatı yerine son fiyat ± %0,03 ile (~%0,01 fark); opsiyon stopu orta fiyat yerine alış/satışla tetikleniyor.
 
 **Koruma ikinci bakış (23 Ara 10:55'te kapatılan iki işlem, 24 saat sonra):** CNPY SHORT −0.82R ile kapanmıştı, 11:00–11:15 arasında zaten stopuna değdi (−1R olacaktı): koruma +0.18R kazandırdı. TRX LONG −0.31R ile kapanmıştı, 24 saat sonra fiyat çıkıştan 0.84R yukarıdaydı ve stopuna hiç değmedi: koruma 0.84R'ye mal oldu. İki işlemden sonuç çıkmaz; koruma en kötü gün için duruyor (Araştırma 32, 52).
+
+## Dünya taraması: başkaları hatayı nasıl önlüyor? (24 Ara) → üç yeni denetim, bir hata bulundu
+Kullanıcı: "zaman kısıtlaman yok istersen tüm dünyayı bile tara yani". Önce botun işleyişindeki hatalar arandı; kazanç fikirleri ayrı (Araştırma 75–77).
+
+**Okunanlar ve çıkan ders**
+- *arXiv 2609.34510 (28 Eylül 2026, "Can AI Make Money in Crypto?", OKX, 10 büyük coin, 32 yöntem):* 2025 geçmiş testinde ortanca +%36 kazanan 8 yöntem, 4 Haziran – 21 Eylül 2026 arasında canlı piyasada sanal parayla ortanca −%9,8; sadece 2'si kârda. Gerçek parayla (24 Ağu – 21 Eyl) 4 yöntemin 1'i kârda, ortanca −%0,56, BTC aynı günlerde +%11,6. Emrin düşünülen ve gerçekleşen fiyatı arasındaki fark sanal hesapta on binde 3, gerçek parayla on binde 19. Bizde kayma on binde 3 + ücret on binde 5.
+- *arXiv 2512.22476 (AutoQuant):* işaretten bir mum sonra işlem, fonlama ancak görünür olunca, masraf baskısı, hesabın iki ayrı yoldan tutması, canlının testle aynı kararı vermesi. Tam masraf koymayan testler belirgin biçimde fazla iyi görünüyor.
+- *Freqtrade:* geleceği görme ve başlangıç uzunluğu denetimleri; *NautilusTrader:* emirden önce sınır, sürekli hesap karşılaştırması.
+- *Knight Capital 2012 (45 dakikada 460 milyon $):* sunucuda unutulan eski kod, denenmemiş yayın, sermayeye bağlı olmayan sınır. *Citi 2022:* 711 uyarı çıktı, çoğu geçildi → az ve görünür uyarı. *FIA 2024:* emir büyüklüğü, fiyat bandı, tekrar eden işlem sınırı.
+
+**1. Geçmiş testi geleceği görüyor mu? Hayır.** İki yol: (a) *saat:* okunan her sayı hangi andan beri bilinebileceğini bilir ve o anki saatle karşılaştırılır; (b) *başka gelecek:* bir günden sonrası rastgele sayılarla değiştirilir, öncesindeki kararlar aynı kalmalı. Gerçek veride: sinyal testinin 1.305 varyantı 8,5 milyar sayı okudu, trend testi 65 milyon, hisse testleri 743 milyon: erken okunan 0. Altı dönemde ve sepet araştırmasında (iki borsa) başka gelecek öncesini değiştirmedi. Tek bulgu zararsız: `backtest.mjs`'deki `p.pull` etiketi (sadece döküm listesi için) ileriye bakıyordu, artık sadece `DUMP` ile hesaplanıyor. Kalıcı test: `scripts/test/saat.mjs` (+ `casus.mjs`), bilerek konan 11 hatanın 11'ini yakalıyor.
+
+**2. Göstergeler kaç mumla hesaplanıyor? Önemsiz.** Canlı 149, test 150 mum okuyor: oyların en çok %0,08'i değişiyor; 200–600 mumla %0,05–0,52; hiçbiri yön değiştirmiyor. ATR farkı en çok %0,02 (luna22 çöküşünde %1,7).
+
+**3. Dönüşüm testi: önemsiz bir şeyi değiştir, kararlar aynı kalmalı** (`scripts/test/donusum.mjs`, gerçek motor uydurma borsada bir buçuk gün): fiyatların büyüklüğü, coinlerin sırası ve adı, on kat para, yüz gün sonrası, her kontrolde yeni sunucu, işlem görmeyen yeni bir coin. 8 durumun 6'sı ilk seferde geçti; **fiyat büyüklüğü ve coin adı sepeti değiştirdi** → Araştırma 74. Düzeltmeden sonra 8/8; motora bilerek konan 12 hatanın 12'si yakalanıyor.
+
+**4. Öz denetimde eksik kalan sınırlar** (`lib/denetim.js`; sadece bildirir): aynı coinde 24 saatte 12'den çok giriş (43 dönemde en çok 9), 24 saatte 200 giriş, açık pozisyonların toplamı hesabın 3 katından büyük (en çok 2,6), sepet iki ayar arasında değişti, sepet bir günde sermayenin %25'inden çok değişti (1.012 günde en çok %18). 217 gerçek kayıtta yanlış alarm yok.
+
+Kaynaklar: arxiv.org/pdf/2609.34510 · arxiv.org/pdf/2512.22476 · freqtrade belgeleri (lookahead-analysis, recursive-analysis, protections) · nautilustrader.io/docs · sec.gov/news/press-release/2013-222 · fca.org.uk (Citi, Mayıs 2024) · fia.org (Automated Trading Risk Controls, 2024).
+
+## Araştırma 74: sepette eşit puanlar (24 Ara) → DÜZELTİLDİ
+Fiyat gücü puanı 20/40/60 günlük aralıktaki yer. 60 günün dibindeki her coinin puanı tam 0, zirvesindekinin 1. Sert günlerde 12 yere 20–50 coin aynı puanla geliyor; dipte kimin SHORT olacağını **coinin adı (alfabe)**, zirvede paydadaki 1e-12 yüzünden **fiyatın büyüklüğü** seçiyordu. 60 gün hiç kıpırdamayan coin de "en zayıf" sayılıyordu. Araştırma kodu aynı kuralı kullandığı için testler de aynı rastgeleliği taşıyordu.
+- Sıklık: Binance'te 2.483 günün 371'inde (%15), OKX'te 1.410 günün 212'sinde (%15) sınırda eşitlik; dipte ortalama 23 coin 11 yer için (en çok 56). Tahminim %5'ti.
+- Etkisi küçük (Sharpe Binance / OKX, yılda % brüt 1 üzerinden): eski 1.90 / 2.29 (+39.0 / +46.4) · ters alfabe 1.94 / 2.31 · 20 rastgele sıra ort. 1.92 / 2.32 (1.90–1.94 / 2.29–2.36) · **paylaşmak 1.93 / 2.32 (+39.5 / +47.2)**, düşüş aynı · eşitlikte 60 günlük getiri 1.87 / 2.26 (alınmadı). 43 dönemde ortalama aynı (+5.2).
+- Önceden yazılan kural geçti (rastgele sıraların ortalamasından kötü değil, düşüş büyümüyor): sınırda kaç yer kaldıysa eşit puanlı bütün coinler onu aralarında eşit paylaşır (`rankSides`). Gerçek kodla OKX 2024–26 (1.013 gün): 1.000 $ → 1.607,9 yerine 1.612,3 $, düşüş %7,6 yerine %7,3. Kazanç iddiası değil, düzeltme. Canlı sepetteki fark o gün %0,7 (eşitlik yoktu).
+- Araştırma kodu (`ls3`, `rngs`) ve testlerdeki ikinci yazılış da değişti; 1.031 günün 53.310 ağırlığı canlı kodla aynı (fark 2e-15). `scripts/r74/t74.py`.
+
+**Laboratuvar kararı (24 Ara): binInv** ("Binance alışı ters say") 30 işlemde kontrolün 9 puan gerisinde, düşüşü %10,9 (kontrol %8,0) → ana bota alınmıyor, defter bilgi için çalışmaya devam ediyor.

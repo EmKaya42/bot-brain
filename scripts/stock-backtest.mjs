@@ -11,14 +11,15 @@ import { mend } from '../lib/stocks/shares.js';
 const [dir, mk] = process.argv.slice(2, 4);
 const M = MARKETS[mk];
 const file = s => `${dir}/${s.replace(/[^A-Za-z0-9.-]/g, '_')}.json`;
+const seen = globalThis.WATCH || (rows => rows);   // scripts/test/saat.mjs checks that no candle is read before it could be known (globalThis.NOW)
 const data = {};
 for (const s of M.universe) if (fs.existsSync(file(s))) {
   const raw = JSON.parse(fs.readFileSync(file(s))), k = raw.filter(x => x.c > 0 && x.o > 0 && x.h > 0 && x.l > 0);
-  data[s] = process.env.MEND === '0' ? raw : mend(k, [], M.jump);
+  data[s] = seen(process.env.MEND === '0' ? raw : mend(k, [], M.jump), '1d');
   const jumps = k.slice(1).map((x, i) => [x, x.o / k[i].c]).filter(([, r]) => Math.abs(Math.log(r)) > (M.jump || 0.45));
   if (jumps.length || k.length !== raw.length) console.log(`${s}: ${raw.length - k.length} boş gün · ${jumps.map(([x, r]) => `${new Date(x.t).toISOString().slice(0, 10)} ×${r.toFixed(3)}`).join(', ') || 'sıçrama yok'}`);
 }
-const idx = JSON.parse(fs.readFileSync(file(M.index)));
+const idx = seen(JSON.parse(fs.readFileSync(file(M.index))), '1d');
 const syms = Object.keys(data);
 const dayKey = t => Math.floor((t + 3 * 3.6e6) / 864e5); // calendar day (shifted so BIST/US sessions stay on one day)
 const pos = {}; for (const s of syms) { pos[s] = new Map(data[s].map((x, i) => [dayKey(x.t), i])); }
@@ -85,7 +86,7 @@ function run(S, from, to) {
   const days = idx.filter(x => x.t >= from && x.t <= to);
   let eq = M.start, nDay = 0;
   for (const day of days) {
-    const dk = dayKey(day.t);
+    const dk = dayKey(day.t); globalThis.NOW = day.t + 3.6e6;   // the market has opened: today's open is known, its close is not
     // 1. fill pending entries at today's open
     for (const e of pending.splice(0)) {
       const i = pos[e.s].get(dk); if (i == null) continue;
@@ -97,6 +98,7 @@ function run(S, from, to) {
       const cost = qty * entry * (1 + M.fee); cash -= cost;
       open.push({ s: e.s, qty, entry, cost, stop: e.stop, best: entry, atr: e.atr, t: k.t, why: e.why });
     }
+    globalThis.NOW = day.t + 13 * 3.6e6;   // the market has closed
     // 2. manage open positions on today's candle
     for (const p of [...open]) {
       const i = pos[p.s].get(dk); if (i == null) continue;
@@ -157,7 +159,7 @@ function run(S, from, to) {
     cands.sort((x, y) => y.score - x.score);
     pending.push(...cands.slice(0, S.maxOpen - open.length));
   }
-  const last = days.at(-1), lk = dayKey(last.t);
+  globalThis.NOW = undefined; const last = days.at(-1), lk = dayKey(last.t);
   for (const p of open) { const i = pos[p.s].get(lk) ?? data[p.s].length - 1; const got = p.qty * data[p.s][i].c * (1 - M.fee); trades.push({ s: p.s, pnl: got - p.cost, ret: got / p.cost - 1, days: 0, why: 'test sonu' }); cash += got; }
   const w = trades.filter(t => t.pnl > 0), l = trades.filter(t => t.pnl <= 0);
   const gw = w.reduce((a, t) => a + t.pnl, 0), gl = -l.reduce((a, t) => a + t.pnl, 0);

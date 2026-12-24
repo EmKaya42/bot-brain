@@ -20,11 +20,13 @@ const JOBS = {
   'hisse 130 1': js('hisse', '130 1', { KAYIT }), 'motor 3 1': js('motor', '3 1', { KAYIT }), opsiyon: js('opsiyon', '', { KAYIT }), turev: js('turev', '', { KAYIT }), 'pump örnekleri': py('pumpbot.tests.ornek', { out: join(KAYIT, 'pump.jsonl') }),
   ...Object.fromEntries(Array.from({ length: P }, (_, i) => [`sayfa ${i + 1}/${P}`, js('sayfa', '', { KAYIT, PART: `${i + 1}/${P}` }, { needs: samples })])),
   saglik: js('saglik', '', { KAYIT }, { needs: samples }),
+  ...Object.fromEntries(Array.from({ length: P }, (_, i) => [`saat ${i + 1}/${P}`, js('saat', '', { PART: `${i + 1}/${P}` })])),
+  'donusum 1/2': js('donusum', '', { PART: '1/2' }), 'donusum 2/2': js('donusum', '', { PART: '2/2' }),
   'hisse 130 2': js('hisse', '130 2'), 'motor 3 6 (sınırda)': js('motor', '3 6', { SINIR: '1' }), 'motor 3 3 (sınırda)': js('motor', '3 3', { SINIR: '1' }), 'motor 3 2 (kayıtla)': js('motor', '3 2', { DEPO: '1' }), 'motor 3 2': js('motor', '3 2'),
   denetim: js('denetim'), depo: js('depo'), sahne: js('sahne'), birim: js('birim'), veri: js('veri'), haber: js('haber'), pump: py('pumpbot.tests'),
 };
 // a new test file must not be forgotten here
-const HELPERS = ['agsiz', 'depolama', 'dom', 'hepsi', 'kurallar', 'piyasa'], missing = readdirSync(import.meta.dirname).filter(f => f.endsWith('.mjs')).map(f => f.slice(0, -4)).filter(f => !HELPERS.includes(f) && !Object.values(JOBS).some(j => j.file === f));
+const HELPERS = ['agsiz', 'casus', 'depolama', 'dom', 'hepsi', 'kurallar', 'piyasa'], missing = readdirSync(import.meta.dirname).filter(f => f.endsWith('.mjs')).map(f => f.slice(0, -4)).filter(f => !HELPERS.includes(f) && !Object.values(JOBS).some(j => j.file === f));
 if (missing.length) { console.error('hepsi.mjs listesinde olmayan test: ' + missing.join(', ')); process.exit(1); }
 
 const wanted = Object.keys(JOBS).filter(n => n.includes(only)), todo = Object.keys(JOBS).filter(n => wanted.includes(n) || (samples.includes(n) && wanted.some(w => JOBS[w].needs)));

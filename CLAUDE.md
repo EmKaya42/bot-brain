@@ -36,29 +36,31 @@ Claude Code bu dosyayı her oturumun başında kendiliğinden okur. Ayrıntılı
 13. Ara sıra kalan test önemsiz değildir: nedenini bulmadan yayınlama.
 14. Testin hiç uğramadığı satırlara bak. Uydurma veri gerçeğe benzesin; yayından önce canlı kayıtların kopyası ve gerçek veriyle prova yap, panelleri telefon boyutunda aç.
 15. Aynı anda çalışan denemelerin klasörleri ayrı olsun.
+16. Doğru cevabı bilmesen de önemsiz bir şeyi değiştir (ad, sıra, fiyatın büyüklüğü, para, tarih): karar değişiyorsa hata var. Eşitliği kimin bozduğunu ve formüldeki sabit küçük sayıları sor (sepeti günlerin %15'inde alfabe seçiyordu, 74).
 
 **Yayın ve konuşma**
-16. Yayından sonra canlıya bak: sayfalar repoyla aynı mı, ilk kontrol hatasız mı, panel o kontrolü gösteriyor mu.
-17. "Yaptım, kapattım, geçti" demeden hemen önce geri oku (iki site izni için "kapandı" dedim, listede duruyordu).
-18. Saati `date -u`'dan ya da dosyadan al, tahmin yazma.
+17. Yayından sonra canlıya bak: sayfalar repoyla aynı mı, ilk kontrol hatasız mı, panel o kontrolü gösteriyor mu.
+18. "Yaptım, kapattım, geçti" demeden hemen önce geri oku (iki site izni için "kapandı" dedim, listede duruyordu).
+19. Saati `date -u`'dan ya da dosyadan al, tahmin yazma.
 
 **İşlem**
-19. Aynı yöndeki büyük pozisyonlar birlikte kaybettirir (22 Ara: 5 SHORT 75 dakikada −107 $): çok sayıda küçük pozisyon + koruma.
+20. Aynı yöndeki büyük pozisyonlar birlikte kaybettirir (22 Ara: 5 SHORT 75 dakikada −107 $): çok sayıda küçük pozisyon + koruma.
 
 ## Yapı
 - `lib/engine.js` her kontrolde: veri okur, açık pozisyonları yönetir, yeni girişlere karar verir, laboratuvarı ve sepeti çalıştırır, kendini denetler, kaydeder. Fiyatı 24 saattir gelmeyen coin son fiyattan kapanır; kesintiden sonra stoplar kalınan yerden aranır.
 - `lib/strategy.js` pozisyon açma/yönetme (stop, +1R yarı kapama, iz süren stop) · `lib/config.js` ayarlar. **Ana bot 23 Ara'dan beri (Araştırma 39) sadece SHORT açıyor, 20 küçük pozisyonla**: NO_LONG, RISK 0.00175, MAX_OPEN 20 · günlük kayıp limiti yok: DAY_LOSS 0 · koruma GIVEBACK: sinyal işlemlerinin sonucu 24 saatlik zirvesinden hesabın %2.1'i kadar geri düşerse bu işlemlerin hepsi kapanır, 24 saat yarım büyüklükte devam (Araştırma 32, 52, 54) · LEARN_WEAK false (az işlemden çıkan "zayıf kurulum" dersi sadece not) · MAX_LEV 3, MIN_AGREE 3 · iz süren stop 1.5 ATR (`MAIN_S`). Laboratuvar tabanı eski kurallar: LAB_RISK 0.01, LAB_MAX_OPEN 5, LAB_EQ, LONG+SHORT, 2 ATR.
-- **`lib/basket.js` ana botun ikinci tarafı (Araştırma 54, 58): güçlü–zayıf sepeti.** Günün ilk kontrolünde (UTC) en hacimli 60 coinden en güçlü %20'yi LONG, en zayıf %20'yi SHORT tutar (sermayenin en fazla %25'i + %25'i). Yarısı fiyat gücüne (60 günlük aralıktaki yer), yarısı alıcı ağırlığına göre (son 10 günde piyasa emriyle net alış, OKX `taker-volume-contract`; `BASKET.flow`, `null` = sadece fiyat gücü). Alıcı verisi yoksa 6 saat bekler, sonra o yarı önceki listeyle kalır. Kayıtları `st.basket`'te ayrı: pozisyon listesine, öğrenmeye, 40 işlemlik kurala ve korumaya girmez; hesaba (bakiye, sermaye) girer. `C.BASKET: null` = kapat.
+- **`lib/basket.js` ana botun ikinci tarafı (Araştırma 54, 58): güçlü–zayıf sepeti.** Günün ilk kontrolünde (UTC) en hacimli 60 coinden en güçlü %20'yi LONG, en zayıf %20'yi SHORT tutar (sermayenin en fazla %25'i + %25'i). Yarısı fiyat gücüne (60 günlük aralıktaki yer), yarısı alıcı ağırlığına göre (son 10 günde piyasa emriyle net alış, OKX `taker-volume-contract`; `BASKET.flow`, `null` = sadece fiyat gücü). Eşit puanlı coinler kalan yeri paylaşır (74). Alıcı verisi yoksa 6 saat bekler, sonra o yarı önceki listeyle kalır. Kayıtları `st.basket`'te ayrı: pozisyon listesine, öğrenmeye, 40 işlemlik kurala ve korumaya girmez; hesaba (bakiye, sermaye) girer. `C.BASKET: null` = kapat.
 - Son 40 kapanan işlemin toplamı eksiyken en fazla 12 pozisyon (`EQ_FILTER`; laboratuvarda 10 işlem / 3 pozisyon, `LAB_EQ`). Kâr al ve +1R yarı kapatma limit emir ücretiyle (`MAKER_FEE` %0.02).
 - `lib/lab.js` deneme defterleri: ctrl (ana botun 23 Ara'ya kadarki kuralları), x2, x3, lev, lev30, pyr, max3/max5, balina, akış…, `dc60` (botun sinyalleri yerine 10 günlük kırılım, Araştırma 33), `w20` (ana bot + LONG), `short5` (sadece SHORT ama 5 × %1); son ikisi kendi %3 korumasıyla (`LAB_GB`). Her biri ayrı 1.000 $ ile aynı sinyalleri işler. 24 Ara 11:40 UTC'den önce kontrollerinin çoğu kaybolmuştu, eski sonuçları tam karşılaştırılamaz.
 - `lib/stocks/` hisse paneli (BIST ve ABD, ayrı hesaplar; bölünme, temettü, borsadan çıkma `shares.js`) · `lib/optbook.js` opsiyon defterleri · `lib/derivs.js` türev paneli · `lib/news.js`, `lib/stocks/news.js` haber puanı.
 - **Kayıt (`lib/jsonstore.js`):** her kontrolün sonucu ortak belleğe (Vercel Runtime Cache), kalıcı kopya Vercel Blob'a (işlemde ya da 45 dakikada bir; ayda 1.500 yazma bütçesi, ücretsiz sınır 2.000 yazma / 10.000 okuma, aşılırsa 30 gün kilit); her gün yedek. Eski ya da bozuk kayıt yenisinin üstüne yazılamaz. Eski bir belgeyi elle geri koymak için yeni `wid` ve `persistedAt` = şimdi ver.
-- **Öz denetim (`lib/denetim.js`):** her kontrolden sonra önceki ve sonraki kayıt karşılaştırılır (para, kaybolan işlem, risk, sepet, laboratuvar, veri); bozuk sayı varsa kontrol geri alınır, diğer sorunlar `st.audit`'e, panele ve `[denetim]` diye günlüğe yazılır.
+- **Öz denetim (`lib/denetim.js`):** her kontrolden sonra önceki ve sonraki kayıt karşılaştırılır (para, kaybolan işlem, risk, çok sık işlem, sepet, laboratuvar, veri); bozuk sayı varsa kontrol geri alınır, diğer sorunlar `st.audit`'e, panele ve `[denetim]` diye günlüğe yazılır.
 - Zamanlama: Vercel `bot-check` her 15 dk (Hobby planında ~10 dk gecikmeli: :10, :25, :40, :55), `stocks-check` hafta içi 07:40–21:40 UTC 2 saatte bir.
 - Geçmiş veri testi: `scripts/backtest.mjs`, 43 dönem `scripts/run43.sh` + `scripts/sum43.py`; günlük kurallar için 2020–2026 kesintisiz geçmiş `scripts/r54/`, alıcı ve kalabalık verisi `scripts/r58/`; kaydırılmış pencereler `SEEDS=5 node scripts/windows.mjs`; hisse `scripts/stock-backtest.mjs`. Veriler scratchpad'de (`bt/`), kaybolduysa `ARASTIRMA.md`'deki komutlarla yeniden indirilir. Eski ana bot = `NqD0`/`PqD0`, bugünkü sinyal tarafı `Nqs20gs`/`Pqs20gs` (canlıda × 0.7).
 
 ## Test ve yayın
-- `npm test` (~1 dk, 21 iş): uydurma borsa, depo, tarayıcı ve saatle her şeyi çalıştırır; ağ ve gizli anahtar yok. `npm test -- <ad parçası>`, `V=1` ayrıntı. Yeni test dosyasını `scripts/test/hepsi.mjs` listesine ekle. **Vercel derlemesi de aynı testleri çalıştırır; biri kalırsa yayın durur, site eski sürümde kalır.**
+- `npm test` (~1,5 dk, 26 iş): uydurma borsa, depo, tarayıcı ve saatle her şeyi çalıştırır; ağ ve gizli anahtar yok. `npm test -- <ad parçası>`, `V=1` ayrıntı. Yeni test dosyasını `scripts/test/hepsi.mjs` listesine ekle. **Vercel derlemesi de aynı testleri çalıştırır; biri kalırsa yayın durur, site eski sürümde kalır.**
+- `saat` testi geçmiş testlerinin geleceği okumadığını, `donusum` testi önemsiz değişikliklerin kararı değiştirmediğini denetler; `backtest.mjs`'ye yeni bir veri okuma eklersen `saat.mjs`'deki varyant listesi onu da kapsamalı.
 - Motorun kuralları ikinci kez `scripts/test/kurallar.mjs`'de yazılı: kural değişince ikisini de değiştir, sonra kuralı bir kez bozup testin yakaladığını gör.
 - `main`'e push = production yayını (derleme ~2 dk). `create_deployment` kullanma. Sonra Vercel MCP `list_deployments` ile READY olduğunu, canlı sayfaların repoyla aynı olduğunu ve ilk kontrolün hatasız geçtiğini doğrula (`saglik.mjs`).
 - `public/` altına `.gz` kopya koyma: 18–23 Ara arası derleme eski `index.html.gz`'yi yeni ana panelin üstüne yazıyordu.
@@ -75,7 +77,7 @@ Claude Code bu dosyayı her oturumun başında kendiliğinden okur. Ayrıntılı
 - En az 30 kapanmış işlem. Riski kendiliğinden artırma (20 × %0.5 geçmişte daha kötü, Araştırma 39) · karar ölçütüne kötü gün de bakılır · lev, ctrl ve x2'yi geçmeli.
 - Taban: 0.7 × s20gs + 0.5 × sepet (C2: yarı fiyat gücü, yarı alıcı ağırlığı), 43 dönemde: ≥%70'inde iyi, ortalama ≥5 puan, en fazla %10'unda 10 puandan çok kötü, en kötü gün kötüleşmemeli, komşu ayarlar da iyi. "Küçük ama kesin": t ≥ 3.0, dönemlerin ≥%65'inde iyi, iki yarıda da artı, komşular artı, düşüş büyümüyor.
 - Ana botu canlıda `w20` ve `short5` ile karşılaştır (30 kapanan işlem): LONG'suzluk ve küçük pozisyon doğru mu? w20 ≥3 puan önde ve düşüşü büyük değilse kullanıcıya sor.
-- dc60 30 işlemde ctrl'yi ≥3 puan geçer ve düşüşü küçükse kullanıcıya sor (ana bota geçerse korumada 12 saat bekleme daha uygun). binInv, tp25, brx, brx25, brup, top30, rej: 30 işlemde ctrl ile karşılaştır (brx25/brup için ayrıca w2 kontrolü).
+- dc60 30 işlemde ctrl'yi ≥3 puan geçer ve düşüşü küçükse kullanıcıya sor (ana bota geçerse korumada 12 saat bekleme daha uygun). tp25, brx, brx25, brup, top30, rej: 30 işlemde ctrl ile karşılaştır (binInv 24 Ara'da kaldı: −9 puan) (brx25/brup için ayrıca w2 kontrolü).
 - lev maxDD > %25 → kademeleri küçült · lev30 zirveden %50 düşerse 30x→20x. (lev30'un %25 sınırı 24 Ara'da tetiklendi: şimdilik hepsi 10x.)
 
 ## Bilinenler (kısa)

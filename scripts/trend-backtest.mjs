@@ -95,6 +95,7 @@ function run(V, from, to) {
   };
   const lastPx = (c, T) => { const i = I1[c].get(T - H); return i == null ? null : K1[c][i].c; };
   for (let T = Math.ceil(from / H) * H; T <= to; T += H) {
+    globalThis.NOW = T;   // the simulated clock, for scripts/test/saat.mjs
     // 1. stops inside the 1H bar that just closed (gaps fill at the bar's open)
     for (const p of [...open]) {
       const i = I1[p.coin].get(T - H); if (i == null) continue; const b = K1[p.coin][i];

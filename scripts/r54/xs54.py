@@ -79,5 +79,5 @@ def drop_tradfi(p):   # tokenised stocks, ETFs, metals: OKX's own category, or h
     j=[i for i,n in enumerate(p.names) if str(n) in X]; young=[i for i in j if p.day[np.flatnonzero(p.any[:,i])[0]]>=np.datetime64('2025-03-01')]
     p.ok[:,young]=False; late=p.day>=np.datetime64('2025-12-01'); p.ok[np.ix_(late,j)]=False; p.uni={}; p.trad=X
     return p
-def rngs(p,n): hi,lo=p.roll(p.Cd,n,np.max),p.roll(p.Cd,n,np.min); return (p.Cd-lo)/(hi-lo+1e-12)
+def rngs(p,n): hi,lo=p.roll(p.Cd,n,np.max),p.roll(p.Cd,n,np.min); w=hi-lo; return np.where(w>0,(p.Cd-lo)/np.where(w>0,w,1),np.where(np.isfinite(w),.5,np.nan))
 def mret(p,r,a,b): q=(p.day>=np.datetime64(a))&(p.day<np.datetime64(b)); return ((1+r[q]).prod()-1)*100

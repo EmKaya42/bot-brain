@@ -15,6 +15,8 @@ Sonuçlar ve kararlar `NOTLAR.md`'de. Burada sadece veri, komutlar ve ölçütle
   - OKX: `cd $SCRATCH/r58 && NODE_USE_ENV_PROXY=1 node <repo>/scripts/r58/okxrub.mjs okxtk|okxls|okxlp|okxoi` (alıcı/satıcı, hesap oranı, büyük hesap pozisyonu, açık pozisyon; `coins.json` gerekir; Şubat 2024'ten önce sıfır) → `okxflow.py`, `l.py`.
   - Binance günlük kalabalık verisi: `metrics-list.py`, sonra `python3 -I metrics-get.py list.json met <parça> <parça sayısı>` (~470 dosya/sn, 6 dk) → `t59c.py`.
   - Karar denemeleri: `m.py` (OKX), `n.py` / `t60mix.py` (SHORT sinyalleriyle karışım), `t61.py` (büyüklük ızgarası).
+  - Sepet fikri şablonları: `scripts/r71/t71.py`, `r72/t72.py`, `r73/t73.py`, `r74/t74.py` (eşit puanlar): `cd $SCRATCH/r55 && python3 <repo>/scripts/r74/t74.py`. Gerçek kodla: `TAKER=$SCRATCH/r58/okxtk node scripts/basket-test.mjs $SCRATCH/bt/okxd [ağırlıklar.json] 2024-03-15`.
+- Geleceği görme denetimi gerçek veride: `node --import ./scripts/test/casus.mjs scripts/backtest.mjs <veri> <varyantlar>` (sonunda okunan / erken okunan sayı); varyant adları `node scripts/backtest.mjs <veri> --list`. İşlem listesi: `DUMP=<varyant>`.
 - Geniş setler: `bn/x2404 x2405 x2409 x2410 x2412 x2502 x2504 x2506 x2511 x2601 x2603 x2604` (150 coin, canlıdaki gibi; Araştırma 46).
 - Binance "metrics" arşivi (5 dk: açık pozisyon, uzun/kısa oranları, alıcı/satıcı; Aralık 2021'den beri) setlerde `<COIN>_met.json`; OKX 5 dakikalık veriyi son günler için, günlüğü Şubat 2024'ten beri veriyor (`rubik/stat/contracts/…-contract`, period=1Dutc).
 - Bütün setler artık görüldü. Yeni bir fikrin temiz sınavı: yeni günler (`w2`, ~29 Aralık'tan sonra) ve henüz indirilmemiş aylar (2020, daha az coin; arşivde olup olmadığına bak).
