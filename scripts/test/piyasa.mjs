@@ -48,6 +48,7 @@ export class Market {
     this.start = Math.floor(t0 / DAY) * DAY - warm * DAY; this.n = (warm + days + 2) * 1440; this.warm = warm;
     this.coins = [...CORE, ...Array.from({ length: Math.max(0, coins - CORE.length) }, (_, i) => 'ZZ' + String(i + 1).padStart(2, '0'))];
     this.gone = {};          // coin → time it left the exchange
+    this.asked = {}; this.served = {};   // for the tests: when each chart was last asked for, and the money-flow answers that were given, per coin
     this.calls = {}; this.failShare = 0; this.failR = rng(seed + 99);
     this.p = {}; this.tfs = {}; this.seed = seed;
     const n = this.n, R = rng(seed), mk = new Float64Array(n);
@@ -82,6 +83,14 @@ export class Market {
   minute(t = clock.now) { return Math.floor((t - this.start) / MIN); }
   // the price at a moment inside a minute: on the straight line from the minute's open to its close
   price(coin, t = clock.now) { const p = this.p[coin], i = this.minute(t), f = (t - this.start) / MIN - i; return p.o[i] + (p.c[i] - p.o[i]) * f; }
+  // the ticker: now and then the last trade is a stray one, far away from the bid and the ask
+  quote(coin, t = clock.now) { const px = this.price(coin, t), s = unit(`s${this.seed}${coin}${Math.floor(t / MIN)}`); return { last: s < 0.001 ? px * 0.4 : s < 0.002 ? px * 1.9 : px, bid: px * 0.9999, ask: px * 1.0001 }; }
+  // from now on one coin moves by pct within `min` minutes and stays there (the past does not change)
+  shock(coin, pct, min) {
+    const p = this.p[coin], i0 = this.minute() + 1, k = i => (1 + pct) ** Math.min(1, Math.max(0, i - i0 + 1) / min);
+    for (let i = i0; i < this.n; i++) { p.o[i] *= k(i - 1); p.c[i] *= k(i); p.h[i] = Math.max(p.h[i] * k(i - 1), p.o[i], p.c[i]); p.l[i] = Math.min(p.l[i] * k(i), p.o[i], p.c[i]); }
+    this.tfs[coin] = {};
+  }
   live(coin, t = clock.now) { return !!this.p[coin] && !(t >= this.gone[coin]); }
   delist(coin, t = clock.now) { this.gone[coin] = t; }
   // closed candles of one timeframe over the whole path, built once
@@ -113,7 +122,7 @@ export class Market {
     }
     return out;
   }
-  vol24(coin) { const a = this.tf(coin, 60), j = Math.floor((clock.now - this.start) / HOUR); let v = 0; for (let i = j - 24; i < j; i++) v += a.v[i]; return v; }
+  vol24(coin, t = clock.now) { const a = this.tf(coin, 60), j = Math.floor((t - this.start) / HOUR); let v = 0; for (let i = j - 24; i < j; i++) v += a.v[i]; return v; }
   // one coin's day, bought and sold with market orders (r = its candle): a slow-moving share that differs per coin
   taker(coin, r) {
     const t = +r[0], s = 0.47 + 0.06 * unit(`${this.seed}${coin}${Math.floor(t / DAY / 6)}`) + 0.01 * unit(`${this.seed}${coin}${t}`);
@@ -126,30 +135,30 @@ export class Market {
     this.calls[key] = (this.calls[key] || 0) + 1;
     const res = (body, status = 200, text = false) => ({ ok: status < 400, status, json: async () => body, text: async () => (text ? body : JSON.stringify(body)) });
     if (this.failShare && this.failR() < this.failShare) { if (this.failR() < 0.5) throw new TypeError('fetch failed'); return res({}, this.failR() < 0.5 ? 500 : 429); }
-    const ok = data => res({ code: '0', msg: '', data }), coin = (q.get('instId') || '').replace('-USDT-SWAP', '') || q.get('ccy');
+    const ok = data => res({ code: '0', msg: '', data }), coin = (q.get('instId') || '').replace('-USDT-SWAP', '') || q.get('ccy'), note = (c, k, x) => { (this.served[c] ||= {})[k] = x; return x; };
     if (u.host === 'www.okx.com') {
       const p = P.replace('/api/v5', '');
       const live = this.coins.filter(c => this.live(c));
-      if (p === '/market/tickers') return ok(live.map(c => {   // now and then the last trade is a stray one, far away from the bid and the ask
-        const px = this.price(c), s = unit(`s${this.seed}${c}${Math.floor(now / MIN)}`), last = s < 0.001 ? px * 0.4 : s < 0.002 ? px * 1.9 : px;
-        if (last !== px) this.strays = (this.strays || 0) + 1;
-        return { instId: c + '-USDT-SWAP', last: String(last), bidPx: String(px * 0.9999), askPx: String(px * 1.0001), volCcy24h: String(this.vol24(c) / px) };
+      if (p === '/market/tickers') return ok(live.map(c => {
+        const px = this.price(c), y = this.quote(c); if (y.last !== px) this.strays = (this.strays || 0) + 1;
+        return { instId: c + '-USDT-SWAP', last: String(y.last), bidPx: String(y.bid), askPx: String(y.ask), volCcy24h: String(this.vol24(c) / px) };
       }));
       if (p === '/public/instruments') return ok([...live.map(c => ({ instId: c + '-USDT-SWAP', settleCcy: 'USDT', state: 'live', instCategory: '1' })), { instId: 'TSLA-USDT-SWAP', settleCcy: 'USDT', state: 'live', instCategory: '3' }]);
       if (coin && !this.live(coin)) return res({ code: '51001', msg: "Instrument ID doesn't exist.", data: [] });
+      if (p === '/market/candles' && !q.get('after')) this.asked[coin + q.get('bar')] = now;
       if (p === '/market/candles') return ok(this.candles(coin, q.get('bar'), Math.min(+q.get('limit') || 100, 300), +q.get('after') || 0));
       const five = Math.floor(now / (5 * MIN)) * 5 * MIN;
-      if (p === '/rubik/stat/taker-volume') return ok(Array.from({ length: 12 }, (_, i) => { const x = unit(`t${this.seed}${coin}${Math.floor(five / HOUR)}`) * 0.4 + 0.3; return [String(five - i * 5 * MIN), String(1e5 * (1 - x)), String(1e5 * x)]; }));
-      if (p === '/rubik/stat/contracts/open-interest-volume') return ok(Array.from({ length: 20 }, (_, i) => [String(five - i * 5 * MIN), String(1e7 * (1 + 0.02 * unit(`o${this.seed}${coin}${Math.floor((five - i * 5 * MIN) / HOUR)}`))), '1000']));
+      if (p === '/rubik/stat/taker-volume') return ok(note(coin, 'taker', Array.from({ length: 12 }, (_, i) => { const x = unit(`t${this.seed}${coin}${Math.floor(five / HOUR)}`) * 0.4 + 0.3; return [String(five - i * 5 * MIN), String(1e5 * (1 - x)), String(1e5 * x)]; })));
+      if (p === '/rubik/stat/contracts/open-interest-volume') return ok(note(coin, 'oi', Array.from({ length: 20 }, (_, i) => [String(five - i * 5 * MIN), String(1e7 * (1 + 0.02 * unit(`o${this.seed}${coin}${Math.floor((five - i * 5 * MIN) / HOUR)}`))), '1000'])));
       if (p === '/rubik/stat/contracts/long-short-account-ratio') return ok([[String(five), '1.2']]);
-      if (p === '/public/funding-rate') return ok([{ instId: q.get('instId'), fundingRate: String(this.funding(coin, now)) }]);
+      if (p === '/public/funding-rate') return ok([{ instId: q.get('instId'), fundingRate: String(note(coin, 'fund', this.funding(coin, now))) }]);
       if (p === '/public/funding-rate-history') return ok(Array.from({ length: 30 }, (_, i) => { const t = Math.floor(now / (8 * HOUR)) * 8 * HOUR - i * 8 * HOUR; return { fundingTime: String(t), realizedRate: String(this.funding(coin, t)), fundingRate: String(this.funding(coin, t)) }; }));
       if (p === '/rubik/stat/taker-volume-contract') return ok(this.candles(coin, '1Dutc', +q.get('limit')).map(r => this.taker(coin, r)));
     }
     if (u.host === 'data-api.binance.vision') {
       const c = (q.get('symbol') || '').replace(/USDT$/, '');
       if (!CORE.includes(c)) return res({ code: -1121, msg: 'Invalid symbol.' }, 400);
-      if (P.endsWith('/klines')) return res(this.candles(c, '15m', 5).reverse().map(r => { const b = 0.35 + 0.3 * unit(`b${this.seed}${c}${r[0]}`); return [+r[0], r[1], r[2], r[3], r[4], '1000', 0, '0', 0, String(1000 * b)]; }));
+      if (P.endsWith('/klines')) return res(note(c, 'spot', this.candles(c, '15m', 5).reverse().map(r => { const b = 0.35 + 0.3 * unit(`b${this.seed}${c}${r[0]}`); return [+r[0], r[1], r[2], r[3], r[4], '1000', 0, '0', 0, String(1000 * b)]; })));
       if (P.endsWith('/aggTrades')) return res([{ p: '100', q: '200', m: unit(`w${c}${Math.floor(now / HOUR)}`) < 0.5, T: now - 1000 }]);
     }
     if (u.host === 'api.alternative.me') return res({ data: [{ value: String(20 + Math.floor(60 * unit('g' + Math.floor(now / DAY)))), value_classification: 'Neutral' }] });
