@@ -2,17 +2,21 @@
 // so that a mistake in the engine is not repeated by its own test:
 //   · money: every change of the balance is explained by a closed (part of a) trade or by the basket
 //   · every stop, half close, trailing stop and target is replayed minute by minute against the true price path
+//   · every rule for entries, size, guard, basket and lab: kurallar.mjs
 //   · limits: SHORT only, at most MAX_OPEN positions, one per coin, risk at the stop, notional, both basket sides
 //   · a coin that leaves the exchange is closed after a day · an outage of 10 hours loses no stop · failing requests and stray prices break nothing
+//   · two coins of the basket jump by half in a few minutes: the emergency stop
 //   · the bot's own self-check (lib/denetim.js) finds nothing to complain about, except the outage itself
 //   · DEPO=1: the same with the live storage (depolama.mjs): every check on another server instance, and now and then one of the two copies
 //     (Blob or cache) fails; no trade may be lost or doubled
-// Run: [DEPO=1] node scripts/test/motor.mjs [days] [seed] · LIB=<another lib folder> tests other code · V=1 prints more
+//   · SINIR=1: with settings under which the limits are reached all the time (many more entries, 4 positions, guard at 0.3%, basket out of 25 coins)
+// Run: [DEPO=1 | SINIR=1] node scripts/test/motor.mjs [days] [seed] · LIB=<another lib folder> tests other code · V=1 prints more
 import assert from 'node:assert/strict';
 import { rmSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { clock, fakeTime, Market, MIN, HOUR, DAY, rng } from './piyasa.mjs';
+import { kurallar } from './kurallar.mjs';
 
 const days = +(process.argv[2] || 3), seed = +(process.argv[3] || 1), V = process.env.V === '1', tmp = process.env.TMPDIR || '/tmp';
 const lib = resolve(process.env.LIB || join(import.meta.dirname, '../../lib')), FILE = join(tmp, `botbrain-motor-${process.pid}.json`);
@@ -34,7 +38,9 @@ async function serverFor(i) {
   return servers[Math.floor(R() * servers.length)].runTick;
 }
 { const say = console.warn; console.warn = console.error = m => { if (V) say(String(m?.message || m).slice(0, 200)); }; }
-const { CONFIG: C } = await import(pathToFileURL(join(lib, 'config.js')).href);
+const part = f => import(pathToFileURL(join(lib, f)).href), { CONFIG: C } = await part('config.js'), SINIR = process.env.SINIR === '1';
+assert.ok(!(SINIR && depo), 'SINIR ve DEPO birlikte çalışmaz: her sunucu ayarları kendisi okur');
+if (SINIR) { C.MAX_OPEN = 4; C.EQ_FILTER = { n: 5, open: 2 }; C.GIVEBACK = { pct: 0.003, h: 6, risk: 0.5 }; C.BASKET = { ...C.BASKET, n: 25 }; C.STRAT.roomR = 0; }
 
 const faults = {}; let checks = 0;   // by kind; at most 40 of each are kept, so that one kind cannot hide another
 const bad = (what, x = '') => { const l = (faults[what] ||= []); l.n = (l.n || 0) + 1; if (l.length < 40) l.push(`${new Date(clock.now).toISOString().slice(5, 16)} ${x}`); };
@@ -59,11 +65,12 @@ function replay(p, until) {
   }
   return { t: null, sl, half, sales };
 }
+const sell = (p, px, q, maker) => { const d = p.dir === 'LONG' ? 1 : -1, f = maker ? px : px * (1 - d * C.SLIP); return d * (f - p.entry) * q - q * p.entry * C.FEE - q * f * (maker ? C.MAKER_FEE : C.FEE); };   // the money of one sale
 function pnlOf(p, r, exitPx, maker) {      // the money of a whole trade from its fills
-  const d = p.dir === 'LONG' ? 1 : -1, sell = (px, q, mk) => { const f = mk ? px : px * (1 - d * C.SLIP); return d * (f - p.entry) * q - q * p.entry * C.FEE - q * f * (mk ? C.MAKER_FEE : C.FEE); };
-  let left = p.qty0, sum = 0; for (const [px, f] of r.sales) { sum += sell(px, p.qty0 * f, true); left -= p.qty0 * f; }
-  return sum + sell(exitPx, left, maker);
+  let left = p.qty0, sum = 0; for (const [px, f] of r.sales) { sum += sell(p, px, p.qty0 * f, true); left -= p.qty0 * f; }
+  return sum + sell(p, exitPx, left, maker);
 }
+const K = kurallar({ M, C, bad, replay, sell, lib: { ...await part('indicators.js'), ...await part('strategy.js'), ...await part('lab.js') } });
 
 const seenTrades = new Map(), firstSeen = new Map(), labSeen = new Map(); let prev = null, expected = null, sumClosed = 0, nClosed = 0, gone = null, goneAt = 0, goneLab = 0, outage = null, maxOpen = 0, entries = 0, errs = 0;
 const why = {};
@@ -134,7 +141,7 @@ function inspect(st) {
   if (b && Object.keys(b.pos).length) {
     let L = 0, S = 0; for (const [c, x] of Object.entries(b.pos)) { const v = c === gone ? 0 : x.q * x.ref; if (v > 0) L += v; else S -= v; }
     const side = C.BASKET.share / 2 * eq; if (L > side * 1.08 || S > side * 1.08) bad('sepet çok büyük', `${L.toFixed(1)} / ${S.toFixed(1)}`);
-    if (!b.pos[gone] && Math.abs(L - S) > side * 0.12) bad('sepet dengesiz', `${L.toFixed(1)} / ${S.toFixed(1)}`);
+    if (!b.pos[gone] && !RUNS.some(r => r.done && !b.pos[r.done]) && Math.abs(L - S) > side * 0.12) bad('sepet dengesiz', `${L.toFixed(1)} / ${S.toFixed(1)}`);
     for (const c of Object.keys(b.pos)) if (c === gone && clock.now - goneAt > 25.5 * HOUR) bad('listeden kalkan coin sepette', c);
   }
   // 5. the lab's books: the balance follows from the closed trades and the parts already sold
@@ -155,14 +162,16 @@ function inspect(st) {
   }
   // 6. the curve on the panel runs forward in time
   for (let i = 1; i < st.curve.length; i++) if (st.curve[i][0] < st.curve[i - 1][0]) { bad('grafik zaman sırasında değil'); break; }
+  K.check(st, { trades: seenTrades, total: sumClosed, first: !depo });
   prev = structuredClone({ positions: st.positions, ticks: st.ticks, basket: b?.pos || {} });
 }
 
-const steps = days * 96; let i = 0;
+const steps = days * 96, RUNS = [{ at: 0.3, sign: -1, pct: 0.6 }, { at: 0.6, sign: 1, pct: -0.45 }]; let i = 0;
 while (i < steps) {
   clock.now = Math.max(clock.now + 1000, T0 + i * 15 * MIN + (i * 7919 % 600) * 1000);
   // the first quarter runs clean; then a coin that is held leaves the exchange, later a 10-hour outage, and requests fail in the last quarter
   if (depo) runTick = await serverFor(i);
+  M.served = {};
   const st = await runTick({ source: 'test' });
   if (!st) { bad('kontrol çalışmadı'); i++; continue; }
   inspect(st);
@@ -174,6 +183,12 @@ while (i < steps) {
   }
   expected = depo ? /^önceki kontrol/ : null;
   if (gone && !outage && clock.now - goneAt > 26 * HOUR && st.positions.length > 1) { outage = { open: st.positions.length, at: clock.now }; i += 40; expected = /^önceki kontrol/; if (V) console.log(`  10 saat kesinti, ${outage.open} açık pozisyon`); }
+  // two coins of the basket run away: one it is SHORT rises by 60%, one it holds LONG falls by 45%
+  const run = RUNS.find(r => !r.done && i >= steps * r.at);
+  if (run && st.basket) {
+    const { sign, pct } = run, c = Object.entries(st.basket.pos).filter(([c, x]) => Math.sign(x.q) === sign && c !== gone && c !== 'BTC').sort((a, b) => Math.abs(b[1].q * b[1].m) - Math.abs(a[1].q * a[1].m))[0]?.[0];
+    if (c) { M.shock(c, pct, 25); run.done = c; if (V) console.log(`  ${c} ${pct * 100}%`); }
+  }
   if (i > steps * 0.8) M.failShare = 0.03;
   i++;
 }
@@ -185,6 +200,7 @@ if (depo) {
   if (kept < 0.9) bad('kontroller kayboluyor', kept.toFixed(2));
   if (store.ops.put > checks * 0.75) bad('çok fazla yazma', store.ops.put);
 }
+{ const { akis, elenen, ...n } = K.seen; console.log(`  kurallar: ${Object.entries(n).map(([k, x]) => `${k} ${x}`).join(', ')} · akış puanları ${JSON.stringify(akis)} · elenenler ${JSON.stringify(elenen)} · fırlayan ${RUNS.map(r => r.done || '-').join(', ')}`); }
 for (const [k, l] of Object.entries(faults)) console.log(`  HATA ${l.n}× ${k}\n        ${l.slice(0, V ? 6 : 2).join('\n        ')}`);
 assert.equal(Object.keys(faults).length, 0, 'motor testi geçmedi');
 if (days >= 3) { assert.ok(nClosed >= 5, 'test hiçbir şey denemedi: çok az işlem'); assert.ok(gone && outage, 'listeden kalkma ya da kesinti denenmedi'); }

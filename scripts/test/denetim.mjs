@@ -54,6 +54,9 @@ const books = Object.keys(close[1].lab.books), cases = {
   'grafikler eski': [close, q => { q.scan.fresh1 = Math.floor(q.scan.coins * 0.5); }, /güncel/],
   'kayıt sınırı': [close, q => { q.writes = { m: '2026-11', n: 1750 }; }, /kayıt yazıldı/],
 };
+// a coin of the basket without a price (it left the exchange) cannot be sold for a day: one side is then smaller, and that is no mistake
+{ const c = Object.entries(set[1].basket.pos).sort((a, b) => Math.abs(b[1].q * b[1].ref) - Math.abs(a[1].q * a[1].ref))[0][0];
+  assert.deepEqual(run(set, q => { Object.assign(q.basket.pos[c], { miss: 1 }); q.basket.pos.KALKAN = { ...q.basket.pos[c], q: -q.basket.pos[c].q, e: q.basket.pos[c].m }; delete q.basket.pos[c].miss; }), [], 'fiyatsız sepet coini için yanlış alarm'); }
 let bad = 0;
 for (const [name, [pair, f, want]] of Object.entries(cases)) {
   const found = run(pair, f); if (found.some(x => want.test(x))) continue;
