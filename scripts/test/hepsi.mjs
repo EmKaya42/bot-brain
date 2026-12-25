@@ -14,6 +14,7 @@ const python = ['python3', 'python3.14', 'python3.13', 'python3.12', 'python3.11
 const js = (file, args = '', env = {}, more = {}) => ({ file, cmd: process.execPath, args: [`scripts/test/${file}.mjs`, ...args.split(' ').filter(Boolean)], env, ...more });
 const py = (args, more = {}) => ({ cmd: python, args: ['-B', '-m', ...args.split(' ')], env: {}, ...more });
 
+// BAS: some runs start on another day, so that the bot also lives through the turn of a year and of a month.
 // The first five leave samples behind, in KAYIT: what the panels would get to see. The page test opens every page with them, saglik checks them.
 const samples = ['motor 3 1', 'hisse 130 1', 'opsiyon', 'turev', 'pump örnekleri'], P = 3;
 const JOBS = {
@@ -23,8 +24,8 @@ const JOBS = {
   ...Object.fromEntries(Array.from({ length: P }, (_, i) => [`saat ${i + 1}/${P}`, js('saat', '', { PART: `${i + 1}/${P}` })])),
   ...Object.fromEntries(Array.from({ length: 4 }, (_, i) => [`eslik ${i + 1}/4`, js('eslik', '', { PART: `${i + 1}/4` })])),
   'donusum 1/2': js('donusum', '', { PART: '1/2' }), 'donusum 2/2': js('donusum', '', { PART: '2/2' }),
-  'hisse 130 4': js('hisse', '130 4'), 'hisse 130 5': js('hisse', '130 5'), 'motor 3 6 (sınırda)': js('motor', '3 6', { SINIR: '1' }), 'motor 3 3 (sınırda)': js('motor', '3 3', { SINIR: '1' }), 'motor 3 2 (kayıtla)': js('motor', '3 2', { DEPO: '1' }), 'motor 3 2': js('motor', '3 2'),
-  'defter 9': js('defter', '45 9'), 'defter 28': js('defter', '45 28'), 'defter 35': js('defter', '45 35'),
+  'hisse 130 4': js('hisse', '130 4'), 'hisse 130 5 (yılbaşı)': js('hisse', '130 5', { BAS: '2026-10-05' }), 'motor 3 6 (sınırda)': js('motor', '3 6', { SINIR: '1' }), 'motor 3 3 (sınırda)': js('motor', '3 3', { SINIR: '1' }), 'motor 3 2 (kayıtla, yılbaşı)': js('motor', '3 2', { DEPO: '1', BAS: '2026-12-30' }), 'motor 3 2 (ay sonu)': js('motor', '3 2', { BAS: '2027-02-26' }),
+  'defter 9': js('defter', '45 9'), 'defter 28 (yılbaşı)': js('defter', '45 28', { BAS: '2026-12-10' }), 'defter 35': js('defter', '45 35'),
   denetim: js('denetim'), depo: js('depo'), sahne: js('sahne'), birim: js('birim'), veri: js('veri'), haber: js('haber'), pump: py('pumpbot.tests'),
   // the same cases in another order: one that is red only here lives on what the case before it left behind
   ...Object.fromEntries(['sahne', 'birim', 'veri', 'haber', 'turev'].map(f => [`${f} (karışık)`, js(f, '', { ORDER: '7' })])),

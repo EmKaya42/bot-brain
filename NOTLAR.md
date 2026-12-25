@@ -1736,8 +1736,9 @@ Bir betik `lib/` içindeki her satırı tek tek küçük bir hatayla değiştiri
 | `indicators.js` | 232 | 53 → 35 (tam sınırda olanlar, yazılar) |
 | `news.js` (yeni kurallarla) | 466 | 330 → 79 (kalıplardaki genişlikler, tam sınırlar) |
 | `stocks/news.js` | 242 | 182 → 4 |
-| `learn.js` | 393 | kalanlar tek seferlik ders metinleri |
+| `learn.js` (kısaltılmış) | 182 | 17 (tam sınırda olanlar; kapalı duran 'zayıf kurulum' kuralının yazıları) |
 | `engine.js` | 932 | 669 → 64 (tam sınırda olanlar, ekrandaki yuvarlama, eşdeğerler) |
+| `lab.js` | 847 | 75 (tam sınırda olanlar, ekrandaki yuvarlama, eşdeğerler; ilk 495'te önceki testlerle 90'dı, şimdi 25) |
 
 **Eski ya da başka bir coine ait veri (25 Ara, 05:40–10:00 UTC).** Motoru okurken sorulan soru: dışarıdan gelen her sayı gerçekten *şimdi*ye ve *bu coine* mi ait? Gerçek veride bütün coinlerde bakıldı.
 - *Bulunan hata:* bot bir coinin Binance'teki alıcı payına ve son bir saatlik gidişine de bakar. DATA, LIT ve PROS'un Binance'te işlemi durmuş, ama Binance bu çiftlerin 315, 683 ve 618 gün önceki son mumlarını hâlâ gönderiyor; bot bunları güncel sanıyordu (LIT'in "Binance alış %54"ü 13 Ara'dan beri hiç değişmemişti). AI ise Binance'te başka bir coin. Etkisi küçük: 18 Ara'da bir LIT sinyali bu yüzden geri çevrildi, 17 Ara LIT (+10,67 $) ve 23 Ara AI (−1R) eski kurallarla böyle bir veriyle açıldı; 23 Ara'dan beri bu coinlerde işlem yok.
@@ -1766,3 +1767,11 @@ Kurallar `lib/news.js` içinde tek blokta, sırayla. `haber` testinde 105 gerçe
 - **Birbirine yaslanan testler:** "süre biterse önce açık pozisyon" sahnesi tek başına kırmızıydı, listede ise bir önceki sahne sayesinde geçiyordu: istek sırası, test saati geri alınınca eski saatleri hatırlıyordu. Botu etkilemiyor (canlıda saat geri gitmez), ama böyle bir test boşuna yayın durdurabilir ya da bir hatayı saklayabilir. Sıra artık geri alınan saatte temizleniyor ve `npm test` beş dosyanın sahnelerini bir de karışık sırayla çalıştırıyor (`ORDER=7`; elle `ORDER=<sayı>`). Aynı türden bir sahne `turev` testinde de bulundu.
 - Benim yanlışım: yeni sahnelerin altısında beklediğim değer yanlıştı (mumun gövdesi, seviyelerin birleşme mesafesi, piyasa haberinin payı, balina alanının biçimi, "kâr koruma stopu" yazısı, korku dersinin yönü). Her seferinde kural elle hesaplanınca kod haklı çıktı.
 - Yayından önce canlı kaydın kopyasında gerçek fiyatlarla iki kontrol: hatasız, 288 coin, 770/770 grafik güncel, 76 ve 51 saniye.
+
+**Laboratuvar ve dersler, satır satır (25 Ara, 11:15–12:00 UTC).** Ana bota geçecek kuralı bu 26 deneme defteri seçiyor; defterin hesabı yanlışsa seçim de yanlış olur. `lib/lab.js` ve `lib/learn.js` tek tek bozuldu, testlerin görmediği her satır okundu. Kârı değiştiren hata çıkmadı.
+- *Ayarlar iki yerde:* 26 defterin bütün ayarları testte ikinci kez yazılı; yanlışlıkla değişen bir ayar artık yayını durdurur.
+- *Hesap elle:* üst üste 18 işlem (stop, hedef, küçük kâr, küçük zarar) bakiye, ücret, R, son iki ve son on işlem için elle hesaplanıp karşılaştırılıyor. Açık zararın günlük sınıra ve işlem boyutuna sayılması, 30x defterinin teminat sınırı, kaldıraçlı defterin "en çok 8 kat" sınırı, kırılım defterinin SHORT tarafı ve girişte yazılanlar da öyle.
+- *Eski ve yeni kod yan yana:* aynı uydurma piyasada (6 piyasa × 2.500 kontrol, 142.209 kapanan işlem) bütün kayıtlar aynı; eski kodun yarıda bıraktığı kaydı yeni kod aynı sonuçla bitiriyor. Silinenler: 20 Aralık'tan kalma geçiş satırı ve hiç ulaşılamayan yedek değerler.
+- **Bulunan hata:** ders notlarının adı "kaçıncı işlem" sayısından yapılıyordu, ama kayıt yalnız son 300 işlemi tutuyor. 300. işlemden sonra "üst üste 2 tam stop", "risk yeniden normal" ve "zayıf kurulum" notları birer kez yazılıp susacaktı (şu an 109 işlem var). İşlem kuralını etkilemiyordu: risk yine yarıya iniyor, yalnız nedeni kayda geçmiyordu. Panelin öğrenme kutusu da kesilmiş listenin boyunu gösteriyordu (hep "15 ders"); artık incelenen işlem sayısı yazıyor.
+- **Yılbaşı ve ay sonu:** bütün uzun denemeler kasımda başlayıp aralıkta bitiyordu, yıl hiç dönmüyordu. Oysa açık opsiyon işleminin vadesi 1 Ocak 2027. Ana bot (kayıtla ve kayıtsız), opsiyon defterleri ve hisse panelleri yılın dönüşünden geçirildi: hata yok. Yayından önceki dört iş artık 5 Ekim, 10 Aralık, 30 Aralık ve 26 Şubat'ta başlıyor (`BAS=<gün>`). Opsiyon testinin tek düzeltmesi: tam yarım sentlik bir prim iki yana da yuvarlanabilir.
+- Yayından önce canlı kaydın kopyasında gerçek fiyatlarla iki kontrol: hatasız, 288 coin, 776/776 grafik güncel, 57 ve 27 saniye.

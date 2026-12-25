@@ -13,7 +13,7 @@
 //   · while Yahoo takes requests and never answers them (for one market or both), the check ends before the server cuts it off (300 seconds), the silent
 //     market is left as it was and the other one is worked out as usual
 //   · the panel's own self-check (lib/denetim.js) finds nothing to complain about
-// Run: node scripts/test/hisse.mjs [days] [seed] · LIB=<another lib folder> · V=1 prints more · KAYIT=<folder> writes what the panel gets to see
+// Run: node scripts/test/hisse.mjs [days] [seed] · BAS=<yyyy-mm-dd, a Monday> starts on another day · LIB=<another lib folder> · V=1 prints more · KAYIT=<folder> writes what the panel gets to see
 //      (first, middle and last check) for sayfa.mjs
 import assert from 'node:assert/strict';
 import { rmSync, writeFileSync } from 'node:fs';
@@ -25,7 +25,7 @@ const days = +(process.argv[2] || 220), seed = +(process.argv[3] || 1), V = proc
 const lib = resolve(process.env.LIB || join(import.meta.dirname, '../../lib')), FILE = join(process.env.TMPDIR || '/tmp', `botbrain-hisse-${process.pid}.json`);
 process.env.LOCAL_STORE = '1'; process.env.LOCAL_STOCKS_FILE = FILE;
 const { MARKETS, ROTATION } = await import(pathToFileURL(join(lib, 'stocks/config.js')).href), { companyQuery, NAMES, base } = await import(pathToFileURL(join(lib, 'stocks/news.js')).href);
-const T0 = Date.UTC(2026, 0, 5, 5), realNow = Date.now.bind(Date), began = realNow(), R = rng(seed);
+const T0 = Date.parse((process.env.BAS || '2026-01-05') + 'T05:00Z'), realNow = Date.now.bind(Date), began = realNow(), R = rng(seed);
 const gauss = () => Math.sqrt(-2 * Math.log(1 - R())) * Math.cos(2 * Math.PI * R());
 const wd = t => new Date(t).getUTCDay(), mid = t => Math.floor(t / DAY) * DAY;
 // hours UTC of a day: time stamp of a daily candle, open, close. New York has daylight saving from the second Sunday of March to the first of November

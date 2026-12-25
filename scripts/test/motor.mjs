@@ -12,6 +12,7 @@
 //     (Blob or cache) fails; no trade may be lost or doubled
 //   · SINIR=1: with settings under which the limits are reached all the time (many more entries, 4 positions, guard at 0.3%, basket out of 25 coins)
 // Run: [DEPO=1 | SINIR=1] node scripts/test/motor.mjs [days] [seed] · LIB=<another lib folder> tests other code · V=1 prints more
+//      BAS=<yyyy-mm-dd> starts on another day (the turn of a year or a month)
 //      KAYIT=<folder> writes what the panels get to see (first, fullest and last check) for sayfa.mjs
 import assert from 'node:assert/strict';
 import { rmSync, writeFileSync } from 'node:fs';
@@ -24,7 +25,7 @@ const days = +(process.argv[2] || 3), seed = +(process.argv[3] || 1), V = proces
 const lib = resolve(process.env.LIB || join(import.meta.dirname, '../../lib')), FILE = join(tmp, `botbrain-motor-${process.pid}.json`);
 const depo = process.env.DEPO === '1' ? await import('./depolama.mjs') : null, store = depo ? new depo.Storage() : null;
 if (!depo) { process.env.LOCAL_STORE = '1'; process.env.LOCAL_STORE_FILE = FILE; }
-const T0 = Date.UTC(2026, 10, 18, 0, 7), realNow = Date.now.bind(Date), began = realNow();
+const T0 = Date.parse((process.env.BAS || '2026-11-18') + 'T00:07Z'), realNow = Date.now.bind(Date), began = realNow();
 const M = new Market({ t0: T0, coins: +(process.env.COINS || 40), days, seed });
 fakeTime(T0); globalThis.fetch = depo ? (u, i) => (store.owns(String(u)) ? store.fetch(u, i) : M.fetch(u, i)) : M.fetch;
 let { runTick } = depo ? {} : await import(pathToFileURL(join(lib, 'engine.js')).href);
