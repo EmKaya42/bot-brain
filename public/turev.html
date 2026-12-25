@@ -173,7 +173,7 @@ input[type=range]::-moz-range-thumb{width:18px;height:18px;border-radius:50%;bac
 .bk .nm{font-weight:800;font-size:13.5px}.bk .rt{font:800 20px var(--mono)}
 .bk .st{display:flex;flex-wrap:wrap;gap:6px 14px;padding:0 14px 8px;font:600 10.5px var(--mono);color:var(--mut)}
 .bk .st b{color:var(--txt)}
-.bk .tx{font-size:11.5px;color:var(--mut);line-height:1.5;padding:0 14px 8px}
+.bk .tx{font-size:11.5px;color:var(--mut);line-height:1.5;padding:0 14px 8px}.bk .past b{color:var(--txt)}
 .bk .sp svg{width:100%;height:42px;display:block}
 .pp{margin:0 14px 10px;padding:9px 11px;border-radius:11px;border:1px solid var(--line);background:rgba(255,255,255,.025);font-size:12px;line-height:1.55}
 .pp .h{display:flex;justify-content:space-between;gap:8px;font-weight:700}
@@ -567,7 +567,7 @@ async function viewBook(force) {
     return `<div class="panel bk"><div class="top2"><span class="nm">${esc(b.name)}</span><span class="rt ${pc(b.ret)}">${b.ret > 0 ? '+' : ''}${nf(b.ret, 2)}%</span></div>
       <div class="st"><span>bakiye <b>${nf(b.eqLive, 2)} $</b></span><span>işlem <b>${b.trades}</b></span><span>kazanma <b>${b.winRate == null ? '–' : '%' + b.winRate}</b></span><span>en büyük düşüş <b>%${nf(b.maxDD, 1)}</b></span><span>açık <b>${b.open.length}</b></span></div>
       ${b.hist?.length > 1 ? `<div class="sp">${spark(b.hist.map(x => x[1]), b.ret >= 0 ? '#3ddc97' : '#ff6b7a')}</div>` : ''}
-      <div class="tx">${esc(b.text)}</div>
+      <div class="tx">${esc(b.text)}</div>${b.past ? `<div class="tx past"><b>Geçmişte:</b> ${esc(b.past)}</div>` : ''}
       ${b.open.map(posCard).join('')}
       ${!b.open.length ? `<div class="wait">${b.id === 'yon' ? 'Ana botun yeni BTC/ETH işlemi bekleniyor.' : skip ? 'Açılmadı: ' + skip : 'Sıradaki kontrolde açılacak.'}</div>` : skip ? `<div class="wait">Açılmadı: ${skip}</div>` : ''}</div>`;
   }).join('');
@@ -577,7 +577,7 @@ async function viewBook(force) {
   const log = d.log.length ? `<div class="panel"><div class="ph">SON HAREKETLER</div><div class="tw" style="max-height:360px">
       ${d.log.slice(0, 25).map(l => `<div class="lg"><span class="m">${new Date(l.t).toLocaleString('tr-TR', { day: '2-digit', month: 'short', hour: '2-digit', minute: '2-digit' })} · ${esc(d.books.find(b => b.id === l.book)?.name || l.book)} · ${l.ccy}</span>${esc(l.msg)}</div>`).join('')}</div></div>` : '';
   const html = `<div class="note"><b>Sanal opsiyon defterleri.</b> OKX'teki gerçek BTC ve ETH opsiyon fiyatlarıyla işlem yapılır: alırken satıcının, satarken alıcının fiyatı ödenir, OKX ücretleri düşülür. <b>Gerçek emir yok.</b>
-    Geçmiş opsiyon fiyatları ücretsiz bulunmadığı için bu bir ileri testtir; sonuçlar haftalar içinde birikir. Kontrol 15 dakikada bir yapılır${d.lastRun ? ` (son: ${ago(d.lastRun)})` : ' (henüz çalışmadı)'}.</div>
+    Prim satan iki kural geçmiş dört yılda kaybettirdi, bu yüzden ana botta yoklar; defterler yalnız bilgi için sürüyor. Kontrol 15 dakikada bir yapılır${d.lastRun ? ` (son: ${ago(d.lastRun)})` : ' (henüz çalışmadı)'}.</div>
     <div class="kpis">${mk}</div><div class="grid3">${books}</div>${ct}${log}`;
   return { html };
 }

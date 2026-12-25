@@ -198,6 +198,7 @@ const setting = r => (r.profit === 1 ? { kind: 'follow', delta: r.delta, days: r
 assert.deepEqual(structuredClone(OPT), { start: 1000, coins: ['BTC', 'ETH'], fee: FEE, feeCap: CAP, exFee: EXERCISE, saveEvery: 6 * HOUR, books: Object.fromEntries(Object.entries(REAL).map(([id, r]) => [id, setting(r)])) });
 const numbers = id => BOOK_TEXT[id].text.match(/\d+/g).map(Number), { ic15, ic25, yon } = REAL;
 assert.deepEqual([numbers('ic15'), numbers('ic25'), numbers('yon')], [[ic15.days[0], Math.floor(ic15.days[1]), 100 - ic15.delta * 100, ic15.wing * 100, ic15.loss], [100 - ic25.delta * 100], [yon.aim, yon.risk * 100, 1 + yon.profit, yon.before / DAY]]);
+for (const id in REAL) assert.match(BOOK_TEXT[id].past, /denendi|zarar etti/, `${id}: geçmişteki sonuç yazılı değil`);
 // one book is taken out of the rules on the way (its record stays as it is and nothing breaks), another one is new and starts with 1,000 $
 const RULES = { ...REAL, eski: { ...ic25, delta: 0.3, credit: 0.05, profit: 3, loss: 2.6 } }; OPT.books.eski = setting(RULES.eski);
 const goes = T0 + days * 0.4 * DAY, comes = T0 + days * 0.6 * DAY;

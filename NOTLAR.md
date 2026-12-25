@@ -1947,3 +1947,46 @@ Tahminlerim: sepette saatler 1,2–1,9 (tuttu), sinyallerde kaydırılmışları
 - **Özetteki yeni cümle:** "Bugünkü kurallarla (23 Ara'dan beri) +$3; geçmişte bu kadar günde ortası …, kötüsü …, iyisi … oldu." Paneldeki −%3,6 eski kuralların zararıydı ve kullanıcı yeni kuralların ne yaptığını hiçbir yerden göremiyordu. Aralık `scripts/r68/mc.py`'nin günlük serisinden (2021–2026, 2.181 gün, bütün başlangıç günleri): kötüsü en kötü %5'in, iyisi en iyi %5'in sınırı. 120 günden sonra aralık yazılmaz: o zamana kadar canlının kendi sonucu ölçülecek. Aynı tablo bir şeyi daha gösteriyor: tek günlerin %56'sı küçük ekside bitiyor, kazanç az sayıdaki büyük günden geliyor (iki haftalık pencerelerin yarısı bile ekside).
 - Grafikte kuralların değiştiği an mor çizgiyle işaretli. Kapanan işlemlerin noktaları artık çizginin üstüne hesapla konuyor (seyrelen yerlerde de).
 - Testler: `birim` (sınırlar elle, 200 günlük benzetimde her dilimin ucu), `sayfa` (cümlenin sayıları, noktaların ve çizginin yeri). Elle konan 21 bozmanın 20'si kırmızı, kalanı eşdeğer; `thinCurve`'de 53 değişikliğin 52'si, kalanı eşdeğer.
+
+## Araştırma 92–93: opsiyon satmak bota üçüncü kazanç tarafı olur mu? (25 Ara, 21:55–22:31 UTC) → hayır; iki defter yalnız bilgi için kalıyor
+Bot trendli piyasada kazanıp yatay piyasada kaybediyor. Opsiyon satan ise yatay piyasada kazanır, kâğıt üstünde iyi bir denge. Bugüne kadar geçmiş opsiyon fiyatı bulunamadığı için ic15 ve ic25 yalnız ileriye doğru deneniyordu. Bu eksik kapandı: **OKX her günün bütün opsiyon işlemlerini dosya olarak yayımlıyor** (1 Ocak 2023'ten beri; BTC 11,8 milyon, ETH 9,5 milyon işlem). Kural, şartlar ve tahmin sonuçtan önce yazıldı.
+
+**Fiyatlar nasıl kuruldu:** her vade ve saat için, yalnız o ana kadarki işlemlerden oynaklık eğrisi (seviye, eğim, iki kanat, alış–satış farkı). Üç denetim: sonraki saatin gerçek işlemleri (geçti: ortanca hata BTC %6,5, ETH %6,0, sapma +%1), borsanın kendi işaret fiyatı (sınır %5: BTC %4,9–5,6, ETH %6,9–7,8, **harfiyen kaldı**), kuralın kullandığı bacakların ±1 saat içindeki gerçek işlemleri (geçti; model işlem başına 1,5–2,3 puan karamsar). Kapanış fiyatları borsanın yayımladığıyla ortanca 1 bp fark ediyor. Kod önce cevabı bilinen uydurma piyasada çalıştı: masrafsız adil piyasada 0, satılanın %80'i gerçekleşince +9,0 (formül +9,05); aynı piyasada masraf ve çıkışlarla yalnız +0,2.
+
+**Sonuç, canlıdaki kural, 8 Oca 2023 – 23 Ara 2026** (işlem başına, en büyük zararın yüzdesi):
+
+| | BTC Δ0,15 | ETH Δ0,15 | BTC Δ0,25 | ETH Δ0,25 | eşit karışım |
+|---|---|---|---|---|---|
+| işlem | 238 | 226 | 232 | 212 | |
+| ortalama | −6,6 ± 1,2 | −8,6 ± 1,4 | −8,3 ± 2,1 | −14,5 ± 2,6 | Sharpe **−2,9** |
+| kârda biten | %73 | %70 | %72 | %64 | dört yılın dördü eksi |
+| hiç masraf olmasa | −1,5 | −3,3 | −5,1 | −5,7 | −1,3 |
+
+Defter olarak ic15 yılda −%30, ic25 −%41. İşlemlerin %70'i kârda bitiyor ama kaybedenler çok daha büyük: "kazanma oranı yüksek" bir şey söylemiyor. 92 komşu ayarın 5'i artı, en iyisi +0,37 ve ikinci yarısı eksi.
+
+**Neden:** bilinen "opsiyonlar pahalıdır" bilgisi endeksten geliyor. 30 günlük endeks gerçekten sonraki ayın oynaklığının 4–6 puan üstünde; ama OKX'te **satılabilen** opsiyonların oynaklığı gerçekleşenle aynı (endeks onun ~%20 üstünde duruyor): satılan − gerçekleşen BTC −2,7 … +0,4, ETH −4,7 … −1,6 puan. Üstüne ücret ve makas işlem başına 3–9 puan yiyor. **Ders: endeks satılabilen bir fiyat değildir.**
+
+**yon** (ana botla aynı yönde opsiyon almak): botun geçmişteki 37 BTC ve ETH işlemiyle ödenen primin −%0,3'ü (t 0,0), masrafsız +%6,4 (t 1,0): bir üstünlük yok.
+
+**93, opsiyon piyasası botun iyi ve kötü gününü önceden söylüyor mu?** Altı ölçü (korku farkı, 3 günlük değişimi, opsiyon alım satım dengesi, vade eğimi, korku primi, düzey), 1.444 gün. Hiçbiri yazılı şartı (|t| ≥ 3) geçmedi; en büyüğü korku primi, t +2,7. O işaretin de çoğu opsiyondan değil, son 14 günün gerçek oynaklığından geliyordu → 94.
+
+**Yapılan:** Türev sayfasında her defterin altında artık geçmişteki sonucu yazıyor; "geçmiş fiyat bulunmadığı için ileri test" cümlesi kalktı; `saglik.mjs` ic15 ve ic25 için karar beklemiyor (yalnız yon, 30 işlemde). Ana bot değişmedi. Düşünülüp denenmeyen: hafta sonu opsiyon satmak (kazanç ~%0,24, masraf %0,2–0,3), opsiyon almak (primin %3–5'i masraf). Kod `scripts/r92/`, veri tarifi `ARASTIRMA.md`.
+
+## Araştırma 94–96: piyasa çok oynadıktan sonra küçülmek, sakinken büyümek (25 Ara, 22:31–22:48 UTC) → bot aynı kalıyor, bir daha denenmez
+**İz (93'ten):** BTC ve ETH'nin son 14 günlük oynaklığı yüksekken botun sonraki günleri zayıf. Yayınlarda da var: momentum sert dönemin ardından gelen tepkide kaybeder, riskini oynaklığa göre ayarlayınca iyileşir (Barroso ve Santa-Clara 2015; kriptoda [Grobys ve ark. 2025](https://link.springer.com/article/10.1007/s11408-025-00474-9)); hisselerde ise çoğu strateji için gerçekte işe yaramıyor ([Cederburg ve ark. 2020](https://www.lehigh.edu/~xuy219/research/COWY.pdf)).
+
+**Kural:** boyut = 1,5 − (oynaklığın son 180 gündeki sırası), yani 0,5 ile 1,5 arası; sonra toplam risk artmasın diye × 0,93.
+
+| | Sharpe | en büyük düşüş | 43 dönemde fark |
+|---|---|---|---|
+| bugünkü bot (2021–2026, her gün bir kez) | 1,18 | %16,9 | – |
+| 94: günlük sonuç serisi × boyut | **1,44** | 17,1 | |
+| 95: gerçek takip, yalnız yeni işlemler | 1,26 | **22,7** | −0,10 (t −0,2) |
+| 96: gerçek takip, açık işlemler de | 1,29 | **22,5** | −0,03 (t −0,1) |
+
+94 bu soru için hiç bakılmamış 2021–2022'de ve 2020'de de tuttu, 48 komşunun 47'si artıydı, şans denemesi "0/2.000" dedi; yalnız "düşüş büyümesin" şartı harfiyen kalmıştı. Yani kâğıt üstünde kusursuza yakındı ve **gerçek pozisyon takibinde yok oldu**. Nedenleri:
+- Seriyi katsayıyla çarpmak açık işlemleri de her gece bedavaya büyütüp küçültmek demek; ayrıca botun koruması, 12 pozisyon sınırı ve yarı risk kuralı aynı anlarda çalışmış sayılıyor. Gerçekte boyut değişince bu kurallar başka anlarda devreye giriyor, işlemlerin yolu değişiyor (sinyallerin Sharpe'ı seri testinde 0,56 → 0,81, gerçekte 0,62).
+- Kural sakin aylarda botu büyütüyor; botun son kötü dönemi (24 Haz – 11 Kas 2026) tam da öyleydi.
+- "0/2.000" yanıltıcı: ölçü ayda bir değiştiği için 2.000 kaydırma gerçekte ~40 bağımsız deneme eder.
+
+Sepet tek başına aynı kuralla biraz iyileşiyor (Sharpe 1,84 → 2,08, 43 dönemde +0,16, t 1,0): küçük ve kanıtsız, 2027'nin yeni günleriyle bakılabilir. **Ders: günlük sonuç serisini çarpan test kanıt değildir, boyut kuralı gerçek pozisyon takibiyle denenir.** Tahminlerim: 95 ve 96'nın kalacağını yüksek olasılıkla (%88, %80) yazmıştım, çıktı. Kod `scripts/r95/` (backtest değişikliği `backtest.patch`).

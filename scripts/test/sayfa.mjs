@@ -29,7 +29,7 @@ const pump = existsSync(join(DIR, 'pump.jsonl')) ? Object.fromEntries(readFileSy
 
 // ---- helpers
 // Every free text of a sample gets a piece of HTML at its end. If a page puts it on the screen as HTML, dom.mjs builds an <img onerror> from it.
-const EVIL = ` <img src=x onerror="hata()">&"'`, FREE = new Set(['reason', 'msg', 'title', 'why', 'text', 'name', 'src', 'desc', 'outlook', 'prot', 'lastError', 'err', 'rateNote', 'asOf', 'thoughts', 'symbol', 'veto']);
+const EVIL = ` <img src=x onerror="hata()">&"'`, FREE = new Set(['reason', 'msg', 'title', 'why', 'text', 'past', 'name', 'src', 'desc', 'outlook', 'prot', 'lastError', 'err', 'rateNote', 'asOf', 'thoughts', 'symbol', 'veto']);
 function evil(x, key) {
   if (typeof x === 'string') return FREE.has(key) ? x + EVIL : x;
   if (Array.isArray(x)) return x.map(y => evil(y, key)); if (!x || typeof x !== 'object') return x;
@@ -343,7 +343,7 @@ T['türev paneli: varant hesaplayıcı'] = async () => {
   }
 };
 T['türev paneli: defter, eksik kaynaklar, hatalar'] = async () => {
-  for (const f of ['bos', 'acik', 'kapanan']) { const s = read('defter_' + f), p = new Page('turev.html', { now: s.now, hash: '#defter', answer: () => evil(s) }); await p.pass(1500); clean(p, f); assert.equal(p.$$('.bk').length, s.data.books.length); assert.equal(p.$$('.pp').length, s.data.books.reduce((a, b) => a + b.open.length, 0)); }
+  for (const f of ['bos', 'acik', 'kapanan']) { const s = read('defter_' + f), p = new Page('turev.html', { now: s.now, hash: '#defter', answer: () => evil(s) }); await p.pass(1500); clean(p, f); assert.equal(p.$$('.bk').length, s.data.books.length); assert.equal(p.$$('.pp').length, s.data.books.reduce((a, b) => a + b.open.length, 0)); assert.ok(s.data.books.length && s.data.books.every(b => b.past), 'geçmişteki sonuç cevapta yok'); assert.equal(p.$$('.bk .past').length, s.data.books.length, 'geçmişteki sonuç her defterde yazar'); }
   // one point only in a history: a line needs two
   const one = read('defter_acik'); one.data.books[0].hist = [[one.now, 1000]]; const v = structuredClone(D.vadeli); v.data.global[0].spark = [5]; v.data.global[1].spark = [];
   let p = new Page('turev.html', { now: nowD, hash: '#vadeli', answer: turevAnswer({ vadeli: () => v, defter: () => one }) }); await p.pass(1500); clean(p, 'tek nokta'); await p.click('.tab[data-t=defter]', 1500); clean(p, 'tek nokta (defter)');

@@ -1,0 +1,55 @@
+diff --git a/scripts/backtest.mjs b/scripts/backtest.mjs
+index 6b7daa7..4a7cddb 100644
+--- a/scripts/backtest.mjs
++++ b/scripts/backtest.mjs
+@@ -356,6 +356,8 @@ function mktRet(T, { n = 120, med }) {
+   }
+   return mktCache.get(key);
+ }
++const DAYF = process.env.DAYF ? JSON.parse(fs.readFileSync(process.env.DAYF)) : null;   // Research 95
++function dayF(name, T) { const f = DAYF?.[name]?.[Math.floor(T / 86400000) * 86400000]; if (!(f >= 0)) throw new Error(`DAYF: ${name} has no factor for ${new Date(T).toISOString()}`); return f; }
+ // Research 39: BTC volatility state, cached per hour
+ const volCache = new Map();
+ function volAt(T, { h = 24, n = 20 }) {
+@@ -463,6 +465,14 @@ function run(S, { from, to }) {
+         if (x.s === (up ? -1 : 1)) dcFill(p, x.c, 'ters yönde kırılım', T);
+       }
+     }
++    // Research 96: S.dayR: at the first check of a UTC day every open position is brought to that day's factor too (market order for the difference; the levels, R and
++    // the half close stay those of the position: only its size changes)
++    if (S.dayR && T0 % 864e5 === 0) for (const p of open) {
++      const px = slice(p.coin, '5m', T, 1)[0]?.c, k = dayF(S.dayF, T) / p.vF, d = p.dir === 'LONG' ? 1 : -1; if (!px || !(k > 0) || k === 1) continue;
++      if (k < 1) { const r0 = p.rSum; fill(p, px, p.qty * (1 - k)); p.rSum = r0; }
++      else { const q = p.qty * (k - 1), adj = -d * (px * (1 + d * C.SLIP) - p.entry) * q; p.realized += adj; balance += adj; p.qty += q; }
++      p.qty0 *= k; p.vF *= k;
++    }
+     // 2. read the charts, close on signal flip, open new positions
+     const rows = COINS.filter(coin => LAST[coin] >= T - 36e5).map(coin => {
+       const charts = {}; for (const tf of C.TFS) charts[tf] = voteAt(coin, tf, T);
+@@ -590,7 +600,8 @@ function run(S, { from, to }) {
+     // Research 41: S.shortMkt { n, th, med }: no SHORT while the market is up more than th · S.longMkt: LONG only while it is up more than th
+     const mkS = S.shortMkt ? mktRet(T, S.shortMkt) : null, mkL = S.longMkt ? mktRet(T, S.longMkt) : null;
+     // Research 39: S.volTgt { h, n, min, skip, flat }: risk shrinks (never grows) while BTC is wilder than its own last n days
+-    const vF = S.volTgt ? volFactor(volAt(T, S.volTgt), S.volTgt) : 1;
++    // Research 95: S.dayF = a name in the file DAYF ({ name: { <00:00 UTC of the day>: factor } }): the risk of new entries times that day's factor, which is known at its 00:00
++    const vF = S.dayF ? dayF(S.dayF, T) : S.volTgt ? volFactor(volAt(T, S.volTgt), S.volTgt) : 1;
+     for (const r of cands) {
+       if (dayStop) { blocked++; break; }
+       if (S.entryH && T0 % (S.entryH * 3.6e6) !== 0) break;   // Research 40: new positions only every entryH hours
+@@ -712,7 +723,7 @@ function run(S, { from, to }) {
+       }
+       p.sizePct = p.notional / equity * 100;
+       if (L) p.ctx = { v: C.STRAT.v, agree, flow: flow ?? 1, fng: fngAt(T), h4: r.charts['4H']?.vote === r.dir ? 'with' : 'neutral' };
+-      p.rSum = 0; p.atrS = plan.atrS; open.push(p);
++      p.rSum = 0; p.atrS = plan.atrS; p.vF = vF; open.push(p);
+     }
+   }
+   globalThis.NOW = to;   // the last check can be up to 15 minutes before the end
+@@ -952,6 +963,7 @@ function run(S, { from, to }) {
+     // Research 78: every check m minutes late · the live bot's own selection · the exit settings again, since the half at +1R is booked where it belongs
+     for (const m of [5, 10, 14]) V[`${pre}s20gsL${m}`] = { ...V[`${pre}s20gs`], late: m };
+     for (const m of [5, 30, 60]) V[`${pre}s20gsT${m}`] = { ...V[`${pre}s20gs`], step: m };   // Research 87
++    for (const k of ['vm', 'vm7', 'vm30', 'vm90', 'vm365', 'vmhalf', 'vmdbl', 'vmdown']) { V[`${pre}s20gs${k}`] = { ...V[`${pre}s20gs`], dayF: k }; V[`${pre}s20gs${k}r`] = { ...V[`${pre}s20gs`], dayF: k, dayR: true }; }   // Research 95, 96 (r: open positions too)
+     for (const [k, o] of [['S', { score: true }], ['M', { max: 12 }], ['SM', { score: true, max: 12 }]]) V[`${pre}s20gs${k}`] = { ...V[`${pre}s20gs`], sel: o };
+     for (const [k, o] of [['tp2', { tpR: 2 }], ['tp25', { tpR: 2.5 }], ['tp4', { tpR: 4 }], ['tp0', { tpR: 99 }], ['pf0', { partialFrac: 0 }], ['pf3', { partialFrac: 1 / 3 }], ['tr1', { trailAtr: 1 }], ['tr2', { trailAtr: 2 }], ['tr25', { trailAtr: 2.5 }]]) V[`${pre}s20gs${k}`] = { ...V[`${pre}s20gs`], ...o };
+     // Research 79: the money-flow rule with the live bot's 30-minute window (m30, since then the same as Pqs20gs), with the last full hour (m60; in the folder r79

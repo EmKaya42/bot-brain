@@ -155,7 +155,7 @@ function options(o, now, { ok, note, look }) {
   ok(d.audit && now - d.audit.t <= 65 * MIN, 'opsiyon defterleri kendini denetlemedi');
   for (const x of d.audit?.now || []) ok(false, 'opsiyon denetimi: ' + x);
   ok(d.books?.length === 3, `${d.books?.length} opsiyon defteri var (3 olmalı)`);
-  for (const b of d.books || []) { ok(b.eq > 0 && Number.isFinite(b.eqLive), `opsiyon ${b.id}: sermaye ${b.eq} / ${b.eqLive}`); if (b.trades >= 30) look(`opsiyon ${b.id}: ${b.trades} işlem kapandı, defterleri karşılaştır`); }
+  for (const b of d.books || []) { ok(b.eq > 0 && Number.isFinite(b.eqLive), `opsiyon ${b.id}: sermaye ${b.eq} / ${b.eqLive}`); if (b.id === 'yon' && b.trades >= 30) look(`opsiyon yon: ${b.trades} işlem kapandı, ana botun BTC/ETH işlemleriyle karşılaştır`); }   // ic15, ic25: decided on past prices (Research 92), nothing to wait for
   for (const [k, v] of Object.entries(d.errors || {})) note(`opsiyon verisi ${k}: ${v}`);
 }
 
