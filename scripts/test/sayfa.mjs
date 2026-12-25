@@ -2,13 +2,15 @@
 //   · no script error, no broken markup, no "undefined" / "NaN" anywhere, no text of the outside world taken for HTML
 //   · the numbers on the main panel are calculated a second time, also while live prices come in
 //   · first visit, server errors, answers in the wrong order, no network
+//   · a page left open asks the server no more often than there is something new
 //   · every id a script asks for exists; every file a page links to is there; no old .gz copy that would replace a page at the build
 // Run: node scripts/test/sayfa.mjs [name] · V=1 lists the cases · KAYIT=<folder with samples> (without it the samples are made first, ~15 s)
 import assert from 'node:assert/strict';
 import { spawn } from 'node:child_process';
-import { existsSync, mkdtempSync, openSync, readdirSync, readFileSync, rmSync } from 'node:fs';
+import { existsSync, mkdtempSync, openSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { pathToFileURL } from 'node:url';
 import { Page, PUBLIC } from './dom.mjs';
 import { run } from './piyasa.mjs';
 
@@ -152,11 +154,14 @@ T['ana panel: mum grafiği, zaman dilimleri, geri tuşu, hatalar'] = async () =>
   // live prices move the last candle, and open a new one when its time has come
   const ws = p.sockets[0]; ws.readyState = 1; ws.onopen(); const say = v => ws.onmessage({ data: JSON.stringify({ data: [{ instId: x.coin + '-USDT-SWAP', last: String(v) }] }) }), n = p.chart.bars.at(-1).time;
   say(x.entry * 1.07); await p.pass(1000); assert.equal(p.chart.last.close, x.entry * 1.07); assert.equal(p.chart.last.high, x.entry * 1.07); assert.equal(p.chart.last.time, n);
-  await p.sleep(4 * 3600e3); say(x.entry * 0.95); await p.pass(1000); assert.equal(p.chart.last.time, n + 14400); assert.equal(p.chart.last.open, x.entry * 1.07); clean(p, 'canlı mum');
+  // after a sleep the old price must not draw one: the page takes a new connection first
+  await p.sleep(4 * 3600e3, () => p.fire('visibilitychange')); assert.equal(p.chart.last.time, n, 'uykudan önceki fiyattan mum çizildi'); assert.equal(p.sockets.length, 2);
+  const fresh = p.sockets[1]; fresh.readyState = 1; fresh.onopen(); fresh.onmessage({ data: JSON.stringify({ data: [{ instId: x.coin + '-USDT-SWAP', last: String(x.entry * 0.95) }] }) }); await p.pass(1000);
+  assert.equal(p.chart.last.time, n + 14400); assert.equal(p.chart.last.open, x.entry * 1.07); assert.equal(p.chart.last.close, x.entry * 0.95); clean(p, 'canlı mum');
   // the position closes while its chart is open
-  const kept = s.positions; s.positions = kept.slice(1); await p.pass(21e3); assert.match(p.text('#chInfo'), /pozisyon kapandı/); assert.equal(p.chart.lines.length, 0); s.positions = kept;
+  const kept = s.positions; s.positions = kept.slice(1); await p.click('#checkBtn', 1000); assert.match(p.text('#chInfo'), /pozisyon kapandı/); assert.equal(p.chart.lines.length, 0); s.positions = kept;
   p.window.history.back(); await p.pass(50); assert.equal(p.$('#chModal').hidden, true, 'telefonun geri tuşu grafiği kapatır'); assert.equal(p.chart.open, false);
-  okx = 'boş'; await p.pass(21e3); await p.click(p.$('.chbtn'), 200); assert.deepEqual(lines(), want, 'OKX cevap vermezse site üzerinden'); await p.click('#chClose'); assert.equal(p.$('#chModal').hidden, true); assert.equal(p.window.history.state, null);
+  okx = 'boş'; await p.click('#checkBtn', 1000); await p.click(p.$('.chbtn'), 200); assert.deepEqual(lines(), want, 'OKX cevap vermezse site üzerinden'); await p.click('#chClose'); assert.equal(p.$('#chModal').hidden, true); assert.equal(p.window.history.state, null);
   okx = site = 'hata'; await p.click(p.$('.chbtn'), 200); assert.match(p.text('#chMsg'), /grafik açılamadı: mum yok/); p.fire('keydown', { key: 'Escape' }); await p.pass(50); assert.equal(p.$('#chModal').hidden, true); clean(p, 'grafik hataları');
 };
 
@@ -164,8 +169,8 @@ T['ana panel: ilk ziyaret, sunucu hatası, ağ yok, eski kayıt'] = async () => 
   const { now, state } = read('ana_son'); let a = new Error('ağ yok');
   const p = ana(null, now, { answer: () => a }); await p.pass(1000); assert.match(p.text('#banner'), /bota ulaşılamıyor: ağ yok/); assert.match(p.text('#statusTag'), /ÇEVRİMDIŞI/); clean(p, 'ilk ziyaret');
   a = failed('Blob cevap vermiyor'); await p.pass(20e3); assert.match(p.text('#banner'), /Blob cevap vermiyor/); a = state; await p.pass(20e3); assert.equal(p.$('#banner').classList.contains('on'), false); assert.match(p.text('#statusTag'), /CANLI/); assert.ok(p.store.get('bb.last'));
-  a = new Error('ağ yok'); await p.pass(25e3); assert.match(p.text('#statusTag'), /ÇEVRİMDIŞI/, 'yazı bir saniye sonra kaybolmaz'); a = state; await p.pass(20e3); assert.match(p.text('#statusTag'), /CANLI/);
-  a = { ...state, lastError: 'fiyat listesi eksik' }; await p.pass(20e3); assert.match(p.text('#banner'), /son kontrolde hata: fiyat listesi eksik/);
+  a = new Error('ağ yok'); await p.pass(5 * 60e3 + 5e3); assert.match(p.text('#statusTag'), /ÇEVRİMDIŞI/, 'yazı bir saniye sonra kaybolmaz'); a = state; await p.pass(20e3); assert.match(p.text('#statusTag'), /CANLI/);
+  a = { ...state, lastError: 'fiyat listesi eksik' }; await p.pass(5 * 60e3 + 5e3); assert.match(p.text('#banner'), /son kontrolde hata: fiyat listesi eksik/);
   // the page keeps showing the last state while the server is silent, and says how old it is
   a = new Error('kesinti'); await p.sleep(3 * 3600e3); assert.match(p.text('#statusTag'), /ÇEVRİMDIŞI|ESKİ/); assert.equal(num(p.text('#rNow')), state.equity); assert.match(p.text('#ago'), /3 sa önce/); clean(p, 'kesinti');
   const q = ana(null, now, { answer: () => new Error('ağ yok'), saved: { 'bb.last': JSON.stringify(state) } }); await q.pass(500); assert.equal(num(q.text('#rNow')), state.equity, 'kayıtlı son durum ağ olmadan da görünür'); clean(q, 'kayıtlı durum');
@@ -183,6 +188,49 @@ T['ana panel: kontrolün yaşı ve kendi kendini denetleme'] = async () => {
   assert.match(await with_({ ...a, now: ['sepet <b>dengesiz</b>', 'x', 'y'], list: [] }), /öz denetim: sepet <b>dengesiz<\/b> \(\+2\)/); assert.match(await with_(undefined), /sebepsiz işlem yok/); assert.doesNotMatch(await with_(undefined), /öz denetim/);
 };
 
+// ---- what a page left open costs: the site runs on a free plan (4 processor hours, 10 GB, a million cache units a month), and a plan used up stops the
+// bot for 30 days. The real answers of api/ with their real Cache-Control header, behind a made-up CDN.
+const FILE = join(DIR, `acik-${process.pid}.json`), at = async (t, f) => { const real = Date.now; Date.now = () => t; try { return await f(); } finally { Date.now = real; } };
+const site = async name => { Object.assign(process.env, { LOCAL_STORE: '1', LOCAL_STORE_FILE: FILE, LOCAL_STOCKS_FILE: FILE }); return (await import(pathToFileURL(join(process.env.API || join(ROOT, 'api'), name)).href)).GET; };
+const record = (state, t) => ({ ...state, learn: null, lab: null, seenNews: [], lastTick: t }), maxAge = r => +(/\bs-maxage=(\d+)/.exec(r.headers.get('cache-control'))?.[1] ?? 0);
+T['site cevapları: kayıt değişemeyeceği sürece saklanır, hata hiç saklanmaz'] = async () => {
+  const GET = await site('state.js'), { now, state } = read('ana_son'), S = 1e3, get = (GET, st) => { writeFileSync(FILE, typeof st === 'string' ? st : JSON.stringify(st)); return at(now, () => GET(new Request('https://a/api/state?tick=0'))); };
+  for (const [age, keep] of [[0, 900], [60 * S, 840], [14.5 * 60 * S, 30], [14.9 * 60 * S, 15], [15 * 60 * S, 15], [26 * 3600 * S, 15], [-5 * S, 900]]) { const r = await get(GET, record(state, now - age)); assert.equal(r.status, 200); assert.equal(maxAge(r), keep, `${age / S} sn önceki kontrol`); assert.equal((await r.json()).lastTick, now - age); }
+  const none = await get(GET, 'null'); assert.equal(none.status, 200); assert.equal(await none.json(), null); assert.equal(maxAge(none), 15, 'ilk kontrolden önce');
+  const bad = await get(GET, '{bozuk'); assert.equal(bad.status, 500); assert.equal(bad.headers.get('cache-control'), 'no-store'); assert.ok((await bad.json()).error);
+  const stocks = await site('stocks.js'), b = read('borsa_son').state; for (const m of Object.values(b.markets)) m.cnews = {};
+  const r = await get(stocks, b); assert.equal(r.status, 200); assert.equal(maxAge(r), 300); assert.equal((await get(stocks, '{bozuk')).headers.get('cache-control'), 'no-store');
+  assert.equal(JSON.parse(readFileSync(join(ROOT, 'vercel.json'), 'utf8')).schedules['bot-check'].schedule, '*/15 * * * *', 'kontrol saatleri değişti: lib/config.js EVERY_MS ve sayfalardaki 15 dakika da değişmeli');
+};
+T['açık kalan sayfa sunucuyu boşuna çağırmaz, yeni kontrolü yine hemen gösterir'] = async () => {
+  const GET = await site('state.js'), { now, state } = read('ana_son'), MIN = 60e3, H = 3600e3, time = t => new Date(t).toLocaleTimeString('tr-TR', { hour12: false }), tm = t => new Date(t).toLocaleString('tr-TR', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' });
+  const ago = ms => (ms < MIN ? Math.round(ms / 1e3) + ' sn önce' : ms < H ? Math.round(ms / MIN) + ' dk önce' : Math.round(ms / H) + ' sa önce');
+  // every 15 minutes, a few seconds early or late; saved 25 seconds later, after a full hour 50; after the sixth none for more than an hour
+  const LATE = 6, checks = Array.from({ length: 8 }, (_, i) => { const t = now - 2 * MIN + i * 15 * MIN + ((i * 7) % 5 - 2) * 3e3 + (i >= LATE ? 65 * MIN : 0); return { t, saved: t + (i % 4 ? 25e3 : 50e3) }; });
+  for (const [file, off, hours] of [['index.html', 0, 3], ['index.html', 4 * MIN, 1], ['index.html', -4 * MIN, 1], ['lab.html', 0, 3]]) {      // off: the clock of the phone is wrong
+    const kept = {}, shown = new Map(), count = []; let made = 0; const newest = t => checks.filter(c => c.saved <= t).at(-1) || checks[0], main = file === 'index.html';
+    const answer = async (url, t) => {
+      if (!/^\/?api\/state/.test(url)) return new Error('no answer'); const c = kept[url]; if (c && t < c.until) return { status: 200, data: c.data, headers: { age: String(Math.floor((t - c.t) / 1e3)) } };
+      const { t: tick } = newest(t); writeFileSync(FILE, JSON.stringify(record(state, tick))); const r = await at(t, () => GET(new Request('https://a/api/state?tick=0'))), data = { ...await r.json(), learn: state.learn, lab: { ...state.lab, lastStep: tick } }; made++;
+      if (maxAge(r)) kept[url] = { t, until: t + maxAge(r) * 1e3, data }; return { status: 200, data, headers: { age: '0' } };
+    };
+    const p = new Page(file, { now: now + off, answer: (u, _, page) => page.real(answer(u, page.now - off)) }); await p.pass(1000);
+    for (let i = 0; i < hours * 360; i++) {
+      await p.pass(10e3); const t = p.now - off, text = main ? p.text('#clock') : p.text('#upd'), on = checks.findLast(c => text.includes(main ? time(c.t) : tm(c.t))); assert.ok(on, `${file}: ${text}`);
+      assert.ok(p.asked.length <= 3 + (i + 1) / 2, `${file}: ${i + 1}0 saniyede ${p.asked.length} istek`); if (!shown.has(on)) shown.set(on, t); if (i % 360 === 359) count.push([p.asked.filter(u => /api\/state/.test(u)).length, made]);
+      if (main) assert.ok([-1500, 0, 1500].some(d => p.text('#ago') === ago(t - on.t + d)), `kontrolün yaşı: ${p.text('#ago')}, doğrusu ${ago(t - on.t)}`), near(parseFloat(p.$('#prog').style.width), Math.min(100, (t - on.t) / 9e3), 0.2, 'sonraki kontrole giden yol');
+    }
+    const seen = checks.slice(1).filter(c => c.saved < now + hours * H - 90e3); assert.equal(seen.length, hours > 1 ? 7 : 3);
+    for (const c of seen) { const wait = (shown.get(c) - c.saved) / 1e3, most = c === checks[LATE] || !main ? 80 : 30; assert.ok(wait <= most, `${file}: yeni kontrol ${wait} sn sonra göründü`); }
+    const perHour = count.map(([a, m], i) => [a - (count[i - 1]?.[0] || 0), m - (count[i - 1]?.[1] || 0)]); if (process.env.V) console.log(`   ${file} ${off / MIN} dk: saatte istek/hesap ${perHour.map(x => x.join('/')).join(' ')}`);
+    assert.ok(perHour[0][0] <= 26 && perHour[0][1] <= 18, `${file}: saatte ${perHour[0]} (istek, hesap)`); assert.ok(perHour.every(([a]) => a <= 80), 'kontrol gelmeyince: ' + perHour); clean(p, file);
+  }
+  // the stock panel: a check every two hours; after an error it asks again after a minute
+  const { now: nb, state: b } = read('borsa_son'); b.markets.bist.lastRun = nb - 20 * MIN; let a = b; const q = new Page('borsa.html', { now: nb, answer: () => a }); await q.pass(1000); await q.click('.tab[data-mk=bist]');
+  for (let i = 1; i <= 4; i++) { await q.pass(3 * MIN); assert.equal(q.text('#upd'), `son kontrol ${20 + 3 * i} dk önce`); } assert.equal(q.asked.length, 1); await q.pass(H); assert.ok(q.asked.length <= 5, 'borsa: saatte ' + q.asked.length); assert.equal(new Set(q.asked).size, 1, 'her istek aynı adrese');
+  a = new Error('ağ yok'); await q.pass(16 * MIN); assert.match(q.text('#err'), /ağ yok/); a = b; await q.pass(70e3); assert.doesNotMatch(q.text('#err'), /ağ yok/); clean(q, 'borsa');
+};
+
 // ---- lab
 T['laboratuvar: defterler, ayrıntılar, hata ve boş durum'] = async () => {
   for (const name of ['ilk', 'dolu', 'son']) {
@@ -191,8 +239,8 @@ T['laboratuvar: defterler, ayrıntılar, hata ve boş durum'] = async () => {
     for (let i = 0; i < n; i++) { await p.click(p.$$('tr.row')[i]); assert.equal(p.$$('tr.det').length, 1); clean(p, s.lab.books[i].id); const b = s.lab.books[i]; assert.equal(p.$$('.det .mini').length, b.open.length + b.closed.length, b.id); await p.click(p.$$('tr.row')[i]); assert.equal(p.$$('tr.det').length, 0); }
   }
   const { now, state } = read('ana_son'); let a = failed('durum okunamadı'); const p = new Page('lab.html', { now, answer: () => a }); await p.pass(200);
-  assert.match(p.text('body'), /durum okunamadı/, 'sunucu hatası görünür'); assert.doesNotMatch(p.text('#body'), /henüz başlamadı/); a = { ...state, lab: null }; await p.pass(60e3); assert.match(p.text('#body'), /henüz başlamadı/); clean(p, 'başlamadı');
-  a = state; await p.pass(60e3); assert.equal(p.$$('tr.row').length, state.lab.books.length); assert.match(p.text('#upd'), /son adım/); a = new Error('ağ'); await p.pass(60e3); assert.match(p.text('#upd'), /bağlantı hatası/); assert.equal(p.$$('tr.row').length, state.lab.books.length); clean(p, 'ağ');
+  assert.match(p.text('body'), /durum okunamadı/, 'sunucu hatası görünür'); assert.doesNotMatch(p.text('#body'), /henüz başlamadı/); a = { ...state, lab: null }; await p.pass(65e3); assert.match(p.text('#body'), /henüz başlamadı/); clean(p, 'başlamadı');
+  a = state; await p.pass(305e3); assert.equal(p.$$('tr.row').length, state.lab.books.length); assert.match(p.text('#upd'), /son adım/); a = new Error('ağ'); await p.pass(305e3); assert.match(p.text('#upd'), /bağlantı hatası/); assert.equal(p.$$('tr.row').length, state.lab.books.length); a = state; await p.pass(65e3); assert.match(p.text('#upd'), /son adım/); clean(p, 'ağ');
 };
 
 // ---- stocks
@@ -238,7 +286,7 @@ T['borsa paneli: bir borsanın hatası öbüründe görünmez, sunucu hatası'] 
   const { now, state } = read('borsa_son'); state.markets.bist.lastError = 'XU100.IS endeks verisi alınamadı'; let a = state;
   const p = new Page('borsa.html', { now, answer: () => a, saved: { 'borsa-mk': 'bist' } }), shown = () => p.$('#err').style.display === 'block' ? p.text('#err') : ''; await p.pass(300);
   assert.match(shown(), /BIST: son kontrolde hata/); await p.click('.tab[data-mk=us]'); assert.equal(shown(), '', 'ABD sekmesinde BIST hatası'); await p.click('.tab[data-mk=bist]'); assert.match(shown(), /XU100/);
-  a = failed('kayıt okunamadı'); await p.pass(300e3); assert.match(shown(), /Veri alınamadı: kayıt okunamadı/); a = state; state.markets.bist.lastError = null; await p.pass(300e3); assert.equal(shown(), ''); clean(p, 'hatalar');
+  a = failed('kayıt okunamadı'); await p.pass(905e3); assert.match(shown(), /Veri alınamadı: kayıt okunamadı/); a = state; state.markets.bist.lastError = null; await p.pass(65e3); assert.equal(shown(), ''); clean(p, 'hatalar');
   const q = new Page('borsa.html', { now, answer: () => failed('x') }); await q.pass(300); assert.match(q.text('#err'), /Veri alınamadı/); clean(q, 'ilk ziyarette hata');
 };
 
@@ -306,9 +354,16 @@ T['pump paneli: her durum, düğmeler, hatalar'] = async () => {
   // "one turn" while the bot runs must not start a second loop
   await p.click('#run', 100); for (let i = 0; i < 3; i++) await p.click('#once', 100); const n2 = p.asked.length; await p.pass(60e3); assert.equal(p.asked.length, n2 + 3, 'dakikada üç tur'); await p.click('#run'); await p.pass(30e3);
   // a reset while a turn is on its way: its late answer must not bring the old account back
-  let send; a = new Promise(r => { send = r; }); await p.click('#once', 100); await p.click('#reset', 100); send({ state, view }); await p.pass(1000); assert.match(p.text('#since'), /henüz başlamadı/); assert.equal(p.store.size, 0); a = { state, view }; await p.click('#once', 100); assert.equal(sent.state, null); assert.equal(p.$$('#open .note').length, 1); clean(p, 'tur sırasında sıfırlama');
+  let send; const gone = () => ['v1', 'view', 'eq'].every(k => !p.store.has('pumpbot:' + k)); a = new Promise(r => { send = r; }); await p.click('#once', 100); await p.click('#reset', 100); send({ state, view }); await p.pass(1000); assert.match(p.text('#since'), /henüz başlamadı/); assert.ok(gone()); a = { state, view }; await p.click('#once', 100); assert.equal(sent.state, null); assert.equal(p.$$('#open .note').length, 1); clean(p, 'tur sırasında sıfırlama');
   a = new Promise(() => {}); await p.click('#once', 100); await p.pass(80e3); assert.match(p.text('#errs'), /sunucu cevap vermedi/); a = { state, view }; await p.click('#once', 100); assert.equal(p.text('#errs'), '');
-  await p.click('#exp'); assert.equal(JSON.parse(p.saved.text).state.cash, state.cash); await p.click('#reset'); assert.equal(p.store.size, 0); assert.match(p.text('#since'), /henüz başlamadı/); clean(p, 'sıfırlama');
+  await p.click('#exp'); assert.equal(JSON.parse(p.saved.text).state.cash, state.cash); await p.click('#reset'); assert.ok(gone()); assert.match(p.text('#since'), /henüz başlamadı/); clean(p, 'sıfırlama');
+  // forgotten in a tab: after 12 hours without a touch it stops, and says why
+  await p.click('#run', 100); await p.sleep(11 * 3600e3); p.fire('pointerdown'); await p.sleep(11 * 3600e3); await p.pass(41e3); assert.match(p.text('#runinfo'), /çalışıyor/); await p.sleep(2 * 3600e3); await p.pass(1000); assert.match(p.text('#runinfo'), /12 saattir dokunulmadı/); assert.match(p.text('#run'), /Başlat/);
+  const n3 = p.asked.length; await p.pass(120e3); assert.equal(p.asked.length, n3); await p.click('#run', 100); assert.match(p.text('#runinfo'), /çalışıyor/); await p.pass(21e3); assert.equal(p.asked.length, n3 + 2); await p.click('#run'); assert.equal(p.text('#runinfo'), 'durdu'); clean(p, 'unutulan sayfa');
+  // its share of the month: 20,000 turns, every try counts, a new month starts again
+  const used = () => JSON.parse(p.store.get('pumpbot:ay')); assert.deepEqual(used(), { m: new Date(p.now).toISOString().slice(0, 7), n: p.asked.length }); p.store.set('pumpbot:ay', JSON.stringify({ ...used(), n: 19999 })); const n4 = p.asked.length;
+  await p.click('#run', 100); assert.equal(p.asked.length, n4 + 1); assert.match(p.text('#runinfo'), /çalışıyor/); await p.pass(20e3); assert.equal(p.asked.length, n4 + 1); assert.match(p.text('#runinfo'), /bu ayın ücretsiz payı bitti/); assert.match(p.text('#run'), /Başlat/);
+  await p.click('#once', 100); await p.click('#run', 100); assert.equal(p.asked.length, n4 + 1); assert.match(p.text('#run'), /Başlat/); await p.sleep(31 * 86400e3); await p.click('#run', 100); assert.equal(p.asked.length, n4 + 2); assert.equal(used().n, 1); await p.click('#run'); clean(p, 'aylık pay');
 };
 
 await run('sayfalar', T);

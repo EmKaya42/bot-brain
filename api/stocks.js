@@ -10,7 +10,7 @@ export async function GET() {
     let S = await loadStocks();
     // first request ever, or the first after a rule change: build a fresh snapshot once (no trades while markets are closed)
     if (!S || Object.values(S.markets).some(m => m.ruleV !== RULE_V)) S = (await runStocks({ source: 'init' })) || S;
-    return Response.json(publicStocks(S), { headers: { 'Cache-Control': 'public, s-maxage=300, stale-while-revalidate=600' } });
+    return Response.json(publicStocks(S), { headers: { 'Cache-Control': 'public, max-age=0, s-maxage=300' } });
   } catch (e) {
     return Response.json({ error: e.message }, { status: 500, headers: { 'Cache-Control': 'no-store' } });
   }

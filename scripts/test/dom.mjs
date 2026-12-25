@@ -109,14 +109,14 @@ function charts(page) {
 const BAD = /\b(undefined|null)\b|NaN|Infinity|∞|Invalid Date|\[object /, EXP = /\d(\.\d+)?e[+-]\d/;      // EXP: "1.2e-7" in a text
 
 export class Page {
-  // answer(url, options, page) → data | Error | { status, data } | { status, raw } (not JSON) | a promise that may never end; width: 412 = phone, 1400 = desktop
+  // answer(url, options, page) → data | Error | { status, data, headers } | { status, raw } (not JSON) | a promise that may never end; width: 412 = phone, 1400 = desktop
   constructor(file, { now = Date.now(), answer = () => new Error('no answer'), width = 412, hash = '', saved = {}, nav = {} } = {}) {
-    Object.assign(this, { file, now, answer, trouble: [], timers: [], seq: 0, drawn: 0, asked: [], sockets: [], heard: {}, chart: null, back: [] });
-    this.store = new Map(Object.entries(saved)); const page = this;
+    Object.assign(this, { file, now, answer, work: new Set(), trouble: [], timers: [], seq: 0, drawn: 0, asked: [], sockets: [], heard: {}, chart: null, back: [] });
+    this.store = new Map(Object.entries(saved)); const page = this, where = new Map();      // where: elements found by their id before
     const html = readFileSync(join(PUBLIC, file), 'utf8'); this.doc = new El('#document', this); this.parse(html, this.doc);
     const all = [...this.doc.walk()], one = t => all.find(e => e.tag === t), ids = all.map(e => e.id).filter(Boolean), twice = ids.filter((x, i) => ids.indexOf(x) !== i);
     if (twice.length) this.report('aynı kimlik iki kez: ' + twice.join(', '));
-    const D = this.document = Object.assign(this.doc, { documentElement: one('html'), head: one('head'), body: one('body'), visibilityState: 'visible', getElementById: id => { for (const e of page.doc.walk()) if (e.id === id) return e; return null; }, createElement: t => new El(t, page) });
+    const D = this.document = Object.assign(this.doc, { documentElement: one('html'), head: one('head'), body: one('body'), visibilityState: 'visible', getElementById: id => { let e = where.get(id), x = e; while (x && x !== page.doc) x = x.parent; if (x && e.id === id) return e; for (e of page.doc.walk()) if (e.id === id) { where.set(id, e); return e; } return null; }, createElement: t => new El(t, page) });
     Object.defineProperty(D, 'hidden', { value: false, writable: true });
     const listen = (type, fn) => { (this.heard[type] ||= []).push(fn); }, timer = (fn, ms, every, a) => { const id = ++this.seq; this.timers.push({ id, at: this.now + (ms || 0), every: every ? Math.max(1, ms) : 0, fn: () => fn(...a) }); return id; };
     const stop = id => { this.timers = this.timers.filter(t => t.id !== id); };
@@ -130,7 +130,7 @@ export class Page {
       fetch: async (url, o) => {
         page.asked.push(String(url)); const late = o?.signal?.ms, giveUp = late ? new Promise((_, no) => timer(() => no(Object.assign(new Error('signal timed out'), { name: 'TimeoutError' })), late, false, [])) : new Promise(() => {});
         const a = await Promise.race([page.answer(String(url), o, page), giveUp]); if (a instanceof Error) throw a;
-        const own = a?.status && ('data' in a || 'raw' in a), text = own && 'raw' in a ? a.raw : JSON.stringify((own ? a.data : a) ?? null), status = own ? a.status : 200; return { ok: status < 400, status, json: async () => W.__parse(text), text: async () => text };
+        const own = a?.status && ('data' in a || 'raw' in a), text = own && 'raw' in a ? a.raw : JSON.stringify((own ? a.data : a) ?? null), status = own ? a.status : 200; return { ok: status < 400, status, headers: { get: k => (own && a.headers?.[k.toLowerCase()]) ?? null }, json: async () => W.__parse(text), text: async () => text };
       },
       WebSocket: class { constructor(url) { this.url = url; this.readyState = 0; this.sent = []; page.sockets.push(this); } send(x) { this.sent.push(x); } close() { this.readyState = 3; this.onclose?.({}); } } };
     W.window = W; W.__now = () => page.now; vm.createContext(W); W.__parse = vm.runInContext('JSON.parse', W);
@@ -170,7 +170,9 @@ export class Page {
     this.guard(`${type} ${el.id ? '#' + el.id : el.tag + '.' + el.className}`, () => { for (; x && !e.stop; x = x.parent) { x['on' + type]?.(e); for (const fn of x.heard[type] || []) fn(e); } if (!e.stop) for (const fn of this.heard[type] || []) fn(e); });
   }
   fire(type, init = {}) { this.guard(type, () => { for (const fn of [...(this.document.heard[type] || []), ...(this.heard[type] || [])]) fn({ type, target: this.document, ...init }); }); }
-  async settle() { for (let i = 0; i < 25; i++) await new Promise(r => setImmediate(r)); }
+  // real work behind an answer (reading a file): the clock stands still until it is done
+  real(p) { const done = () => this.work.delete(p); this.work.add(p); p.then(done, done); return p; }
+  async settle() { do { await Promise.allSettled(this.work); for (let i = 0; i < 3; i++) await new Promise(r => setImmediate(r)); } while (this.work.size); }
   // the clock moves on; timers run in their order, answers to requests come in between
   async pass(ms) {
     const until = this.now + ms; await this.settle();
@@ -181,8 +183,8 @@ export class Page {
     }
     this.now = until;
   }
-  // the phone sleeps: no timer runs, afterwards every overdue one runs once
-  async sleep(ms) { this.now += ms; for (const t of this.timers) if (t.at < this.now) t.at = this.now; await this.pass(100); }
+  // the phone sleeps: no timer runs, afterwards every overdue one runs once; waking: what happens before them
+  async sleep(ms, waking) { this.now += ms; for (const t of this.timers) if (t.at < this.now) t.at = this.now; waking?.(); await this.pass(100); }
   async click(x, ms = 50) { const el = typeof x === 'string' ? this.$(x) : x; if (!el) { this.report('düğme yok: ' + x); return; } this.event(el, 'click'); await this.pass(ms); }
   $(sel) { return this.document.querySelector(sel); }
   $$(sel) { return this.document.querySelectorAll(sel); }

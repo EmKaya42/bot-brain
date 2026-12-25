@@ -86,6 +86,9 @@ function main(s, now, { ok, note, look }) {
   const io = s.io || {}, all = sum(Object.values(io), v => v);
   ok(!io.backup, `durum ${io.backup} kez yedekten okundu`);
   if (all >= 20 && (io.blob || 0) > all * 0.3) note(`kontrollerin ${io.blob}/${all}'i ortak bellek yerine kalıcı kayıttan sürdü`);
+  // processor time of the checks: 4 hours a month are free, for the whole site (pages left open: scripts/test/sayfa.mjs); used up = the bot stops for 30 days
+  const h = s.use?.n >= 8 ? s.use.cpu / s.use.n * 96 * len / 3600 : 0, says = `kontroller ayda ${h.toFixed(1)} işlemci saati harcar (ücretsiz sınır bütün site için 4)`;
+  ok(h <= 3, says); if (h > 2.2 && h <= 3) note(says);
   if (s.noTag) note('kayıt etiketsiz yazılıyor (lib/jsonstore.js noTag)');
   // the curve
   ok(s.curve.every((x, i) => !i || x[0] >= s.curve[i - 1][0]), 'sermaye eğrisinin noktaları sırasız');

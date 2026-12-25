@@ -476,7 +476,7 @@ body.chopen{overflow:hidden}
 (() => {
 'use strict';
 const $ = id => document.getElementById(id);
-const POLL_MS = 20000;
+const CHECK_MS = 15 * 60e3;   // the bot looks every 15 minutes
 const esc = s => String(s ?? '').replace(/[&<>"]/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
 const usd = v => (v < 0 ? '−$' : '$') + Math.abs(v).toLocaleString('en-US', {minimumFractionDigits: 2, maximumFractionDigits: 2});
 const sg = (v, d = 2) => (v > 0 ? '+' : v < 0 ? '−' : '') + Math.abs(v).toFixed(d);
@@ -487,18 +487,22 @@ const ago = ms => ms < 60e3 ? Math.round(ms / 1e3) + ' sn önce' : ms < 3.6e6 ? 
 const FNG = {'Extreme Fear': 'Aşırı Korku', 'Fear': 'Korku', 'Neutral': 'Nötr', 'Greed': 'Açgözlülük', 'Extreme Greed': 'Aşırı Açgözlülük'};
 const DEC = {WATCH: 'İZLE', ENTER: 'GİRİŞ', OPEN: 'AÇIK', SKIP: 'ATLA', FILTERED: 'ENGEL'};
 const TYP = {ENTER: 'GİRİŞ', EXIT: 'ÇIKIŞ', MOVE: 'STOP', FILTERED: 'ENGEL', SKIP: 'ATLA', SCAN: 'TARAMA', NEWS: 'HABER', SYS: 'SİSTEM', ERR: 'HATA', LESSON: 'DERS', BASKET: 'SEPET'};
-let S = null, lastFetch = 0, prevAgents = {}, busy = false, offline = false, skew = 0;
+let S = null, lastTry = 0, prevAgents = {}, busy = false, offline = false, skew = 0;
 let prevRows = {}, prevLogT = 0, prevPos = new Set(), prevK = {}, firstRender = true;
 const bump = (el, v) => { if (prevK[el.id] !== undefined && prevK[el.id] !== v) { el.classList.remove('bump'); void el.offsetWidth; el.classList.add('bump'); } prevK[el.id] = v; };
 
+// When to ask again: the record only changes when the bot has looked, and the prices come live from OKX. Asking every 20 seconds all the same, as this page
+// did until 25 Dec 2026, used up the free plan the bot lives on (see api/state.js).
+const since = () => Date.now() - skew - S.lastTick;
+const due = () => Date.now() - lastTry >= (!S || offline ? 20e3 : since() < CHECK_MS ? 5 * 60e3 : since() < 2 * CHECK_MS ? 20e3 : 60e3);
 const why = e => e.name === 'TimeoutError' ? 'sunucu cevap vermedi' : e.message;
 async function load() {
-  if (busy) return; busy = true; $('checkBtn').disabled = true;
+  if (busy) return; busy = true; lastTry = Date.now(); $('checkBtn').disabled = true;
   try {
     const r = await fetch('api/state', {cache: 'no-store', signal: AbortSignal.timeout?.(20000)});   // without a limit a dead connection would block every later refresh
     const d = await r.json().catch(() => ({}));
     if (!r.ok || d.error) throw new Error(d.error || 'HTTP ' + r.status);
-    S = d; offline = false; lastFetch = Date.now(); skew = Date.now() - d.serverTime;
+    S = d; offline = false; skew = Date.now() - d.serverTime - 1000 * (r.headers.get('age') || 0);   // age: the CDN may have kept this answer for a while
     try { localStorage.setItem('bb.last', JSON.stringify(d)); } catch (e) {}
     render();
     $('banner').classList.toggle('on', !!d.lastError);
@@ -754,13 +758,12 @@ function paintLive() {
 
 function tickClock() {
   if (!S) return;
-  const since = Date.now() - skew - S.lastTick;
+  const old = since();
   $('clock').firstChild.textContent = hms(S.lastTick);
-  $('ago').textContent = ago(since);
-  const next = Math.max(0, POLL_MS - (Date.now() - lastFetch));
+  $('ago').textContent = ago(old);
   $('nextLbl').textContent = `son kontrol · bot 7/24 her 15 dakikada bir bakar${LIVE_T ? ' · fiyatlar canlı' : ''}`;
-  $('prog').style.width = (100 - next / POLL_MS * 100) + '%';
-  if (offline) setStatus('err', 'ÇEVRİMDIŞI'); else if (since < 20 * 60e3) setStatus('live', 'CANLI'); else if (since < 45 * 60e3) setStatus('stale', 'BEKLEMEDE'); else setStatus('err', 'ESKİ');
+  $('prog').style.width = Math.max(0, Math.min(100, old / CHECK_MS * 100)) + '%';     // the way to the next check
+  if (offline) setStatus('err', 'ÇEVRİMDIŞI'); else if (old < 20 * 60e3) setStatus('live', 'CANLI'); else if (old < 45 * 60e3) setStatus('stale', 'BEKLEMEDE'); else setStatus('err', 'ESKİ');
 }
 
 /* equity curve */
@@ -918,14 +921,13 @@ async function syncWake() {
 }
 $('wakeBtn').onclick = () => { wantWake = !wantWake; localStorage.setItem('bb.wake', wantWake ? '1' : '0'); syncWake(); };
 document.addEventListener('pointerdown', () => { if (wantWake && !lock) syncWake(); }, {passive: true});
-document.addEventListener('visibilitychange', () => { if (!document.hidden) { load(); syncWake(); } });
+document.addEventListener('visibilitychange', () => { if (!document.hidden) { liveCheck(); load(); syncWake(); } });
 $('checkBtn').onclick = load;
 
 window.addEventListener('resize', sizeCanvas);
 try { const c = JSON.parse(localStorage.getItem('bb.last')); if (c && c.matrix) { S = c; render(); } } catch (e) {}
 sizeCanvas(); load(); syncWake();
-setInterval(() => { if (!document.hidden) load(); }, POLL_MS);
-setInterval(() => { liveCheck(); tickClock(); }, 1000);
+setInterval(() => { liveCheck(); tickClock(); if (!document.hidden && due()) load(); }, 1000);
 if ('serviceWorker' in navigator && /^https?:$/.test(location.protocol)) navigator.serviceWorker.register('sw.js').catch(() => {});
 })();
 </script>

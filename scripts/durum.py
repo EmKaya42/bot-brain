@@ -7,7 +7,7 @@ def load(p):
     return o['text'] if isinstance(o.get('text'), str) else json.dumps(o)
 ts = lambda t: D.datetime.fromtimestamp(t / 1000, D.timezone.utc).strftime('%d.%m %H:%M') if t else '-'
 s = json.loads(load(sys.argv[1])); c = s['config']; now = s.get('serverTime') or s['lastTick']
-print(f"kontrol {ts(s['lastTick'])} ({(now - s['lastTick']) / 6e4:.0f} dk önce) · kayıt {ts(s.get('persistedAt'))} · hata {s.get('lastError')} · yazma {s.get('writes')}")
+print(f"kontrol {ts(s['lastTick'])} ({(now - s['lastTick']) / 6e4:.0f} dk önce) · kayıt {ts(s.get('persistedAt'))} · hata {s.get('lastError')} · yazma {s.get('writes')} · işlemci {s.get('use')}")
 print(f"hesap {s.get('equity')} · bakiye {s['balance']:.2f} · kapanan {s['stats'].get('trades')} (kazanan {s['stats'].get('wins')}) · yarım büyüklük bitişi {ts(s.get('pauseUntil'))} · soft {s.get('soft')} · en fazla {s.get('maxNow')} pozisyon")
 print('ayar', {k: c.get(k) for k in ('risk', 'maxOpen', 'noLong', 'gb', 'basket')})
 for p in s.get('positions', []):

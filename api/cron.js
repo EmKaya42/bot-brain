@@ -6,11 +6,13 @@ import { runTick } from '../lib/engine.js';
 import { runOptions } from '../lib/optbook.js';
 import { stateSource } from '../lib/store.js';
 
+const cpu = () => { const { user, system } = process.cpuUsage(); return (user + system) / 1e6; };
+
 export const POST = handleSchedule(async (meta) => {
   const late = Math.round((Date.now() - meta.scheduledAt.getTime()) / 1000);
   if (late > 20 * 60) { console.log(`[cron] skip stale run ${meta.executionId} · ${late}s late`); return; } // stale replays after an outage
-  const st = await runTick({ source: 'schedule' });
-  console.log(`[cron] run ${meta.executionId} · ${late}s late · ${st ? `checked · ${process.env.VERCEL_REGION || 'local'} · went on from ${stateSource() || 'nothing'}${st.persistedAt >= st.lastTick ? ' · lasting write' : ''}` : 'busy (another check running)'}`);
+  const st = await runTick({ source: 'schedule', cpu });
+  console.log(`[cron] run ${meta.executionId} · ${late}s late · ${st ? `checked · ${process.env.VERCEL_REGION || 'local'} · went on from ${stateSource() || 'nothing'}${st.persistedAt >= st.lastTick ? ' · lasting write' : ''} · ${cpu().toFixed(1)}s processor` : 'busy (another check running)'}`);
   // Paper options books (türev paneli → Defter). Separate state; a failure here never affects the main bot.
   try {
     const main = st ? st.positions.map(p => ({ id: p.id, coin: p.coin, dir: p.dir, openedAt: p.openedAt })) : null;

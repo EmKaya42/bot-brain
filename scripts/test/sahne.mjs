@@ -64,10 +64,10 @@ globalThis.fetch = async (input, init) => {
 // ---- a scene: the account after one quiet check, changed by `set`, then one check at `now`
 let BASE;
 const core = () => Object.fromEntries(CORE.map(c => [c, coin()]));
-async function scene({ coins = {}, set, now = T0, feed = QUIET, fear = 50, fail = () => false, silent = () => false } = {}) {
+async function scene({ coins = {}, set, now = T0, feed = QUIET, fear = 50, fail = () => false, silent = () => false, cpu } = {}) {
   M = { ...core(), ...coins }; news = feed; fng = fear; asked = []; rate = pace(); down = fail; mute = silent; clock.fresh(); clock.now = now; quiet.length = 0;
   const st = structuredClone(BASE); st.universe = { t: now, coins: Object.keys(M) }; st.lastTick = now - 15 * MIN; set?.(st); writeFileSync(FILE, JSON.stringify(st));
-  const after = await runTick({ source: 'test' }); assert.deepEqual(rate.refused, {}, 'borsanın izin verdiğinden hızlı soruldu');
+  const after = await runTick({ source: 'test', cpu }); assert.deepEqual(rate.refused, {}, 'borsanın izin verdiğinden hızlı soruldu');
   took = clock.now - now; assert.ok(took < 260e3, `kontrol ${Math.round(took / 1000)} sn sürdü: sunucu 300. saniyede keser, hiçbir şey kaydedilmez`); return after;
 }
 const saved = () => JSON.parse(readFileSync(FILE, 'utf8'));
@@ -373,6 +373,10 @@ const tests = {
       [[0, 0], [1, -1], [-1, 1], [1, -1], [-1, 1], [0, 0], [0, 0], [-1, 1], [1, -1], [1, -1], [-1, 1]].map(x => JSON.stringify(x)));
     assert.deepEqual(flowScore({ taker: null, oiChg: 5, binChg: null, funding: null, binBuy: null }, 'LONG'), { score: 0, text: '' }); assert.equal(flowScore({ taker: 1.2, oiChg: 0.31, binChg: 1, funding: 0.0006, binBuy: 0.6 }, 'LONG').text, 'alış/satış oranı 1.20 · açık pozisyon +0.31% · fonlama 0.0600% · Binance alış 60%'); assert.equal(flowScore({ oiChg: -0.5, binChg: 1 }, 'LONG').text, 'açık pozisyon -0.50%');
     const t = Date.UTC(2026, 11, 16, 12), left = writes => { const st = { writes }; return [writesLeft(st, t), st.writes]; }; assert.deepEqual(left(), [true, { m: '2026-12', n: 750 }]); assert.deepEqual(left({ m: '2026-11', n: 1400 }), [true, { m: '2026-12', n: 0 }]); assert.deepEqual(left({ m: '2026-12', n: 809 }), [true, { m: '2026-12', n: 809 }]); assert.deepEqual(left({ m: '2026-12', n: 810 }), [false, { m: '2026-12', n: 810 }]); },
+  'işlemci süresi: her kontrol kendi payını yazar, yeni ay sıfırdan başlar': async () => {
+    assert.equal((await scene()).use, undefined, 'sadece zamanlanmış kontrol sayar'); let used = 1.4; const go = async (now, use) => (await scene({ now, cpu: () => used, set: s => { s.use = use; } })).use;
+    const a = await go(T0); assert.deepEqual(a, { m: '2026-12', n: 1, cpu: 1.4 }, 'yeni sunucu: açılışı da sayılır'); assert.deepEqual(saved().use, a); used = 3.65; const b = await go(T0, { m: '2026-12', n: 90, cpu: 100.5 }); assert.deepEqual(b, { m: '2026-12', n: 91, cpu: 102.75 }, 'aynı sunucu: sadece fark');
+    used = 4.65; assert.deepEqual(await go(Date.UTC(2027, 0, 1, 0, 10), b), { m: '2027-01', n: 1, cpu: 1 }); },
   'sepet hatası kontrolü durdurmaz': async () => { C.BASKET = basket; try { const st = await scene({ coins: { AAA: S() }, fail: u => u.searchParams.get('bar') === '1Dutc' }); assert.ok(has(st, 'AAA')); assert.ok(st.log.some(l => /sepet: günlük mumlar eksik/.test(l.msg))); assert.equal(st.lastError, null); } finally { C.BASKET = null; } },
 };
 process.on('exit', () => rmSync(FILE, { force: true }));

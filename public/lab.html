@@ -115,14 +115,19 @@ function render(s) {
   for (const tr of document.querySelectorAll('tr.row')) tr.onclick = () => { const id = tr.dataset.id; open.has(id) ? open.delete(id) : open.add(id); render(s); };
   $('log').innerHTML = L.log.length ? L.log.slice().reverse().map(l => `<div><span class="dim">${tm(l.t)}</span> <b>${esc(NAMES[l.id] || l.id)}</b> · ${esc(l.coin)} ${esc(l.msg)}</div>`).join('') : '<div class="dim">henüz işlem yok</div>';
 }
+// the record only changes with a check, every 15 minutes: until the next one is due, asking every 5 minutes is plenty (see api/state.js)
+let lastTry = 0, tick = 0, skew = 0;
+const due = () => Date.now() - lastTry >= (tick && Date.now() - skew - tick < 15 * 60e3 ? 5 * 60e3 : 60e3);
 async function load() {
+  lastTry = Date.now();
   try {
     const r = await fetch('/api/state?tick=0', {cache: 'no-store', signal: AbortSignal.timeout?.(20000)}), s = await r.json().catch(() => ({}));
     if (!r.ok || s.error) throw new Error(s.error || 'HTTP ' + r.status);
+    tick = s.lastTick; skew = Date.now() - s.serverTime - 1000 * (r.headers.get('age') || 0);
     render(s);
-  } catch (e) { $('upd').textContent = 'bağlantı hatası: ' + (e.name === 'TimeoutError' ? 'sunucu cevap vermedi' : e.message); }
+  } catch (e) { tick = 0; $('upd').textContent = 'bağlantı hatası: ' + (e.name === 'TimeoutError' ? 'sunucu cevap vermedi' : e.message); }
 }
-load(); setInterval(() => { if (!document.hidden) load(); }, 60_000);
+load(); setInterval(() => { if (!document.hidden && due()) load(); }, 5_000);
 document.addEventListener('visibilitychange', () => { if (!document.hidden) load(); });
 </script>
 </body>

@@ -132,9 +132,17 @@ const dur = s => s < 90 ? Math.round(s) + ' sn' : s < 5400 ? Math.round(s / 60) 
 const k$ = x => x == null ? '—' : '$' + (x / 1000).toFixed(1) + 'K';
 let state = JSON.parse(localStorage.getItem(KEY) || 'null'), view = JSON.parse(localStorage.getItem(VKEY) || 'null');
 let hist = JSON.parse(localStorage.getItem(HKEY) || '[]'), running = false, busy = false, timer = null, resets = 0;
+// The turns use the same free monthly allowance the main bot lives on (4 processor hours, one turn ~0.1 s), and a plan used up stops everything for 30 days.
+// So a page forgotten in a tab stops after 12 hours without a touch, and a month has 20,000 turns (four and a half days without a pause).
+const IDLE = 12 * 3600e3, MOST = 20000, UKEY = 'pumpbot:ay'; let touched = Date.now(), rest = '';
+const turn = () => { const m = new Date().toISOString().slice(0, 7), u = JSON.parse(localStorage.getItem(UKEY) || '{}'), n = (u.m === m ? u.n : 0) + 1; localStorage.setItem(UKEY, JSON.stringify({ m, n })); return n; };
+for (const e of ['pointerdown', 'keydown']) document.addEventListener(e, () => { touched = Date.now(); }, { passive: true });
 
 async function step() {
-  if (busy) return; busy = true; clearTimeout(timer); $('runinfo').textContent = 'tur çalışıyor…';
+  if (busy) return; clearTimeout(timer);
+  if (running && Date.now() - touched > IDLE) rest = '12 saattir dokunulmadı, durdu'; else if (turn() > MOST) rest = 'bu ayın ücretsiz payı bitti, ay başında yeniden çalışır'; else rest = '';
+  if (rest) { running = false; render(); return; }
+  busy = true; $('runinfo').textContent = 'tur çalışıyor…';
   const life = resets;   // a reset while this turn is on its way: its answer belongs to the old account
   try {
     const r = await fetch('/api/pump', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ state }), signal: AbortSignal.timeout?.(70e3) });
@@ -151,7 +159,7 @@ async function step() {
 }
 
 function render() {
-  $('runinfo').textContent = running ? `çalışıyor · her ${EVERY / 1000} sn` : 'durdu';
+  $('runinfo').textContent = running ? `çalışıyor · her ${EVERY / 1000} sn` : rest || 'durdu';
   $('run').textContent = running ? '■ Durdur' : '▶ Başlat'; $('run').className = 'btn ' + (running ? 'stop' : 'go');
   $('upd').textContent = view?.t ? `son tur ${hm(view.t)}${view.ms ? ' · ' + (view.ms / 1000).toFixed(1) + ' sn' : ''}${view.sol_usd ? ' · SOL $' + view.sol_usd.toFixed(2) : ''}` : '—';
   $('errs').innerHTML = (view?.errors || []).length ? 'Veri sorunları: ' + view.errors.map(esc).join(' · ') : '';
@@ -210,7 +218,7 @@ function drawEq() {
     <polyline fill="none" stroke="${last >= 15 ? '#3ddc97' : '#ff5d5d'}" stroke-width="1.6" vector-effect="non-scaling-stroke" points="${pts}"/>`;
 }
 
-$('run').onclick = () => { running = !running; clearTimeout(timer); if (running) step(); else render(); };
+$('run').onclick = () => { running = !running; touched = Date.now(); clearTimeout(timer); if (running) step(); else render(); };
 $('once').onclick = () => step();
 $('reset').onclick = () => {
   if (!confirm('Sanal hesap 15 $ ile baştan başlasın mı? Tüm işlem geçmişi silinir.')) return;
