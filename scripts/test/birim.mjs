@@ -9,7 +9,7 @@ import { clock, fakeTime, rng, run, MIN, HOUR, DAY } from './piyasa.mjs';
 process.env.LOCAL_STORE = '1';
 const lib = resolve(process.env.LIB || join(import.meta.dirname, '../../lib')), part = f => import(pathToFileURL(join(lib, f)).href);
 const T0 = Date.UTC(2026, 11, 20, 10, 0); fakeTime(T0); globalThis.fetch = async u => { throw new Error('no network in this test: ' + u); };
-const { CONFIG: C } = await part('config.js'), { ema, rsi, macd, atr, readChart } = await part('indicators.js');
+const { CONFIG: C } = await part('config.js'), { ema, rsi, macd, atr, readChart } = await part('indicators.js'), { swings, structure, trendLines, keyLevels, swingStop } = await part('levels.js');
 const { confluence, planTrade, newPosition, stepPosition } = await part('strategy.js'), { learnFromClose, learnedGate, freshLearn, summary } = await part('learn.js');
 const { basketStep, basketTarget, universe, basketUpnl } = await part('basket.js'), { freshLab, labStep, LAB } = await part('lab.js'), { writesLeft } = await part('engine.js');
 
@@ -75,6 +75,45 @@ const tests = {
     for (let i = 0; i < 400; i++) { const x = readChart(walk(150, i, 0.004 + i % 7 * 0.002, (i % 5 - 2) * 0.0006)); n[x.vote]++; score += x.score * (i % 3 + 1); r += x.rsi; if (i < 40) dirs += x.vote[0]; }
     assert.deepEqual([n, +score.toFixed(1), +r.toFixed(1), dirs], GOLD.charts);
     assert.equal(readChart(walk(59, 1)).vote, 'NEUTRAL'); },
+  'grafik okuma ikinci kez, kapalı formüllerle: 6.000 grafik (durgun, dik, çok ucuz, çok pahalı, hacimsiz)': () => {
+    // a mean that forgets: the first value (or the mean of the first `first` values) and then every later one with weight a
+    const fading = (x, a, first = 1) => { let y = x.slice(0, first).reduce((s, v) => s + v, 0) / first * (1 - a) ** (x.length - first); for (let i = first; i < x.length; i++) y += x[i] * a * (1 - a) ** (x.length - 1 - i); return y; };
+    const EMA = (x, p) => fading(x, 2 / (p + 1)), moves = c => c.slice(1).map((x, i) => x - c[i]), seen = {}, note = k => { seen[k] = (seen[k] || 0) + 1; };
+    const RSI = c => { const m = moves(c), up = fading(m.map(x => Math.max(x, 0)), 1 / 14, 14), down = fading(m.map(x => Math.max(-x, 0)), 1 / 14, 14); return up + down ? 100 * up / (up + down) : 50; };
+    const HIST = c => { const line = c.map((_, i) => EMA(c.slice(0, i + 1), 12) - EMA(c.slice(0, i + 1), 26)); return [line.at(-1) - EMA(line, 9), line.at(-2) - EMA(line.slice(0, -1), 9)]; };
+    const R = rng(77), LENGTHS = [60, 61, 75, 150], SCALE = [1e-7, 1, 1e5];
+    for (let i = 0; i < 6000; i++) {
+      const vol = 10 ** (-4.3 + 2.6 * R()), drift = vol * (R() - 0.5) * (i % 3 ? 0.8 : 4), v0 = 10 ** (-3 + 9 * R()), still = i % 500 === 499, k = walk(LENGTHS[i % 4], 9000 + i, still ? 0 : vol, still ? 0 : drift).map(x => ({ ...x, ...times([x], SCALE[i % 3])[0], v: v0 * (0.5 + R()) })), last = k.at(-1);
+      if (i % 11 === 0) last.o = last.c; if (i % 5 === 0) last.v *= 1.4;
+      const c = k.map(x => x.c), e20 = EMA(c, 20), e50 = EMA(c, 50), was = EMA(c.slice(0, -5), 50), slope = e50 / was - 1, [h, hp] = HIST(c), r = RSI(c), many = last.v / (k.slice(-21, -1).reduce((a, x) => a + x.v, 0) / 20), px = last.c;
+      const parts = { ort: px > e20 && e20 > e50 ? 1 : px < e20 && e20 < e50 ? -1 : 0, eğim: slope > 0.0005 ? 0.5 : slope < -0.0005 ? -0.5 : 0, macd: h > 0 && h >= hp ? 1 : h < 0 && h <= hp ? -1 : 0, rsi: r >= 52 && r <= 72 ? 1 : r >= 28 && r <= 48 ? -1 : r > 78 ? -0.5 : r < 22 ? 0.5 : 0, hacim: many > 1.3 ? (px >= last.o ? 0.5 : -0.5) : 0 };
+      if (still) Object.assign(parts, { ort: 0, macd: 0 });                                                        // nothing moves: only rounding noise is left
+      if ([h, h - hp, r - 52, r - 72, r - 48, r - 28, r - 78, r - 22].some(x => Math.abs(x) < 1e-9 * (Math.abs(x) > 1 ? 1 : Math.min(1, px))) && !still) continue;   // exactly on a limit either answer will do
+      const score = Object.values(parts).reduce((a, x) => a + x, 0), x = readChart(k); for (const [n, y] of Object.entries(parts)) note(n + y);
+      assert.deepEqual([x.score, x.vote], [score, score >= 2 ? 'LONG' : score <= -2 ? 'SHORT' : 'NEUTRAL'], `${i}: ${JSON.stringify(parts)} ${x.notes}`); near(x.rsi, r, `${i} RSI`, 0.051 / Math.max(1, r)); near(rsi(c).at(-1), r, `${i} RSI`, 1e-6);
+      const tr = k.slice(1).map((y, j) => Math.max(y.h, c[j]) - Math.min(y.l, c[j])); near(atr(k), fading(tr, 1 / 14, 14), `${i} ATR`, 1e-6);
+      if (!still && Math.abs(slope) < 0.0006 && Math.abs(slope) > 0.0004) note('eğim sınırda'); note(x.vote);
+    }
+    const all = ['ort1', 'ort-1', 'ort0', 'eğim0.5', 'eğim-0.5', 'eğim0', 'macd1', 'macd-1', 'macd0', 'rsi1', 'rsi-1', 'rsi0', 'rsi0.5', 'rsi-0.5', 'hacim0', 'hacim0.5', 'hacim-0.5', 'eğim sınırda', 'LONG', 'SHORT', 'NEUTRAL']; assert.deepEqual(all.filter(n => !(seen[n] >= 60)), [], JSON.stringify(seen));
+    const few = readChart(walk(59, 1, 0.01, 0.01)); assert.deepEqual(few, { vote: 'NEUTRAL', score: 0, rsi: 50, notes: ['not enough candles'] }); assert.notDeepEqual(readChart(walk(60, 1, 0.01, 0.01)).notes, few.notes); assert.equal(rsi(line(1, 60, 60)).at(-1), 100); },
+  'tepe, dip, seviye, yapı ve çizgiler ikinci kez: 3.000 grafik, yarısında fiyat adımı kaba (eşit tepeler)': () => {
+    const R = rng(78), seen = {}, note = k => { seen[k] = (seen[k] || 0) + 1; }, top = (l, n, d) => l.slice(-n)[d];
+    for (let i = 0; i < 3000; i++) {
+      const step = i % 2 ? 0.5 : 0, f = x => (step ? Math.round(x / step) * step : x), n = 30 + Math.floor(130 * R()), k = walk(n, 20000 + i, 0.002 + 0.012 * R(), (R() - 0.5) * 0.002).map(x => ({ ...x, o: f(x.o), h: f(x.h), l: f(x.l), c: f(x.c) })), px = k.at(-1).c, a = atr(k);
+      // a peak is higher than the w candles before it and not lower than the w after it: of equal ones the first counts
+      const ends = (w, key, s) => k.flatMap((x, j) => (j >= w && j + w < n && s * x[key] > Math.max(...k.slice(j - w, j).map(y => s * y[key])) && s * x[key] >= Math.max(...k.slice(j + 1, j + w + 1).map(y => s * y[key])) ? [{ i: j, p: x[key], t: x.t }] : []));
+      for (const w of [2, 3]) assert.deepEqual(swings(k, w), { highs: ends(w, 'h', 1), lows: ends(w, 'l', -1) }, `${i} tepe ve dip`);
+      const H = ends(3, 'h', 1), L = ends(3, 'l', -1), up = (l, s) => l.length > 1 && s * top(l, 2, 1).p > s * top(l, 2, 0).p, way = up(H, 1) && up(L, 1) ? 'up' : up(H, -1) && up(L, -1) ? 'down' : 'range'; assert.equal(structure(k), way, `${i} yapı`); note(way); if (H.length > 1 && top(H, 2, 0).p === top(H, 2, 1).p) note('eşit tepe');
+      const at = l => { const [x, y] = l.slice(-2), slope = (y.p - x.p) / (y.i - x.i); return x.p + slope * (n - 1 - x.i); }, lines = trendLines(k); assert.deepEqual(Object.keys(lines), [...(up(L, 1) ? ['up'] : []), ...(up(H, -1) ? ['down'] : [])], `${i} çizgiler`); if (lines.up) near(lines.up, at(L), `${i} alttaki çizgi`); if (lines.down) near(lines.down, at(H), `${i} üstteki çizgi`);
+      // levels from the last `back` candles: peaks and lows no further than 0.6 ATR from the next one belong together
+      const back = [40, 96, 120][i % 3], from = Math.max(0, n - back), seg = k.slice(-back), P = ['h', 'l'].flatMap(key => ends(3, key, key === 'h' ? 1 : -1).filter(x => x.i - from >= 3).map(x => x.p)).sort((x, y) => x - y);
+      if (P.some((x, j) => j && Math.abs(x - P[j - 1] - 0.6 * a) < 1e-9)) continue; const groups = []; P.forEach((x, j) => { if (j && x - P[j - 1] < 0.6 * a) groups.at(-1).push(x); else groups.push([x]); });
+      const want = groups.map(g => ({ p: g.reduce((s, x) => s + x, 0) / g.length, n: g.length })), got = keyLevels(k, a, px, { lookback: back }), below = want.filter(l => l.p < px).at(-1) || null, above = want.filter(l => l.p > px)[0] || null; assert.equal(seg.length, n - from);
+      assert.deepEqual(got.levels.map(l => l.n), want.map(l => l.n), `${i} seviyeler`); got.levels.forEach((l, j) => near(l.p, want[j].p, `${i} seviye`)); if (want.some(l => l.p === px)) note('tam seviyede'); else if (want.some(l => Math.abs(l.p - px) < 1e-9)) continue; for (const [x, y] of [[got.support, below], [got.resistance, above]]) { assert.equal(!x, !y, `${i} destek/direnç`); if (x) { near(x.p, y.p); assert.equal(x.n, y.n); note(x.n > 1 ? 'birleşen' : 'tek'); } }
+      // where the stop belongs: the nearest peak above (low below) among the last 24 or 12 candles
+      for (const b of [12, 24]) { const near2 = (key, s) => ends(2, key, s).filter(x => x.i >= n - b && s * x.p > s * px).map(x => x.p).sort((x, y) => s * (x - y))[0] ?? null; assert.deepEqual([swingStop(k, 'SHORT', px, { lookback: b }), swingStop(k, 'LONG', px, { lookback: b })], [near2('h', 1), near2('l', -1)], `${i} stop yeri`); note(near2('h', 1) ? 'tepe var' : 'tepe yok'); }
+    }
+    assert.deepEqual(['up', 'down', 'range', 'eşit tepe', 'birleşen', 'tek', 'tepe var', 'tepe yok', 'tam seviyede'].filter(x => !(seen[x] >= 100)), [], JSON.stringify(seen)); },
   'yön: en az 3 grafik, ters grafik yok, 1s ve 4s şart': () => {
     const v = { L: 'LONG', S: 'SHORT', N: 'NEUTRAL' }, dir = s => confluence(Object.fromEntries(C.TFS.map((tf, i) => [tf, { vote: v[s[i]] }]))).dir;    // 5m 15m 1H 4H
     for (const [s, d] of Object.entries({ SSSS: 'SHORT', NSSS: 'SHORT', SNSS: 'SHORT', SSNS: null, SSSN: null, NNSS: null, LSSS: null, SLSS: null, SSSL: null, SSLS: null, LLLL: 'LONG', NLLL: 'LONG', LNLL: 'LONG', LLNL: null, LLLN: null, SLLL: null, NNNN: null })) assert.equal(dir(s), d, s); },
@@ -165,7 +204,7 @@ const tests = {
   'kurulum istatistiği: her kurulumun bu sürümdeki son 20 işlemi; zayıflayınca ve toparlanınca birer not': () => {
     const L = freshLearn(), run = (n, R, ctx = {}, dir = 'SHORT') => { const out = []; for (let i = 0; i < n; i++) out.push(...learnFromClose(L, { coin: 'X', dir, R, pnl: R, why: 'x', closedAt: T0, ctx: { v: 2, agree: 3, flow: 0, fng: 50, h4: 'with', ...ctx } }).map(l => l.text)); return out.filter(x => !/ stop oldu | risk /.test(x)); };
     const b = k => L.buckets[k] && [L.buckets[k].n, L.buckets[k].wins, L.buckets[k].avgR, L.buckets[k].weak];
-    run(30, -3, { v: 1 }); assert.deepEqual(L.buckets, {}); assert.deepEqual(run(4, -0.5), []); assert.deepEqual(b('dir:SHORT'), [4, 0, -0.5, false]);
+    run(30, -3, { v: 1 }); run(30, -3, { v: undefined }); for (let i = 0; i < 30; i++) learnFromClose(L, { coin: 'X', dir: 'SHORT', R: -3, pnl: -3, why: 'x', closedAt: T0 }); assert.deepEqual(L.buckets, {}); assert.deepEqual(run(4, -0.5), []); assert.deepEqual(b('dir:SHORT'), [4, 0, -0.5, false]);
     const note = 'sadece not: bu kadar az işlemden kural çıkarmak geçmiş testte kârı düşürdü, girişi engellemiyor';
     assert.deepEqual(run(1, -0.5), ['SHORT işlemler', '3/4 uyumlu girişler', 'para akışı 0 olan girişler', '4H aynı yöndeyken', 'normal duygu ortamı'].map(x => `${x} zayıf: 5 işlemde ortalama -0.50R · ${note}`)); assert.deepEqual(summary(L).noted.map(x => [x.label, x.n, x.avgR]), [['SHORT işlemler', 5, -0.5], ['3/4 uyumlu girişler', 5, -0.5], ['para akışı 0 olan girişler', 5, -0.5], ['4H aynı yöndeyken', 5, -0.5], ['normal duygu ortamı', 5, -0.5]]); assert.deepEqual(summary(L).weak, []);
     assert.deepEqual(run(1, 1.1), ['SHORT işlemler', '3/4 uyumlu girişler', 'para akışı 0 olan girişler', '4H aynı yöndeyken', 'normal duygu ortamı'].map(x => `${x} toparlandı: son 6 işlemde ortalama -0.23R`)); assert.deepEqual(b('dir:SHORT'), [6, 1, -0.23, false]);

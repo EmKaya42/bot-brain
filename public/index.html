@@ -481,7 +481,8 @@ const esc = s => String(s ?? '').replace(/[&<>"]/g, c => ({'&':'&amp;','<':'&lt;
 const usd = v => (v < 0 ? '−$' : '$') + Math.abs(v).toLocaleString('en-US', {minimumFractionDigits: 2, maximumFractionDigits: 2});
 const sg = (v, d = 2) => (v > 0 ? '+' : v < 0 ? '−' : '') + Math.abs(v).toFixed(d);
 const fp = p => p == null ? '—' : p >= 100 ? p.toLocaleString('en-US', {maximumFractionDigits: 2}) : p >= 1 ? p.toFixed(4) : p >= 0.01 ? p.toFixed(6) : p.toPrecision(4);
-const hms = t => new Date(t).toLocaleTimeString('tr-TR', {hour12: false});
+const hms = t => new Date(t).toLocaleTimeString('tr-TR', {hour12: false}), dayOf = t => new Date(t).toLocaleDateString('tr-TR', {day: 'numeric', month: 'short'});
+const when = t => dayOf(t) === dayOf(Date.now()) ? hms(t) : dayOf(t) + ' ' + hms(t).slice(0, 5);      // the day as well, once it is not today's
 const ago = ms => ms < 60e3 ? Math.round(ms / 1e3) + ' sn önce' : ms < 3.6e6 ? Math.round(ms / 6e4) + ' dk önce' : Math.round(ms / 3.6e6) + ' sa önce';
 const FNG = {'Extreme Fear': 'Aşırı Korku', 'Fear': 'Korku', 'Neutral': 'Nötr', 'Greed': 'Açgözlülük', 'Extreme Greed': 'Aşırı Açgözlülük'};
 const DEC = {WATCH: 'İZLE', ENTER: 'GİRİŞ', OPEN: 'AÇIK', SKIP: 'ATLA', FILTERED: 'ENGEL'};
@@ -532,10 +533,10 @@ function render() {
   $('s-open').textContent = nOpen; $('s-max').textContent = s.maxNow ?? s.config.maxOpen; $('s-fees').textContent = usd(s.stats.feesPaid || 0);
   if (s.learn) {
     const Lr = s.learn, nr = Lr.rules.length + Lr.weak.length;
-    $('s-learn').textContent = `${Lr.lessons.length} ders · ${nr} kural`;
-    $('s-learn2').textContent = `${Lr.reviewed} işlem${Lr.riskMult < 1 ? ' · risk %' + +(s.config.risk * Lr.riskMult * 100).toFixed(3) : ''}`;
+    $('s-learn').textContent = Lr.riskMult < 1 ? `risk %${+(s.config.risk * Lr.riskMult * 100).toFixed(3)}` : `${nr} kural`;      // two short words: the card is half a phone wide
+    $('s-learn2').textContent = `${Lr.lessons.length} ders`;
     $('r-learn').textContent = Lr.lessons[0] ? Lr.lessons[0].text : 'hatalardan ders çıkarır';
-    $('ag-learn').title = Lr.lessons.map(l => hms(l.t) + ' · ' + l.text).join('\n');
+    $('ag-learn').title = Lr.lessons.map(l => when(l.t) + ' · ' + l.text).join('\n');
   }
   $('s-ticks').textContent = s.ticks; $('s-bal').textContent = usd(s.balance);
   const au = s.audit, now = au && au.now;   // the bot checks its own books after every run (lib/denetim.js)
@@ -580,7 +581,7 @@ function render() {
     <div class="g"><div><small>GİRİŞ</small><b>${fp(p.entry)}</b></div><div><small>FİYAT</small><b id="pm-${p.id}">${fp(p.mark)}</b></div>
       <div><small>STOP${p.trail ? ' · İZ SÜREN' : p.be ? (p.strat === 2 ? ' · KÂR KİLİTLİ' : ' · BAŞA BAŞ') : ''}</small><b style="color:var(--red)">${fp(p.sl)}</b></div><div><small>HEDEF</small><b style="color:var(--green)">${fp(p.tp)}</b></div>
       <div><small>BOYUT</small><b>%${p.sizePct}</b></div><div><small>K/Z %</small><b class="num ${p.upnlPct >= 0 ? 'pos' : 'neg'}" id="pp-${p.id}">${sg(p.upnlPct || 0)}%</b></div>
-      <div><small>AÇILIŞ</small><b>${hms(p.openedAt)}</b></div><div><small>GRAFİKLER</small><b>${esc(p.votes.replace(/:(.)/g, ':$1'))}</b></div></div>
+      <div><small>AÇILIŞ</small><b>${when(p.openedAt)}</b></div><div><small>GRAFİKLER</small><b>${esc(p.votes.replace(/:(.)/g, ':$1'))}</b></div></div>
     <div class="rng" id="pr-${p.id}" style="--e:${rngPct(p, p.entry)}%;--m:${rngPct(p, p.mark)}%"><i class="e"></i><i class="m"></i></div><div class="rngl"><span>STOP</span><span>GİRİŞ → FİYAT</span><span>HEDEF</span></div>
     <div class="prg" id="pg-${p.id}">${progText(p, p.mark)}</div>
     <button class="chbtn" data-id="${esc(p.id)}">📈 Grafikte gör</button>
@@ -597,7 +598,7 @@ function render() {
     <span>${esc(a.title)}<br><small>${esc(a.src)} · ${ago(Date.now() - a.t)}${a.coins.length ? ' · ' + a.coins.join(' ') : ''}${a.hits?.length ? ' · ' + esc(a.hits.join(', ')) : ''}</small></span></a>`).join('') || '<div class="empty">haber yok</div>';
   // log
   $('logInfo').textContent = `${s.log.length} satır`;
-  $('term').innerHTML = s.log.slice(-70).map(l => `<div class="ln ${l.type} ${l.pnl < 0 ? 'loss' : ''} ${!firstRender && l.t > prevLogT ? 'new' : ''}" title="${esc(l.msg)}"><span class="ts">${hms(l.t)}</span>  <span class="ty">${TYP[l.type] || l.type}</span>${l.coin ? `<span class="tn">${esc(l.coin)}</span> ` : ''}${esc(l.msg)}</div>`).join('') + '<div class="ln"><span class="cursor"></span></div>';
+  $('term').innerHTML = s.log.slice(-70).map((l, i, a) => (dayOf(l.t) !== dayOf(i ? a[i - 1].t : Date.now()) ? `<div class="ln"><span class="ts">── ${dayOf(l.t)} ──</span></div>` : '') + `<div class="ln ${l.type} ${l.pnl < 0 ? 'loss' : ''} ${!firstRender && l.t > prevLogT ? 'new' : ''}" title="${esc(l.msg)}"><span class="ts">${hms(l.t)}</span>  <span class="ty">${TYP[l.type] || l.type}</span>${l.coin ? `<span class="tn">${esc(l.coin)}</span> ` : ''}${esc(l.msg)}</div>`).join('') + '<div class="ln"><span class="cursor"></span></div>';
   prevLogT = s.log.length ? s.log[s.log.length - 1].t : prevLogT;
   // result
   $('rStart').textContent = usd(s.startBalance);
@@ -681,7 +682,7 @@ function renderSummary(s) {
     Sinyallerden <b>${open.length}</b> açık işlem var${open.length ? ', şu anki toplam K/Z <span id="smU"></span>' : ''}.
     ${bp.length ? `Güçlü–zayıf sepetinde <b>${long}</b> coin LONG, <b>${bp.length - long}</b> coin SHORT; sepetin toplam sonucu <span id="smB"></span>.` : ''}
     ${tot ? `Kapanan ${tot} işlemin <b>${s.stats.wins}</b>'i kazandı, <b>${s.stats.losses}</b>'i kaybetti.` : ''}
-    ${last ? `<br><span style="color:var(--mut)">Son hareket ${hms(last.t)}: ${esc(last.coin || '')} ${last.type === 'ENTER' ? 'pozisyon açıldı' : 'pozisyon (kısmen) kapandı'}.</span>` : ''}`;
+    ${last ? `<br><span style="color:var(--mut)">Son hareket ${when(last.t)}: ${esc(last.coin || '')} ${last.type === 'ENTER' ? 'pozisyon açıldı' : 'pozisyon (kısmen) kapandı'}.</span>` : ''}`;
 }
 // every place that shows the account's value is painted here, so that two of them can never differ (up: open positions, bk: the basket's total)
 function paintEquity(eq, up, bk, live) {

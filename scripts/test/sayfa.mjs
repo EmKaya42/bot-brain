@@ -99,6 +99,16 @@ T['ana panel: canlı fiyatlar gelince bütün tutarlar birlikte değişir'] = as
   p.sockets[1].readyState = 1; p.sockets[1].onopen(); p.sockets[1].onclose(); await p.click('#checkBtn'); await p.pass(20e3); assert.equal(p.sockets.length, 3, 'aynı anda iki bağlantı');
 };
 
+T['ana panel: bugünden eski bir saat, günüyle birlikte yazılır'] = async () => {
+  const { now, state } = read('ana_dolu'), s = copy(state), H = 3.6e6, day = t => new Date(t).toLocaleDateString('tr-TR', { day: 'numeric', month: 'short' }), time = t => new Date(t).toLocaleTimeString('tr-TR', { hour12: false }), old = now - 36 * H, older = now - 50 * H, today = now - 60e3;
+  s.positions[0].openedAt = old; s.positions[1].openedAt = today; s.learn.lessons = [{ ...s.learn.lessons[0], t: old, text: 'ders' }];
+  s.log = [[older, 'ENTER', 'AAA', 'ilk'], [older + 6e4, 'SCAN', '', 'aynı gün'], [today, 'SCAN', '', 'bugün']].map(([t, type, coin, msg]) => ({ t, type, coin, msg }));
+  const p = ana(s, now); await p.pass(1500); assert.notEqual(day(old), day(today));
+  assert.deepEqual(p.$$('#posList .pcard').slice(0, 2).map(c => c.textContent.match(/AÇILIŞ\s*(.*?)\s*GRAFİKLER/s)[1]), [`${day(old)} ${time(old).slice(0, 5)}`, time(today)]);
+  assert.ok(p.text('#summary').includes(`Son hareket ${day(older)} ${time(older).slice(0, 5)}: AAA pozisyon açıldı`), p.text('#summary')); assert.equal(p.$('#ag-learn').title, `${day(old)} ${time(old).slice(0, 5)} · ders`);
+  assert.deepEqual(p.$$('#term .ln').map(l => l.textContent.replace(/\s+/g, ' ').trim()).filter(Boolean).map(l => l.match(/──.*──|ilk|aynı gün|bugün/)[0]), [`── ${day(older)} ──`, 'ilk', 'aynı gün', `── ${day(today)} ──`, 'bugün']); clean(p, 'günler');
+};
+
 T['ana panel: telefon uyuyup uyanınca eski fiyat "canlı" diye kalmaz'] = async () => {
   const { now, state: s } = read('ana_dolu'), p = ana(s, now); await p.pass(1000); const ws = p.sockets[0], c = s.positions[0].coin; ws.readyState = 1; ws.onopen();
   const say = (w, v) => w.onmessage({ data: JSON.stringify({ data: [{ instId: c + '-USDT-SWAP', last: String(v) }] }) }); say(ws, s.positions[0].mark * 1.2); await p.pass(1000); assert.match(p.text('#eqDelta'), /canlı/); assert.notEqual(num(p.text('#equity')), s.equity);
@@ -199,11 +209,12 @@ T['borsa paneli: şirketin parası ve haberleri, atlanan hisseler'] = async () =
   const { now, state } = read('borsa_orta'), us = state.markets.us, bad = us.watch.find(w => w.pick && !w.plan && !w.veto); assert.ok(us.watch.some(w => /haber/.test(w.veto || '')), 'örnekte haber yüzünden atlanan hisse yok');
   bad.veto = 'grafiğinde açıklanamayan sıçrama var'; bad.fin = null; us.watch.push(us.watch.splice(us.watch.indexOf(bad), 1)[0]); us.watch.unshift(us.watch.pop()); us.regime.on = false;
   const p = new Page('borsa.html', { now, answer: () => state }), s = evil(state); await p.pass(500); const tr = x => (x == null ? '—' : /[\d,]+/.exec(Math.abs(x).toLocaleString('tr-TR', { minimumFractionDigits: 1, maximumFractionDigits: 1 }))[0]);
+  const grades = new Set();      // not every market has every grade on a given day, both together have
   for (const m of [state.markets.us, state.markets.bist]) {
     await p.click(`.tab[data-mk=${m.id}]`); await p.click('#filt [data-f=all]'); const row = w => p.$$('#watch tr.row').find(r => r.dataset.s === w.s);
     const open = async w => { await p.click(row(w)); const d = p.$$('tr.det'); assert.equal(d.length, 1, w.s); clean(p, w.s); const t = d[0].textContent, kv = Object.fromEntries(d[0].querySelectorAll('.kv').map(x => x.querySelectorAll('span').map(y => y.textContent))); await p.click(row(w)); assert.equal(p.$$('tr.det').length, 0); return [t, kv, row(w).textContent]; };
     for (const g of ['güçlü', 'orta', 'zayıf', null]) {
-      const w = m.watch.find(w => w.fin && w.fin.grade === g), [t, kv, r] = await open(w), f = w.fin; assert.ok(r.includes(g || 'yok') || r.includes('—'), `${w.s} ${g}`); assert.doesNotMatch(t, /bilanço verisi sıradaki/);
+      const w = m.watch.find(w => w.fin && w.fin.grade === g); if (!w) continue; grades.add(g); const [t, kv, r] = await open(w), f = w.fin; assert.ok(r.includes(g || 'yok') || r.includes('—'), `${w.s} ${g}`); assert.doesNotMatch(t, /bilanço verisi sıradaki/);
       for (const [name, x] of [['Nakit', f.cash], ['Borç', f.debt], ['Net nakit', f.netCash], ['Ciro (12 ay)', f.revenue], ['Net kâr (12 ay)', f.netIncome], ['Serbest nakit akışı', f.fcf]]) {
         const v = kv[name]; assert.equal(v === '—', x == null, `${w.s} ${name}: ${v}`); if (x == null) continue; near(+v.replace(/[^\d,]/g, '').replace(',', '.'), Math.abs(x) / 1e9 >= 1000 ? Math.abs(x) / 1e12 : Math.abs(x) / 1e9, 0.51, `${w.s} ${name}`); assert.match(v, Math.abs(x) >= 1e12 ? /trilyon/ : /milyar/); assert.equal(v.startsWith('−'), x < 0, `${w.s} ${name} ${v}`);
       }
@@ -218,6 +229,7 @@ T['borsa paneli: şirketin parası ve haberleri, atlanan hisseler'] = async () =
     for (const r of cands) { const w = m.watch.find(w => r.querySelector('.sym').textContent === w.s), t = r.textContent; assert.equal(t.includes('SEÇİLDİ'), !!w.plan, w.s); assert.equal(t.includes('HABER'), /haber/.test(w.veto || ''), `${w.s}: ${w.veto}`); assert.equal(t.includes('GRAFİK'), /grafi/.test(w.veto || ''), `${w.s}: ${w.veto}`); assert.equal(t.includes('yedek'), !w.plan && !w.veto, w.s); }
     if (m === us) { assert.ok(cands.some(r => r.textContent.includes('HABER')) && cands.some(r => r.textContent.includes('GRAFİK')), 'atlanan hisseler listede'); assert.match(p.text('#plan'), /200 günlük ortalamanın altında/); }
   }
+  assert.equal(grades.size, 4, 'örnekte eksik not: ' + [...grades]);
   const q = new Page('borsa.html', { now, answer: () => s }); await q.pass(500); clean(q, 'HTML içeren metinler');
   // a list without any news, and a market that has never been checked
   for (const m of Object.values(state.markets)) { m.news = []; m.companyNews = {}; m.watch.forEach(w => { w.news = null; w.fin = null; w.pick = false; }); } const r = new Page('borsa.html', { now, answer: () => state }); await r.pass(500); clean(r, 'haber yok'); assert.match(r.text('#news'), /haber y/); assert.match(r.text('#plan'), /kurala uyan hisse yok/);

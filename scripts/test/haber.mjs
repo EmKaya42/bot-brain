@@ -21,7 +21,60 @@ const meaning = (score, { good = [], bad = [], nothing = [] }) => {
   assert.deepEqual(wrong, []);
 };
 
+// The points of every word, written a second time: a changed point is a decision, not an accident. ! = only as a whole word, otherwise also as the
+// beginning of a longer one; ~ = up or down, which says nothing about shares when the headline is about gold or the dollar.
+const CRYPTO = `rug pull -3, vulnerab -1, scam -2, hacked -3, hack! -3, hacks! -3, hackers stole -3, hackers drain -3, exploit -3, drained -3, stolen -3, heist -3, bankrupt -3, insolven -3, delist -3, fraud -2, lawsuit -2, sues! -2, sued! -2, indict -2,
+  crackdown -2, bans! -2, ban! -2, outage -2, halts! -2, halted! -2, suspend -2, plunge -2, crash -2, tumble -1.5, slump -1.5, sell-off -1.5, selloff -1.5, outflow -1.5, probe -1.5, investigation -1.5, dump -1.5, liquidat -1, bearish -1, warning -1,
+  warns! -1, fears! -1, drop -1, falls! -1, fell! -1, slides! -1, slide! -1, slips! -1, slipped! -1, sliding -1, dips! -1, dipped! -1, sink -1.5, sank! -1.5, charges! -1.5, declin -1, downside -1, downturn -1, bear market -1.5, could fall -1, may fall -1,
+  freez -2, frozen -2, in limbo -1, falling! -1, pain! -1, sanction -1.5, attack -1.5, pauses withdrawals -2, shuts down -2, collapse -2, breach -2, flaw -1, malware -1.5, leak -1, exposed! -1, losing streak -1, weigh on -1, weighs on -1, struggl -1,
+  re-test lows -1, retest lows -1, new lows -1, bad news -1, overissu -0.5, over-issu -0.5, all-time high 2, record high 2, approves! 2, approved! 2, soars! 2, soar! 2, inflow 1.5, surge 1.5, surging 1.5, rally 1.5, rallies 1.5, rallied 1.5, breakout 1.5,
+  rebound 1, recover 1, bounce 1, jumps! 1, jumped! 1, gains! 1, gain! 1, climbs! 1, rises! 1, partnership 1, adoption 1, upgrade 1, bullish 1, accumulat 1, buys! 1, launch 0.5`;
+const SHARES = `iflas -3, konkordato -3, kayyum -3, manipülasyon -2.5, soruşturma -2, gözaltı -2, tutuklan -2, işlem yasağı -2, spk ceza -2, para cezası -1.5, dava -1, zarar açıkladı -2, zarara geçti -2, net zarar -1.5, sert düş~ -2, çöktü~ -2, çöküş~ -2,
+  satış baskısı~ -1.5, taban oldu -2, tabana -1.5, değer kaybı~ -1, geriledi~ -1, düştü~ -1, düşüş~ -1, kaybetti~ -1, endişe -1, risk -0.5, sat tavsiyesi -1.5, not indirimi -1.5, faiz artırımı -1.5, faizi artırdı -1.5, enflasyon yükseldi -1, kur şoku -2,
+  resesyon -1.5, grev -1, rekor~ 1.5, tavan oldu 2, tavana 1.5, yükseldi~ 1, yükseliş~ 1, arttı~ 1, artırdı~ 1, kazandı~ 1, kârı arttı 2, karı arttı 2, kâr açıkladı 1.5, temettü 1, bedelsiz 1.5, geri alım 1.5, ihale 0.5, sözleşme imzaladı 1.5,
+  anlaşma imzaladı 1.5, sipariş aldı 1.5, ihracat 0.5, al tavsiyesi 1.5, hedef fiyat 0.3, not artırımı 1.5, faiz indirimi 1.5, faizi indirdi 1.5, enflasyon geriledi 1, toparlandı~ 1, güçlü~ 0.5, bankrupt -3, chapter 11 -3, fraud -2.5, indict -2,
+  investigation -1.5, probe -1.5, antitrust -1.5, lawsuit -1.5, sued -1.5, recall -1.5, layoff -1, job cuts -1, cuts guidance -2, lowers guidance -2, cuts forecast -2, misses -1.5, missed estimates -1.5, downgrade -1.5, warns -1.5, weak demand -1.5,
+  plunge~ -2, sinks~ -1.5, tumble~ -1.5, slump~ -1.5, sell-off~ -1.5, selloff~ -1.5, falls!~ -1, drops!~ -1, slides!~ -1, declin~ -1, fears -1, recession -1.5, tariff -1, rate hike -1.5, hot inflation -1.5, record high~ 2, all-time high~ 2, soars!~ 2,
+  surge~ 1.5, jumps!~ 1, rallies!~ 1.5, rally!~ 1, gains!~ 1, rises!~ 1, climbs!~ 1, beats! 1.5, tops estimates 1.5, raises guidance 2, raises forecast 2, upgrade 1.5, buyback 1.5, dividend 0.5, strong demand 1, wins contract 1.5, approval 1.5,
+  approves 1.5, rate cut 1.5, cools! 0.5, rebound~ 1, outperform 1`;
+const words = (list, score) => { for (const x of list.split(/,\s+/)) {
+  const [, w, whole, move, v] = x.match(/^(.+?)(!?)(~?) (-?[\d.]+)$/); assert.equal(score('x ' + w), +v, w); assert.equal(score(`x ${w}zz`), whole ? 0 : +v, `${w}zz: ${whole ? 'başka bir söz' : 'aynı sözün eki'}`);
+  if (!/[ -]/.test(w)) assert.equal(score('x z' + w), 0, `z${w}: sözün ortası`); if (score === share) assert.equal(score('Altın ' + w), move ? 0 : +v, `altın haberi: ${w}`);
+} };
+const share = t => sentiment(t).score;
+
 await run('haber', {
+  'kripto: her sözün puanı': () => { words(CRYPTO, t => lex(t).s); assert.equal(CRYPTO.split(',').length, 115);                       // and four patterns:
+    const s = t => lex(t).s, all = (v, ...l) => { for (const t of l) assert.equal(s(t), v, t); };
+    all(-1.5, 'Investors pull $5M from funds', 'Traders pulled $1.2 billion out of it', 'Whales pulling $30 mn of tokens', 'ETH down 5%', 'ETH down 12.5% now'); all(0, 'Investors pull $5 from it', 'They pull 5M from it', 'down 5 places');
+    all(1.5, 'Bank adopts bitcoin', 'Firm adopts a new crypto policy', 'City adopts the blockchain'); all(0, 'City adopts bike lanes', 'Firm adopts a very new crypto policy', 'gains tax', 'gain tax', 'less gains', 'less gain');
+    all(-1, 'It gives up gains', 'It pares most of its early gains', 'Coin erased all of the weekly gains', 'It wipes out gains');
+    // what became of the dollar, of shares or of bonds: the last one named in the last five words of the clause, or right behind the word
+    all(-0.5, 'Dollar surges', 'The dollar index still surges', 'A surge in the dollar', 'Yields jumped', 'Rally in treasury yields', 'Surge in US bond yields', 'Surge in yields'); all(0, 'Nvidia surges', 'Stocks and oil surge', 'A surge in the S&P 500', 'Gains for US stocks', 'Bitcoin, stocks surge', 'Rally in bond prices', 'Rally in bonds');
+    all(1.5, 'Stocks fall, bitcoin surges', 'Oil and then as before the market surges', 'A surge in bitcoin', 'Dollar: token surge', 'Nvidia waits while this surges'); all(1.5, 'Stocks one two three four five surge'); all(1, 'Dollar and ether surge'); all(0, 'Stocks one two three four surge');
+    all(-0.5, 'Stronger dollar', "The dollar's sharp new rise", 'Dollar strength'); all(-0.5, 'Dollar gains');                               // counted once
+    // the end of something bad; a hack stays a hack
+    all(2, 'The crash is over', 'Panic may be behind us', 'The worst is over'); all(0, 'It recovers funds', 'It recovered the lost funds', 'A recovery plan'); all(1, 'It recovers from the crash', 'Coin rebounds from a sharp sell-off'); all(-3, 'It snaps losing streak after hack');
+    all(1, 'Exchange resumes trading after hack', 'Bridge restores full operations after an outage'); all(-3, 'Hack even in winter'); all(0, 'Quiet even after a hack', 'Holding even through crash'); all(1, 'Even in a crash it gains'); all(1.5, 'CFTC grants no-action relief', 'It does not require a licence', 'The regulator just blessed it');
+    all(2, 'ETF gets approval', 'Approval of the new ETF', 'MiCA body approving it'); all(0, 'Holders approve a plan'); assert.deepEqual(lex('Hack at bridge').hits, ['hack']); },
+  'hisse: her sözün puanı, altın haberinde de': () => { words(SHARES, share); assert.equal(SHARES.split(',').length, 122); },
+  'kripto: toplamın yuvarlanması, özetin yarısı, en çok dört işaret': () => {
+    const a = (title, desc) => analyzeArticle({ title, desc }); assert.deepEqual([a('hacked and stolen again').score, a('approved, soars, rally', '').score, a('approved', 'tumble').score, a('x', 'launch').score, a('launch', 'launch').score], [-4, 4, 2, 0.3, 0.8]);
+    assert.deepEqual(a('rally, surge', 'upgrade, launch, bullish').hits, ['surge', 'rally', 'upgrade', 'bullish']); assert.equal(a('Layer 2 news').crypto, true); assert.equal(a('Layer 3 news').crypto, false); assert.equal(a('x', 'about Solana').coins[0], 'SOL'); assert.deepEqual(analyzeArticle({ title: 'x' }).coins, []);
+    const who = (t, u) => analyzeArticle({ title: t }, u).coins; assert.deepEqual(who('UNI, 1INCH, W9 and OP or A9B8', ['UNI', '1INCH', 'OP', 'W9', 'A9B8']), ['UNI', '1INCH', 'A9B8']); assert.deepEqual(who('BTC1 9BTC XETH', []), []); assert.deepEqual(who('BTC/ETH', []), ['BTC', 'ETH']); },
+  'kripto: aynı haber mi, sınırlarda': () => {
+    const key = t => [...storyKey(t)].join(' '), set = s => new Set(s.split(' ')), same = (a, b) => sameStory(set(a), set(b));
+    assert.equal(key('Hackers stole $1.5 billion from 3 exchanges this year'), 'hacke stole 1.5b 3 excha'); assert.equal(key('Fund buys $20 million of tokens'), 'fund buys 20m token'); assert.equal(key('BTC at $45,000, then $45,250 or $45.2K'), '45k then 45.250k 45.2k');
+    assert.equal(key('It has gone up. Up.'), 'gone'); assert.equal(same('a b c', 'a b c d e f'), true); assert.equal(same('a b c', 'a b c d e f g'), false); assert.equal(same('a b', 'c d'), false); assert.equal(sameStory(new Set(), new Set()), false);
+    const far = 'k l m n o p q r s t'; assert.equal(same(`5m a b ${far}`, '5m a b z'), true); assert.equal(same(`5m a ${far}`, '5m a z y'), false); assert.equal(same(`1.5 a b ${far}`, '1.5 a b z'), true); assert.equal(same(`2026 a b ${far}`, '2026 a b z'), false); assert.equal(same(`a b c ${far}`, 'a b c z'), false); },
+  'kripto: haberlerin toplamı, sınırlarda': () => {
+    const a = (score, coins, h, title, o) => ({ title, score, coins, t: T0 - h * HOUR, crypto: true, ...o }), at = (...l) => newsScores(l, ['BTC', 'ZEC'], T0), one = 'alpha bridge exploit drains vault', two = 'alpha bridge exploit drains pools';
+    const e = Math.exp(-1 / 6); let r = at(a(-3, ['BTC'], 1, one), a(-2, ['ZEC'], 0, two)); assert.deepEqual([r.coins.BTC.score, r.coins.ZEC.score], [-2.5, -2.5]);                    // one story, the newest time, all coins
+    r = at(a(-3, ['BTC'], 12, one), a(-2, ['BTC'], 0, two)); assert.equal(r.coins.BTC.score, +(-3 * Math.exp(-2) - 2).toFixed(2)); r = at(a(-3, ['BTC'], 11.99, one), a(-2, ['BTC'], 0, two)); assert.equal(r.coins.BTC.score, -2.5);
+    r = at(a(-3, ['BTC'], 14, one), a(-3, ['BTC'], 7, two), a(-3, ['BTC'], 0, 'alpha bridge exploit drains funds')); assert.equal(r.coins.BTC.score, +(-3 * Math.exp(-7 / 6) - 3).toFixed(2));                       // 14 hours apart: not all one
+    r = at(a(1, [], 0, 'one thing here')); assert.deepEqual([r.coins.BTC.score, r.market], [0.3, 1]); r = at(a(5.01, [], 0, 'x')); assert.deepEqual([r.coins.BTC.score, r.market], [1, 5.01]); r = at(a(2, [], 1, 'x')); assert.deepEqual([r.coins.BTC.score, r.market], [+(0.6 * e).toFixed(2), +(2 * e).toFixed(2)]);
+    r = at(a(-2, [], 0, one, { crypto: false }), a(-2, [], 1, two)); assert.equal(r.market, -2); r = at(a(-2, [], 0, one, { crypto: false }), a(-2, [], 1, two, { crypto: false })); assert.equal(r.market, 0);          // one of them is about crypto
+    r = at(a(2, ['BTC'], 0, 'first thing'), a(-2, ['BTC'], 0, 'other matter')); assert.deepEqual([r.coins.BTC.score, r.coins.BTC.top.title], [0, 'first thing']); r = at(a(2, ['XRP'], 0, 'x')); assert.deepEqual([r.coins.BTC.score, r.market], [0, 0]); },
   'kripto: başlığın anlamı': () => meaning(t => analyzeArticle({ title: t }).score, {
     good: ['Bitcoin’s forced selling is over, says analyst who called the crash from $126,000', 'Bitcoin ETFs draw $571M in first weekly inflows in seven weeks', 'SEC staff says certain DeFi lending activities don’t require registration',
       'The SEC Just Blessed DeFi Lending—Without Writing a Rule', 'Brazil’s Mercado Bitcoin Reopens Crypto Withdrawals Six Weeks After Hack', 'Live updates: Bitcoin trading near $45,000, recovering from overnight plunge',
@@ -88,11 +141,11 @@ await run('haber', {
     const L = ['ASTOR.IS', 'TUPRS.IS', 'THYAO.IS', 'CCOLA.IS', 'KO', 'MA', 'V', 'DIS', 'META', 'BRK-B'], who = t => tagStocks(t, L);
     assert.deepEqual(who('Tüpraş ve THY yükseldi'), ['TUPRS.IS', 'THYAO.IS']); assert.deepEqual(who('THYAO’da temettü'), ['THYAO.IS']); assert.deepEqual(who('Coca-Cola İçecek büyüdü'), ['CCOLA.IS', 'KO']); assert.deepEqual(who('Coca-Cola raises prices'), ['KO']);
     assert.deepEqual(who('MA in history, V-shaped recovery, THYroid, metadata, disaster, KASTOR, ALUMETA, ADIS'), []); assert.deepEqual(who('Mastercard and Visa sued, Berkshire buys'), ['MA', 'V', 'BRK-B']); assert.deepEqual(who("Disney's park, Meta Platforms (META)"), ['DIS', 'META']);
-    assert.equal(companyQuery('TUPRS.IS'), '"Tüpraş" OR "TUPRS"'); assert.equal(companyQuery('V'), '"Visa"'); assert.equal(companyQuery('AMD'), '"AMD"');
+    assert.deepEqual(who('KO, V and MA'), []); assert.deepEqual(tagStocks('AMD and HAL, HD and PG', ['AMD', 'HAL', 'HD', 'PG']), ['AMD', 'HAL']); assert.equal(companyQuery('KO'), '"Coca-Cola"'); assert.equal(companyQuery('HAL'), '"HAL"'); assert.equal(companyQuery('TUPRS.IS'), '"Tüpraş" OR "TUPRS"'); assert.equal(companyQuery('V'), '"Visa"'); assert.equal(companyQuery('AMD'), '"AMD"');
   },
   'hisse: haberlerin ortalaması, eskiyen haber': () => {
     const n = (...l) => newsScore(l.map(([score, h = 0]) => ({ score, t: T0 - h * HOUR })), T0);
-    assert.equal(n([-3]), -3); assert.equal(n([-3], [0]), -1.5); near(n([-3, 24]), -3 / Math.E, 'bir günlük', 5e-3); assert.equal(n(), 0); assert.equal(n([2, -5]), 2);
+    assert.equal(n([-3]), -3); assert.equal(n([-3], [0]), -1.5); near(n([-3, 24]), -3 / Math.E, 'bir günlük', 5e-3); assert.equal(n(), 0); assert.equal(n([2, -5]), 2); assert.equal(n([-3, 30]), -0.86); assert.equal(n([1], [1], [2]), 1.33); assert.deepEqual(sentiment('iflas, dava, risk, grev, temettü').hits, ['temettü', 'iflas', 'dava', 'risk']);
   },
   'haber akışı: başlık, kaynak, tarih, işaretler': async () => {
     answer = u => (u.host === 'news.google.com' ? '<rss><channel><title>x</title><item><title><![CDATA[Meta &amp; Disney: &quot;a &lt;big&gt; deal&quot; - The Paper]]></title><link>https://a.b/c?d=1&amp;e=2</link><pubDate>Thu, 24 Dec 2026 09:30:00 GMT</pubDate><source url="https://p.q">The Paper</source></item>'
@@ -119,9 +172,10 @@ await run('haber', {
   },
   'grafik: bozuk günler atılır, günlük değişim': async () => {
     const day = 86400, t = [1, 2, 3, 4].map(i => T0 / 1000 - (4 - i) * day), q = { open: [10, 0, 11, 12], high: [11, 0, 12, 13], low: [9, 0, 10, 11], close: [10, 0, null, 12.5], volume: [5, 0, 5, null] };
-    answer = () => ({ chart: { result: [{ meta: { regularMarketPrice: 12.5, regularMarketTime: T0 / 1000, longName: 'A.Ş.', currency: 'TRY' }, timestamp: t, indicators: { quote: [q] }, events: { dividends: { a: { date: t[2], amount: 0.5 }, b: { date: t[1], amount: 0 } }, splits: { a: { date: t[1], numerator: 3, denominator: 2 }, b: { date: t[2], numerator: 1, denominator: 0 } } } }] } });
+    answer = () => ({ chart: { result: [{ meta: { gmtoffset: 10800, regularMarketPrice: 12.5, regularMarketTime: T0 / 1000, longName: 'A.Ş.', currency: 'TRY' }, timestamp: t, indicators: { quote: [q] }, events: { dividends: { a: { date: t[2], amount: 0.5 }, b: { date: t[1], amount: 0 } }, splits: { a: { date: t[1], numerator: 3, denominator: 2 }, b: { date: t[2], numerator: 1, denominator: 0 } } } }] } });
     const c = await chart('A.IS'); assert.deepEqual(c.k.map(x => [x.c, x.v]), [[10, 5], [12.5, 0]]); assert.deepEqual(c.divs, [{ t: t[2] * 1000, amount: 0.5 }]); assert.deepEqual(c.splits, [{ t: t[1] * 1000, ratio: 1.5 }]); assert.equal(c.time, T0);
-    near(dayChg(c), 0.25, 'son mum bugünün'); near(dayChg({ ...c, price: 15 }), 0.2, 'son mum dünün'); assert.equal(dayChg({ k: [], price: 1 }), null); assert.equal(dayChg({ k: c.k }), null);
+    near(dayChg(c), 0.25, 'son mum bugünün'); near(dayChg({ ...c, price: 12.25 }), 0.225, 'son mum bugünün, kapanışı fiyattan farklı'); near(dayChg({ ...c, price: 15, time: T0 + day * 1000 }), 0.2, 'son mum dünün'); near(dayChg({ ...c, time: T0 + day * 1000 }), 0, 'son mum dünün, fiyat aynı');
+    assert.equal(c.off, 10800e3); { const h = 36e5, k = [[-25, 40], [-1, 50]].map(([x, v]) => ({ t: h * (24 * 700 + x), c: v })); near(dayChg({ k, price: 60, time: h * (24 * 700 + 9), off: h }), 0.5, 'borsanın kendi tarihi'); near(dayChg({ k, price: 60, time: h * (24 * 700 + 9), off: 0 }), 0.2, 'saat farkı yok'); } assert.equal(dayChg({ k: [], price: 1 }), null); assert.equal(dayChg({ k: c.k }), null);
     const got = await pool([1, 2, 3], 2, async x => { if (x === 2) throw new Error('iki'); return x * 10; }); assert.deepEqual(got, [10, { error: 'iki' }, 30]);
   },
 });

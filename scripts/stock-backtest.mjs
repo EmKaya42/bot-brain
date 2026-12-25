@@ -4,8 +4,8 @@
 // Yahoo leaves out rights issues on Borsa İstanbul (HEKTS 9 Sep 2024, KONTR 1 Dec 2025) and never restated CCOLA before 1 Aug 2024; it also has days
 // with a price of zero. The candles are mended here the same way as in the live engine (lib/stocks/shares.js), and what was changed is printed.
 import fs from 'fs';
-import { MARKETS, SSTRAT } from '../lib/stocks/config.js';
-import { analyze, regime, entrySignal, exitCheck } from '../lib/stocks/analysis.js';
+import { MARKETS } from '../lib/stocks/config.js';
+import { analyze, regime } from '../lib/stocks/analysis.js';
 import { mend } from '../lib/stocks/shares.js';
 
 const [dir, mk] = process.argv.slice(2, 4);
@@ -25,7 +25,42 @@ const dayKey = t => Math.floor((t + 3 * 3.6e6) / 864e5); // calendar day (shifte
 const pos = {}; for (const s of syms) { pos[s] = new Map(data[s].map((x, i) => [dayKey(x.t), i])); }
 const idxPos = new Map(idx.map((x, i) => [dayKey(x.t), i]));
 
-const B = SSTRAT;
+// Short-term breakout rules (never live: they trailed both indexes) and the shared knobs.
+const B = {
+  breakout: true, pullback: false, trend: false,
+  needFlow: true,        // money flowing in: CMF(20) > 0 and OBV rising
+  regime: true,          // no new buys while the index is below its 200-day average
+  stopAtr: 2,            // first stop 2 x ATR(20) under the entry
+  trailAtr: 3,           // then trail 3 x ATR(20) under the highest close
+  exitSma50: false,
+  risk: 0.015,           // risk 1.5% of the market's capital per position
+  maxPosPct: 25,         // at most 25% of the capital in one stock
+  maxOpen: 5,
+};
+// Entry rule (S = strategy knobs). Returns null or { stop, why }.
+function entrySignal(a, S) {
+  if (!a) return null;
+  const okFlow = !S.needFlow || (a.flow.cmf > 0 && a.flow.obv > 0);
+  if (!okFlow) return null;
+  if (S.minScore && a.score < S.minScore) return null;
+  let hit = false, why = '';
+  if (S.breakout && a.setup === 'breakout') { hit = true; why = a.why; }
+  if (S.pullback && a.setup === 'pullback' && a.rsi < (S.pullRsi ?? 50)) { hit = true; why = a.why; }
+  if (S.trend && a.setup === 'uptrend') { hit = true; why = a.why; }
+  if (!hit) return null;
+  return { stop: a.px - S.stopAtr * a.atr, why };
+}
+
+// One day for an open position: c = today's candle. Returns null or { price, why } to close.
+function exitCheck(p, c, a, S) {
+  if (c.l <= p.stop) return { price: Math.min(c.o, p.stop), why: 'zarar durdur' };
+  p.best = Math.max(p.best, c.c);
+  const trail = p.best - S.trailAtr * p.atr;
+  if (trail > p.stop) p.stop = trail;
+  if (S.exitSma50 && a && c.c < a.s50) return { price: c.c, why: '50 günlük ortalamanın altında kapanış' };
+  return null;
+}
+
 const VARIANTS = {
   current: B,
   brk: { ...B, needFlow: false, regime: false },

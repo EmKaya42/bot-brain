@@ -1718,3 +1718,22 @@ Bir betik `lib/` içindeki her satırı tek tek küçük bir hatayla değiştiri
 - *Laboratuvar:* 12 saatten uzun aradan sonra uzun mum listesi gelmezse eldeki 150 mumla sürdürülüyor, daha önce değen stop bir daha hiç görülmüyordu. O pozisyon artık sonraki kontrolü bekliyor.
 - *İstek hızı, ikinci kez:* gerçek veriyle provada 2 saniyede 48 istek ölçüldü. Ortak sıra isteğin planlanan saatini sayıyordu; bilgisayar meşgulken zamanlayıcı geç kalınca iki grup birleşiyordu. Artık gerçekten gönderildiği an sayılıyor (ders 11).
 - Testlerdeki uydurma OKX ve Yahoo artık bazı kontrollerde hiç cevap vermiyor; "hiçbir kontrol sunucunun süresini aşmaz" her benzetimde denetleniyor.
+
+**Kuralların ikinci, bağımsız yazımı (25 Ara, 03:30–05:30 UTC).** Ana botun kuralları zaten iki kez yazılıydı (`kurallar.mjs`). Aynısı şimdi opsiyon defterleri (`defter.mjs`: 45 günlük üç uydurma piyasa), hisse defterleri (`hisse.mjs`: 130 günlük üç piyasa), grafik okuma ile seviyeler (`birim.mjs`: 9.000 uydurma grafik) ve haber kelimeleri (`haber.mjs`: 119 + 122 kelimenin puanı) için de var. İki yazım ayrılırsa yayın durur. Bulunanların hiçbiri canlıda yaşanmamıştı:
+- *Kripto haberi:* "surge in treasury yields" (tahvil faizi yükseliyor) kriptoya **iyi** haber sayılıyordu (+1,5). Bunu önleyen kural yazılmıştı ama kalıbı yanlış olduğu için hiçbir başlıkta çalışamıyordu. Her kelime kuralının gerçekten devreye girdiği artık tek tek deneniyor.
+- *Opsiyon:* "0" yazan alış/satış teklifi, boş gelen endeks fiyatı, bilinmeyen kontrat büyüklüğü, boş delta ve kapanışı olmayan dakika mumu sayı gibi kullanılıyordu; hepsi artık "bilinmiyor" (ders 6). Kontrat büyüklüğü için koddaki hazır değer eksikliği gizliyordu: yerine hata veriyor.
+- *Hisse:* seçilen hissenin fiyatı o an bozuksa yeri 30/91 gün boş kalıyordu. Artık en çok 3 gün bekler, sonra listedeki sonraki hisseyi alır. Ayrıca: açılışın ilk ve kapanışın son beş dakikasında süren gün bitmiş sayılıyordu; "bugünkü değişim" bazı günlerde yanlıştı; alış maliyeti kuruşa yuvarlanıyordu.
+- *Grafik:* hiç kıpırdamayan fiyatta RSI 100 çıkıyordu, artık 50 (pratikte etkisi yok).
+- Hiç canlıya çıkmamış kısa vadeli hisse kuralları (`SSTRAT`, giriş/çıkış) `lib`'den silindi; onları deneyen `scripts/stock-backtest.mjs` içinde duruyor, 12 varyantın sonucu bire bir aynı.
+- Düzeltmelerin her biri tek tek geri alındı, testler hepsinde kırmızı oldu (opsiyon 10/10, hisse 20/20).
+- Ana panel: bugünden eski saatler artık günüyle yazılıyor ("23 Ara 18:40"), kayıtlarda gün ayracı var, öğrenme kutusu telefonda kesilmiyor.
+
+**Ölçme aracının kendi hatası:** süre sınırı duvar saatiyleydi; makine meşgulken yavaşlayan test "hatayı yakaladı" sayılıyordu. Artık işlemci süresi sayılıyor, süresi dolanlar ayrı yazılıyor ve her çalıştırmanın klasörü ayrı.
+
+| dosya | değişiklik | görülmeyen, önce → sonra |
+|---|---|---|
+| `levels.js` | 115 | 30 → 11 (eşdeğer) |
+| `indicators.js` | 232 | 53 → 35 (tam sınırda olanlar, yazılar) |
+| `news.js` | 474 | 330 → 53 (kalıplardaki genişlikler, tam sınırlar) |
+| `stocks/news.js` | 242 | 182 → 4 |
+| `learn.js` | 393 | kalanlar tek seferlik ders metinleri |

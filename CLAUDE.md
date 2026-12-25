@@ -13,6 +13,7 @@ Claude Code bu dosyayı her oturumun başında kendiliğinden okur. Ayrıntılı
 - Değişiklik için izin verdi ("sormana gerek yok"); yine de önce laboratuvarda dene, ana bota sadece kanıtlanınca ekle.
 - Günlük kayıp sınırı istemiyor (23 Ara; ayar 25 Ara'da koddan da silindi). İstediği: zararlardan ders çıkarmak, yeni şeyler öğrenmek, kâr. Bot durmasın (23 Ara: "İşlem yapsın … profesyonel bir şekilde beni kar a geçireceksin"): 24 saatlik koruma kaldı ama durdurmuyor, yarım büyüklükte devam ediyor. Bu konuyu yeniden sorma.
 - 24 Ara: "Ben senin de öğrenmeni istiyorum, hatalar yapabiliyorsun hala, kusursuz çalışmanı istiyorum." Araştırma için zaman sınırı yok. Aşağıdaki ders listesi bunun için: her işte uygula, yeni bir hata yapınca ekle.
+- 25 Ara: "En önemlisi şuan kripto kısmı." Sıra seçmek gerekince önce ana bot, sepet ve laboratuvar; sonra opsiyon ve hisse.
 - Yanıtlar Türkçe, sade dille.
 
 ## Hatalarımdan dersler (her işte uygula; olaylar NOTLAR.md "Hata avı", 24 Ara)
@@ -24,8 +25,8 @@ Claude Code bu dosyayı her oturumun başında kendiliğinden okur. Ayrıntılı
 5. Canlının yaptığı ile testin yaptığı aynı mı bak: coin listesi, sıra, masraf, gecikme, okunan verinin penceresi. `eslik` testi ikisini aynı uydurma piyasada yan yana çalıştırır (78); gerçek veride `basket-live.mjs`.
 
 **Kod**
-6. Bilinmeyen sıfır değildir. Her girdi için sor: eksik, eski, yanlış ya da iki kez gelirse ne olur? O durumu teste ekle.
-7. Yeni koruma da zarar verebilir: genel kesintide ve nadir ama normal durumda ne yaptığını dene.
+6. Bilinmeyen sıfır değildir. Her girdi için sor: eksik, eski, yanlış ya da iki kez gelirse ne olur? O durumu teste ekle. Eksik değerin yerine koda hazır sayı yazma, hata ver (25 Ara: opsiyon kontratı).
+7. Yeni koruma da zarar verebilir: genel kesintide ve nadir ama normal durumda ne yaptığını dene. Hiç devreye giremeyen koruma da olur: her şartın ve kelime kalıbının en az bir kez çalıştığını göster (25 Ara: tahvil faizi kuralı).
 8. Dış servisin ve kütüphanenin davranışını varsayma, kaynağına bak ya da ölç (kontrollerin %60'ı kayboluyordu, çünkü sunucunun hafızasını koruduğunu sanmıştım). Ücretsiz sınırların hepsini hesapla: yazma da okuma da.
 9. Bir hatayı bulunca aynı kalıbı bütün repoda ara (kripto haberinde düzelttiğim hata hisse haberinde 10 gün daha yaşadı; para akışında düzelttiğim yuvarlama korumanın zirvesinde ve 8 yerde daha duruyordu, 79).
 10. Aynı sayı tek fonksiyondan çıkar, etiket saklanan nedenden gelir. "Canlı" yazısının yaş sınırı, her isteğin ve bütün kontrolün süre sınırı (sunucu 300. saniyede keser, hiçbir şey kaydedilmez), saklanan her listenin son kullanma tarihi olur.
@@ -36,7 +37,7 @@ Claude Code bu dosyayı her oturumun başında kendiliğinden okur. Ayrıntılı
 13. Sınırın hemen altını ve üstünü elle kurulmuş sahnede dene, birden fazla rastgele piyasa kullan, çok ucuz ve çok pahalı coini de dene, tek kesin beklenti yaz.
 14. Ara sıra kalan test önemsiz değildir: nedenini bulmadan yayınlama. Test geçsin diye alarmın sınırını gevşetme.
 15. Testin hiç uğramadığı satırlara bak. Uydurma veri gerçeğe benzesin (bir saat boyunca hiç değişmeyen akış verisi yanlış pencereyi ve yuvarlanan zirveyi gizliyordu, 79) ve gerçeğinden cömert olmasın: istek sınırı, eksik alan, hiç gelmeyen cevap (25 Ara). Kapatılan kuralı koddan sil, sınanmadan durmasın. Yayından önce canlı kayıtların kopyası ve gerçek veriyle prova yap, panelleri telefon boyutunda aç.
-16. Aynı anda çalışan denemelerin klasörleri ayrı olsun.
+16. Aynı anda çalışan denemelerin klasörleri ayrı olsun, toplam en çok 4 iş çalışsın; ölçüm makinenin meşgullüğüne bağlı olmasın (duvar saati değil işlemci süresi, 25 Ara).
 17. Doğru cevabı bilmesen de önemsiz bir şeyi değiştir (ad, sıra, fiyatın büyüklüğü, para, tarih): karar değişiyorsa hata var. Eşitliği kimin bozduğunu ve formüldeki sabit küçük sayıları sor (sepeti günlerin %15'inde alfabe seçiyordu, 74).
 18. İki kez yazılan kural aynı yanlış varsayımı taşıyabilir: sonucu daha ince gerçek veriyle de karşılaştır (bir mum +1R'yi de 3R'yi de geçince bütün pozisyon 3R'den satılmış sayılıyordu; canlı, laboratuvar, geçmiş testi ve onları denetleyen test aynı hatadaydı, 78).
 
@@ -61,9 +62,9 @@ Claude Code bu dosyayı her oturumun başında kendiliğinden okur. Ayrıntılı
 - Geçmiş veri testi: `scripts/backtest.mjs`, 43 dönem `scripts/run43.sh` + `scripts/sum43.py`; günlük kurallar için 2020–2026 kesintisiz geçmiş `scripts/r54/`, alıcı ve kalabalık verisi `scripts/r58/`; kaydırılmış pencereler `SEEDS=5 node scripts/windows.mjs`; hisse `scripts/stock-backtest.mjs`. Veriler scratchpad'de (`bt/`), kaybolduysa `ARASTIRMA.md`'deki komutlarla yeniden indirilir. Eski ana bot = `NqD0`/`PqD0`, bugünkü sinyal tarafı `Pqs20gs` (canlıda × 0.7; para akışıyla, bütün dönemler `JOBS=r39/jobs_p.txt`; `Nqs20gs` akışsız).
 
 ## Test ve yayın
-- `npm test` (~2 dk, 30 iş): uydurma borsa, depo, tarayıcı ve saatle her şeyi çalıştırır; ağ ve gizli anahtar yok. `npm test -- <ad parçası>`, `V=1` ayrıntı. Yeni test dosyasını `scripts/test/hepsi.mjs` listesine ekle. **Vercel derlemesi de aynı testleri çalıştırır; biri kalırsa yayın durur, site eski sürümde kalır.**
+- `npm test` (~2 dk, 34 iş): uydurma borsa, depo, tarayıcı ve saatle her şeyi çalıştırır; ağ ve gizli anahtar yok. `npm test -- <ad parçası>`, `V=1` ayrıntı. Yeni test dosyasını `scripts/test/hepsi.mjs` listesine ekle. **Vercel derlemesi de aynı testleri çalıştırır; biri kalırsa yayın durur, site eski sürümde kalır.**
 - `saat` testi geçmiş testlerinin geleceği okumadığını, `donusum` testi önemsiz değişikliklerin kararı değiştirmediğini, `eslik` testi canlı motorla `backtest.mjs`'nin (varyant `canli`: ayarlar config'den) aynı piyasada aynı işlemleri yaptığını denetler; `backtest.mjs`'ye yeni bir veri okuma eklersen `saat.mjs`'deki varyant listesi onu da kapsamalı.
-- Motorun kuralları ikinci kez `scripts/test/kurallar.mjs`'de yazılı: kural değişince ikisini de değiştir, sonra kuralı bir kez bozup testin yakaladığını gör.
+- Kurallar ikinci kez testlerde yazılı: motor `scripts/test/kurallar.mjs`, opsiyon defterleri `defter.mjs`, hisse defterleri `hisse.mjs`, grafik okuma ve seviyeler `birim.mjs`, haber kelimeleri `haber.mjs`. Kural değişince ikisini de değiştir, sonra kuralı bir kez bozup testin yakaladığını gör.
 - `main`'e push = production yayını (derleme ~2 dk). `create_deployment` kullanma. Sonra Vercel MCP `list_deployments` ile READY olduğunu, canlı sayfaların repoyla aynı olduğunu ve ilk kontrolün hatasız geçtiğini doğrula (`saglik.mjs`).
 - `public/` altına `.gz` kopya koyma: 18–23 Ara arası derleme eski `index.html.gz`'yi yeni ana panelin üstüne yazıyordu.
 - Commit: `git -c user.name=Claude -c user.email=noreply@anthropic.com`.

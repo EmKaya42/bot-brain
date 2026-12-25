@@ -295,7 +295,7 @@ function kpis(m) {
     ['ENDEKS (AYNI DÖNEM)', `<span class="${cls(idx)}">${pct(idx, 2)}</span>`, `fark <span class="${cls(ret - idx)}">${pct(ret - idx, 2)}</span>`],
     ['NAKİT', money(m.cash, m), `${m.positions.length} hisse · %${nf(m.cash / m.equity * 100, 0)} nakit`],
     ['PİYASA YÖNÜ', `<span class="${rg.on ? 'pos' : 'neg'}">${rg.on ? 'YÜKSELİŞ' : 'DÜŞÜŞ'}</span>`, `${m.short === 'BIST' ? 'XU100' : 'S&P 500'} ${nf(rg.px, 0)} · 200g ort. ${nf(rg.s200, 0)}`],
-    ['SONRAKİ SEÇİM', m.nextRebal ? day(m.nextRebal) : 'ilk açılışta', `${m.rule.every === 21 ? 'her ay' : 'her 3 ayda'} ${m.rule.top} hisse`],
+    ['SONRAKİ SEÇİM', m.nextRebal ? day(m.nextRebal) : 'ilk açılışta', `${m.rule.days < 60 ? 'her ay' : 'her 3 ayda'} ${m.rule.top} hisse`],
   ];
   if (usd) k.splice(2, 0, ['DOLAR KARŞILIĞI', '$' + nf(usd), `<span class="${cls(usd / usd0 - 1)}">${pct(usd / usd0 - 1, 2)}</span> dolar bazında · kur ${nf(m.fx, 2)}`]);
   $('kpis').innerHTML = k.map(([a, b, c]) => `<div class="kpi"><small>${a}</small><b>${b}</b><em>${c}</em></div>`).join('');
@@ -336,10 +336,9 @@ function chart(m) {
 
 function plan(m) {
   const rg = m.regime || {}, R = m.rule;
-  $('plansub').textContent = `${R.every === 21 ? 'aylık' : '3 aylık'} · ${R.top} hisse · eşit ağırlık`;
+  $('plansub').textContent = `${R.days < 60 ? 'aylık' : '3 aylık'} · ${R.top} hisse · eşit ağırlık`;
   let h = '';
-  if (R.regime !== false && !rg.on) h += `<p class="note" style="margin-bottom:8px"><b class="neg">Piyasa düşüş yönünde.</b> ${esc(rg.why)}.</p>`;
-  else if (!rg.on) h += `<p class="note" style="margin-bottom:8px"><b class="neg">Endeks 200 günlük ortalamanın altında.</b> Kural bunu beklemez: endeksten güçlü giden hisseler zayıf piyasada da tutulur. Bu yüzden düşüşler derin olabilir (testte en kötü düşüş ~%33).</p>`;
+  if (!rg.on) h += `<p class="note" style="margin-bottom:8px"><b class="neg">Endeks 200 günlük ortalamanın altında.</b> Kural bunu beklemez: endeksten güçlü giden hisseler zayıf piyasada da tutulur. Bu yüzden düşüşler derin olabilir (testte en kötü düşüş ~%33).</p>`;
   const cands = m.watch.filter(w => w.pick).slice(0, R.top + 3);
   const when = m.lastRebal ? '' : `<p class="note" style="margin-bottom:8px"><b>Bekleyen alımlar:</b> ${m.short === 'BIST' ? 'Borsa İstanbul açılınca (10:00 TSİ, ilk kontrol ~10:40)' : 'New York açılınca (17:30 TSİ, ilk kontrol ~18:40)'} işaretli hisseler eşit tutarla alınır. Fiyat o anki fiyat olur.</p>`;
   h += when + (cands.length ? `<table><tr><th>#</th><th>HİSSE</th><th class="n">6 AY / ENDEKS</th><th>GRAFİK</th><th>ŞİRKET</th></tr>` + cands.map(w => `<tr><td class="dim mono">${w.rank}</td><td><span class="sym">${esc(w.s)}</span> ${w.plan ? '<span class="pill g">SEÇİLDİ</span>' : w.veto ? `<span class="pill r" title="${esc(w.veto)}">${/haber/.test(w.veto) ? 'HABER' : 'GRAFİK'}</span>` : '<span class="pill">yedek</span>'} ${w.held ? '<span class="pill y">elde</span>' : ''}</td><td class="n ${cls(w.rs)}">${pct(w.rs)}</td><td>${esc((SETUP[w.setup] || [w.setup])[0])}</td><td>${w.fin?.grade ? `<span class="pill ${w.fin.grade === 'güçlü' ? 'g' : w.fin.grade === 'zayıf' ? 'r' : ''}">${esc(w.fin.grade)}</span>` : '<span class="dim">—</span>'}</td></tr>`).join('') + '</table>'

@@ -149,6 +149,7 @@ export function kurallar({ M, C, lib, bad, replay, sell }) {
         if (!near(p.r, j.plan.stopDist, p.r * 1e-9) || !near(p.atrS, j.plan.atrS, p.atrS * 1e-9)) bad('stop mesafesi yanlış', `${p.id} ${p.r} / ${j.plan.stopDist}`);
         if (p.r < p.mark * 0.0099 || p.r > p.mark * 0.0401) bad('stop çok yakın ya da uzak', `${p.id} %${(p.r / p.mark * 100).toFixed(2)}`);
         if (p.ctx.flow !== j.f || p.ctx.agree !== j.shorts) bad('para akışı puanı yanlış', `${p.id} bot ${p.ctx.flow}, olması gereken ${j.f}`);
+        if (p.ctx.v !== 2 || p.ctx.h4 !== 'with' || p.ctx.fng !== (st.fng?.value ?? null)) bad('girişte yazılanlar yanlış', `${p.id} ${JSON.stringify(p.ctx)} duygu ${st.fng?.value}`);
         if (!near(p.entry, P(p.coin) * (1 - C.SLIP), p.entry * 1.5e-4) || !near(p.sl, p.entry + p.r, p.r * 1e-6) || !near(p.tp, p.entry - 3 * p.r, p.r * 1e-6)) bad('giriş, stop ya da hedef yanlış yerde', p.id);
         const risk = p.r * p.qty0 / eq / (C.RISK * mult * soft); if (!near(risk, 1, 0.02)) bad('işlem büyüklüğü yanlış', `${p.id} olması gerekenin ${risk.toFixed(3)} katı (seri ${mult}, koruma ${soft})`);
         if (mult < 1) seen.yarimRisk++; if (soft < 1) seen.korumaYarim++; count(seen.akis, j.f);

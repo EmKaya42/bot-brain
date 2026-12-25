@@ -51,6 +51,8 @@ await save('bos', T0);
 assert.equal(sizeQty(1000, 0.04, 2000, 0.01), 0.02);
 assert.equal(sizeQty(1000, 0.04, 6000, 0.01), 0.01);   // under one contract but ≤ 2× the risk → one contract
 assert.equal(sizeQty(1000, 0.04, 9000, 0.01), 0);      // one contract would be > 2× the risk → skip
+assert.equal(sizeQty(1000, 0.04, 8000, 0.01), 0.01); assert.equal(sizeQty(1000, 0.04, 8000.01, 0.01), 0);      // exactly 2× is still allowed
+for (const [eq, loss] of [[1000, 0], [1000, -5], [1000, NaN], [0, 2000], [-40, 2000]]) assert.equal(sizeQty(eq, 0.04, loss, 0.01), 0, `${eq} ${loss}`);      // nothing to lose, an unknown loss or no money: no trade
 
 // 1) first check creates the books; a main-bot BTC LONG opened after it gets a call in "yon"
 let st = await runOptions({ main: [], now: T0 });
