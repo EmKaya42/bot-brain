@@ -29,8 +29,18 @@ if (WALK === '1m') for (const coin of COINS) data[coin + '1m'] = JSON.parse(fs.r
 const LAST = Object.fromEntries(COINS.map(c => { const k = data[c + '5m']; return [c, k.length ? k[k.length - 1].t + 3e5 : 0]; }));
 const fund = {}; // funding rate history (OKX), optional
 for (const coin of COINS) { try { fund[coin] = JSON.parse(fs.readFileSync(`${dir}/${coin}_funding.json`)); } catch { fund[coin] = []; } }
-const fundAt = (coin, T) => { let v = null; for (const x of fund[coin]) { if (x.t > T) break; v = x.f; } return v; };
+// The rate that was charged last. how = 'shown' (Research 85): the one the exchange showed at that moment for the next charge, which the live bot read until 25 Dec 2026;
+// sets with <COIN>_fre.json only (scripts/fetch-premium.py), else as usual
+const shown = {}, fundAt = (coin, T, how) => {
+  if (how === 'shown') {
+    const e = shown[coin] ??= (() => { try { return JSON.parse(fs.readFileSync(`${dir}/${coin}_fre.json`)); } catch { return { t0: 0, step: 1, f: [] }; } })(), i = Math.floor((T - e.t0) / e.step);
+    if (e.f[i] != null) return e.f[i] / 1e7;
+  }
+  let v = null; for (const x of fund[coin]) { if (x.t > T) break; v = x.f; } return v;
+};
 // Fear & Greed history (api.alternative.me, daily), optional: FNG env = path to [{t, v}]
+// Trades from before the test's first moment (scripts/signals-live.mjs), in the order they closed: [{ coin, dir, R, t: when it closed }]. Their coin waits until then, their stops count
+const BEFORE = process.env.BEFORE ? JSON.parse(fs.readFileSync(process.env.BEFORE)) : [];
 const FNG = process.env.FNG ? JSON.parse(fs.readFileSync(process.env.FNG)) : [];
 const fngAt = T => { let v = null; for (const x of FNG) { if (x.t > T) break; v = x.v; } return v; };
 // Money flow history (scripts: fetchFlow): OKX 1H taker volume + open interest, Binance spot 15m taker-buy share.
@@ -43,8 +53,11 @@ let flowParts = null;   // Research 8b: the last flowAt() call's parts (taker, b
 function flowAt(coin, dir, T, o = {}) {
   const F = flowData[coin]; flowParts = null; if (!F) return null;
   const d = dir === 'LONG' ? 1 : -1; let s = 0, n = 0; const P = (flowParts = { tk: 0, bn: 0, oi: 0, fr: 0 });
-  const half = o.m !== 60 && F.tk15, i = half ? lastBefore(F.tk15, T, 9e5) : lastBefore(F.taker, T, 3.6e6);
-  if (i >= (half ? 1 : 0) && T - (half ? F.tk15 : F.taker)[i].t < (half ? 45 : 180) * 6e4) {   // rows that stopped are unknown, here and below, as in the live bot
+  const five = o.m === 5 && F.tk5 && F.oi5, half = o.m !== 60 && F.tk15, i = half ? lastBefore(F.tk15, T, 9e5) : lastBefore(F.taker, T, 3.6e6);
+  if (five) {   // S.flow.m = 5: the six newest rows of five minutes and the open interest an hour before the newest, exactly as the live bot reads them (scripts/signals-live.mjs)
+    const e = lastBefore(F.tk5, T, 3e5), k = F.tk5.slice(Math.max(0, e - 5), e + 1).filter(x => T - x.t < 45 * 6e4), buy = k.reduce((a, x) => a + x.buy, 0), sell = k.reduce((a, x) => a + x.sell, 0), r = buy / (sell || 1);
+    if (buy + sell > 0) { P.tk = d * (r > 1.08 ? 1 : r < 0.92 ? -1 : 0); s += P.tk; n++; }
+  } else if (i >= (half ? 1 : 0) && T - (half ? F.tk15 : F.taker)[i].t < (half ? 45 : 180) * 6e4) {   // rows that stopped are unknown, here and below, as in the live bot
     const x = half ? { buy: F.tk15[i].buy + F.tk15[i - 1].buy, sell: F.tk15[i].sell + F.tk15[i - 1].sell } : F.taker[i], r = x.buy / (x.sell || 1);
     if (o.skip !== 'tk') P.tk = d * (r > 1.08 ? 1 : r < 0.92 ? -1 : 0); s += P.tk; n++;
   }
@@ -55,9 +68,12 @@ function flowAt(coin, dir, T, o = {}) {
     if (o.skip !== 'bn') P.bn = (o.inv === 'bn' ? -d : d) * (bb > 0.55 ? 1 : bb < 0.45 ? -1 : 0); s += P.bn; n++;
     binChg = (k[3].c - k[0].o) / k[0].o * 100;
   }
-  const q = lastBefore(F.oi, T, 0);
-  if (q >= 1 && T - F.oi[q].t < 2 * 36e5 && binChg != null && o.skip !== 'oi') { const chg = (F.oi[q].oi - F.oi[q - 1].oi) / F.oi[q - 1].oi * 100; if (Math.abs(chg) > 0.3 && chg > 0) { P.oi = d * Math.sign(binChg); s += P.oi; } }
-  const fr = fundAt(coin, T);
+  const q = five ? lastBefore(F.oi5, T, 3e5) : lastBefore(F.oi, T, 0);
+  if (five) {
+    let k = q; while (k >= 0 && F.oi5[q].t - F.oi5[k].t < 36e5) k--;
+    if (k >= 0 && T - F.oi5[q].t < 45 * 6e4 && binChg != null && (F.oi5[q].oi - F.oi5[k].oi) / F.oi5[k].oi * 100 > 0.3) { P.oi = d * Math.sign(binChg); s += P.oi; }
+  } else if (q >= 1 && T - F.oi[q].t < 2 * 36e5 && binChg != null && o.skip !== 'oi') { const chg = (F.oi[q].oi - F.oi[q - 1].oi) / F.oi[q - 1].oi * 100; if (Math.abs(chg) > 0.3 && chg > 0) { P.oi = d * Math.sign(binChg); s += P.oi; } }
+  const fr = fundAt(coin, T, o.fr);
   if (fr != null && o.skip !== 'fr') { P.fr = d * (fr > 0.0005 ? -1 : fr < -0.0005 ? 1 : 0); s += P.fr; }
   return n ? s : null;
 }
@@ -376,9 +392,13 @@ function run(S, { from, to }) {
     fill(p, price, p.qty, maker);
     trades.push({ coin: p.coin, dir: p.dir, pnl: p.realized, R: p.rSum, why, t, openedAt: p.openedAt, entry: p.entry, qty: p.qty0, r: p.r, atrS: p.atrS, sizePct: p.sizePct, agree: p.agree, flow: p.flow, riskX: p.riskX, added: !!p.added, choppy: !!p.choppy, ext15: p.ext15, ext1h: p.ext1h, parts: p.parts, pull: p.pull, brS: p.brS, brO: p.brO, brD: p.brD, ...(p.feat ? { nR: p.realized / (p.qty0 * p.r), feat: p.feat } : {}) });
     if (L && p.ctx) learnFromClose(L, { coin: p.coin, dir: p.dir, R: p.rSum, pnl: p.realized, why, closedAt: t, ctx: p.ctx });
-    open.splice(open.indexOf(p), 1); cooldown[p.coin] = t + (S.coolMin ?? C.COOLDOWN_MIN) * 6e4;
-    const sh = S.stopRuleH || S.flow?.stopH; if (sh && p.rSum <= -0.8) stopRule[p.coin + p.dir] = t + sh * 3.6e6;
+    open.splice(open.indexOf(p), 1); closed(p.coin, p.dir, p.rSum, t);
   };
+  const closed = (coin, dir, R, t) => {
+    cooldown[coin] = t + (S.coolMin ?? C.COOLDOWN_MIN) * 6e4;
+    const sh = S.stopRuleH || S.flow?.stopH; if (sh && R <= -0.8) stopRule[coin + dir] = t + sh * 3.6e6;
+  };
+  const past = BEFORE.filter(x => x.t <= from); trades.push(...past); for (const x of BEFORE) closed(x.coin, x.dir, x.R, x.t);
   const riskNow = () => {
     const R0 = S.risk ?? C.LAB_RISK ?? C.RISK;  // 1x base = the lab's 1% (the live bot runs 2% since 20 Dec: variants with risk 0.02)
     if (!S.riskHalf) return R0;
@@ -545,7 +565,7 @@ function run(S, { from, to }) {
       const sc = r => (r.sc ??= Math.abs(['1H', '4H'].reduce((a, tf) => a + readChart(slice(r.coin, tf, T, 149)).score, 0))), nv = r => Math.max(r.longs, r.shorts);
       const momOk = r => { const k4 = slice(r.coin, '4H', T, S.mom.bars + 1); return !(k4.length < S.mom.bars + 1 || (r.dir === 'LONG' ? 1 : -1) * (k4[k4.length - 1].c / k4[0].c - 1) <= S.mom.min); };
       const el = []; let n = 0;
-      for (const r of cands.filter(r => !(S.noLong && r.dir === 'LONG') && momOk(r)).sort((a, b) => nv(b) - nv(a) || sc(b) - sc(a))) {
+      for (const r of cands.filter(r => !(S.noLong && r.dir === 'LONG') && momOk(r) && (!S.vol || volOk(r.coin, T, S.vol))).sort((a, b) => nv(b) - nv(a) || sc(b) - sc(a))) {
         if (!planTrade(r.dir, r.price, slice(r.coin, '15m', T), slice(r.coin, '1H', T), S, { now: T }).ok) continue;
         if (n++ < (S.sel.max || 999)) el.push(r);
       }
@@ -574,7 +594,7 @@ function run(S, { from, to }) {
       // S.brTrend 'up' / 'down': market-wide signals (share >= 20%) only while breadth is rising / falling vs 4h ago
       if (S.brTrend && br[r.dir] >= 0.2 && brD(r.dir) != null && (S.brTrend === 'up' ? brD(r.dir) < -(S.brTol || 0) : brD(r.dir) > 0)) continue;   // S.brTol: falling by more than this
       if (S.rsMin != null && rsOf(r) < S.rsMin) continue;                                        // Research 26: only coins stronger than BTC in the trade's direction             // ... skip the middle band (neither alone nor market-wide)
-      const plan = planTrade(r.dir, r.price, slice(r.coin, '15m', T), slice(r.coin, '1H', T), S, { now: T, funding: fundAt(r.coin, T), fundingAvg: fundAvg(r.coin, T) });
+      const plan = planTrade(r.dir, r.price, slice(r.coin, '15m', T), slice(r.coin, '1H', T), S, { now: T, funding: fundAt(r.coin, T, S.fr), fundingAvg: fundAvg(r.coin, T) });
       if (!plan.ok || (S.noLong && r.dir === 'LONG') || (S.noShort && r.dir === 'SHORT')) continue;
       const agree = Math.max(r.longs, r.shorts);
       let flow = null;
@@ -683,7 +703,7 @@ function run(S, { from, to }) {
   globalThis.NOW = to;   // the last check can be up to 15 minutes before the end
   for (const p of [...open]) close(p, slice(p.coin, '5m', to, 1)[0].c, 'test sonu', to);
   for (const p of [...dcOpen]) dcFill(p, slice(p.coin, '5m', to, 1)[0].c, 'test sonu', to);
-  trades.push(...dcTr);
+  trades.splice(0, past.length); trades.push(...dcTr);
   const wins = trades.filter(t => t.pnl > 0), losses = trades.filter(t => t.pnl <= 0);
   const gw = wins.reduce((a, t) => a + t.pnl, 0), gl = -losses.reduce((a, t) => a + t.pnl, 0);
   const sumR = trades.reduce((a, t) => a + t.R, 0);
@@ -922,6 +942,8 @@ function run(S, { from, to }) {
     // this was called s20gs), each part left out (x…), and the bot without the rule and its data (nf)
     if (pre === 'Pq') { const f = V.Pqs20gs.flow; for (const m of [30, 60]) V[`Pqs20gsm${m}`] = { ...V.Pqs20gs, flow: { ...f, m } }; for (const k of ['tk', 'bn', 'oi', 'fr']) V[`Pqs20gsx${k}`] = { ...V.Pqs20gs, flow: { ...f, m: 30, skip: k } }; V.Pqs20gsbi = { ...V.Pqs20gs, flow: { ...f, inv: 'bn' } }; }   // bi: Research 84, the Binance spot buy share counts against the trade
     if (pre === 'Nq') V.Pqs20gsnf = V.Nqs20gs;
+    // Research 85: the funding rate as the exchange showed it at that moment (frL; frS: for the filter only), and no funding filter at all (fr0)
+    { const g = V[`${pre}s20gs`]; V[`${pre}s20gsfrL`] = { ...g, fr: 'shown', flow: g.flow && { ...g.flow, fr: 'shown' } }; V[`${pre}s20gsfrS`] = { ...g, fr: 'shown' }; V[`${pre}s20gsfr0`] = { ...g, fundMax: undefined }; }
     // Research 80 (audit): extra cost each way in basis points · a limit order is only filled when the price goes 3 bp through it · neighbours of the live settings
     for (const c of [5, 10, 20]) V[`${pre}s20gsc${c}`] = { ...V[`${pre}s20gs`], xc: c / 1e4 };
     const g = V[`${pre}s20gs`], x80 = { n15: small(15, 0.00333), n30: small(30, 0.00167), g25: { gb: { ...g.gb, pct: 0.025 } }, g35: { gb: { ...g.gb, pct: 0.035 } }, cap3: { stopCap: 0.03 }, cap5: { stopCap: 0.05 }, b15: { coolMin: 15 }, b60: { coolMin: 60 }, m48: { mom: { bars: 48, min: 0 } }, m72: { mom: { bars: 72, min: 0 } }, eq0: { eqFilter: undefined }, thr: { thr: 3e-4 } };
@@ -939,6 +961,10 @@ function run(S, { from, to }) {
   }
   // the signal side of the live bot with the numbers of lib/config.js (canliN: without money flow): scripts/test/eslik.mjs compares its trades with the real engine's
   for (const [k, pre] of [['canli', 'Pq'], ['canliN', 'Nq']]) V[k] = { ...V[`${pre}s20`], ...C.MAIN_S, risk: C.RISK, maxOpen: C.MAX_OPEN, eqFilter: C.EQ_FILTER, noLong: !!C.NO_LONG, gb: C.GIVEBACK ? { ...C.GIVEBACK, own: true } : undefined };
+  // … and the way its checks really run, for its own days (scripts/signals-live.mjs): ten minutes after the candles closed, at most 12 money-flow lookups, coins from $1M
+  // a day; 5: with OKX's rows of five minutes
+  for (const k of ['canli', 'canliN']) V[`${k}L`] = { ...V[k], late: 10, sel: { max: 12 }, vol: { min: C.MIN_VOL_USD } };
+  V.canliL5 = { ...V.canliL, flow: { ...V.canliL.flow, m: 5 } };
   V.NXq = { ...V.Nq, brSkip: [0.05, 0.2] }; V.NXq4 = { ...V.Nq, brSkip: [0.04, 0.2] }; V.NXq25 = { ...V.Nq, brSkip: [0.05, 0.25] }; V.NXq15 = { ...V.Nq, brSkip: [0.05, 0.15] };
   Object.assign(VARIANTS, V);
 }

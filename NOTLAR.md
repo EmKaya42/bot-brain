@@ -1778,3 +1778,27 @@ Kurallar `lib/news.js` içinde tek blokta, sırayla. `haber` testinde 105 gerçe
 - **Yayın bir kez durdu (12:06 UTC):** "yeni hesap" sahnesi Vercel'de kaldı, burada geçiyordu. Bir önceki sahne cevap vermeyen borsayı deniyor ve geriye bekleyen zamanlayıcılar bırakıyor. Uydurma saat, gerçek bir dosya okunurken bu zamanlayıcılara atlıyordu; dosya yazmanın ya da okumanın ne kadar sürdüğü sonucu değiştiriyordu. Yazması hızlı, okuması yavaş bir diskle hata burada birebir çıktı (3 sahne kırmızı). Artık testte dosyalar anında okunup yazılıyor, her sahne temiz saatle başlıyor; bilerek yorulan makinede de 39 iş geçiyor. Botu etkilemiyordu; site bu sırada eski sürümle çalıştı.
 - Yayından önce canlı kaydın kopyasında gerçek fiyatlarla iki kontrol: hatasız, 288 coin, 776/776 grafik güncel, 57 ve 27 saniye.
 - **Opsiyon defterleri (12:01–12:21 UTC):** 611 bozmanın 539'u yakalandı, kaçan 72 satır okundu; hesabı değiştiren yok. Tek eksik: opsiyon ekranının depolamayı ne sıklıkta okuduğu hiçbir testte yoktu (5 dakikalık süre yanlışlıkla sıfırlansa ayda 10.000 okuma hakkı boşa giderdi). Artık `depo` testinde.
+
+## Araştırma 85: canlı botun kendi günleri, testle yeniden (25 Ara) → test gerçekten bu botu anlatıyor; canlının okuduğu bir sayı düzeltildi
+**Soru.** Bütün beklenti (+%4 / 55 gün) geçmiş testine dayanıyor. Test ile canlı bot bugüne kadar yalnız uydurma piyasada yan yana çalışmıştı (78). Botun yeni kurallarla açtığı 8 SHORT'u (23 Ara 14:40 – 25 Ara) test de açar mıydı? Tahmin ve kural sonuçtan önce yazıldı: en az 6'sı aynı, en çok 4 fazla giriş, sonuç farkı 0,15R'den küçük.
+
+**Cevap: 8'in 8'i.** OKX'in o günlerdeki kendi mumları ve sayılarıyla (254 coin) yedisi aynı dakikada, EDEN 15 dakika önce açıldı; sonuçlar da aynı (−1,01R'ler, UP +0,60, EDEN +0,69 ↔ canlıda +0,66). Testte fazladan iki giriş vardı, ikisinin de nedeni bulundu: CAP'te kontrol anındaki fiyatla hedefe 2,04R yer vardı, canlı 13 saniye sonraki fiyatla 1,9R gördü (sınır 2R). DGAI ise aşağıdaki farktan.
+
+**Bulunan fark: fonlama.** Borsa iki sayı veriyor: en son *ödenen* oran ve bir sonraki ödeme için o anda *ilan edilen* oran. Testler hep birincisini okudu, canlı bot ikincisini. DGAI, 24 Ara 18:25: ödenen +%0,005, ilan edilen −%0,03 → test açardı (+0,84R), canlı "SHORT tarafı kalabalık" deyip açmadı.
+
+| fonlama olarak okunan | 42 dönem ort. | fark | t | daha iyi |
+|---|---|---|---|---|
+| son ödenen (testler) | +3,2 | – | – | – |
+| o anda ilan edilen (canlı, 25 Ara'ya kadar) | +3,5 | +0,3 | 0,5 | 23/42 |
+| ilan edilen, yalnız giriş süzgecinde | +3,6 | +0,4 | 0,7 | 24/42 |
+| fonlama süzgeci hiç yok | +2,2 | −0,9 | −1,3 | 20/42 |
+
+42 dönem = 43'ün Binance'ten gelen 36'sı ve 2020'nin 6'sı. İlan edilen oran, Binance arşivinin 5 dakikalık prim endeksinden yeniden kuruldu (`scripts/fetch-premium.py`; dönem sonunda gerçekten ödenene ortanca %0,002 yakın). Yani canlının okuması kötü değildi, ama denenmemişti. Önceden yazılan kurala göre canlı bot artık denenmiş sayıyı okuyor (`settFundingRate`; 288 coinin hepsinde dolu, ödeme geçmişiyle birebir aynı). Beklenti ve ayarlar değişmedi, süzgeç kalıyor.
+
+**Yanıldığım yer.** Önce kolay bir üst sınır ölçtüm: bir sonraki ödemenin kendisi. 43 dönemin ortalamasını +3,7'den +1,3'e düşürüyordu (t −2,9). Ama bu sayı geleceği görüyor: fiyat düşünce prim de düşer, yani tam da kazanacak SHORT'lar engellenir. Onunla karar verseydim canlı botu haksız yere kötü sanacaktım. İki tahminim de tutmadı (önce ±0,5, sonra −0,5…−1,5 demiştim).
+
+**Neden hiçbir test görmemişti?** Uydurma borsa iki alana da aynı sayıyı yazıyordu. Artık ayrı sayılar veriyor: eski satırla `eslik` testinin 5 durumunun 5'i, `sahne`nin 14'ü, `veri`nin 2'si kalıyor. `saat` testi yeni veri dosyalarını da izliyor; bilerek konan üç yeni hata yakalanıyor.
+
+**Kalıcı araç: `scripts/signals-live.mjs`.** Canlının son iki gününü indirir, testle oynatır, canlı ve test işlemlerini yan yana yazar (~2,5 dakika). İlk denemede iki kopyası aynı anda çalışıp birbirinin dosyasını boşalttı ve olmayan bir fark gösterdi; artık yalnız yeni bir klasöre yazıyor ve okuyamadığı veriyi söylüyor. Düzeltmeden sonraki çıktı: canlıda 3 giriş, üçü de aynı dakikada testte; yalnız testte CAP ve DGAI.
+
+Yayından önce canlı kaydın kopyasında gerçek fiyatlarla iki kontrol: hatasız, 288 coin, 664/664 ve 668/668 grafik, 42 ve 9 saniye; 39 test işi geçti.

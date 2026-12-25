@@ -57,7 +57,7 @@ globalThis.fetch = async (input, init) => {
   const ago = i => String(Math.floor(clock.now / LEN['5m'] - 1 - i) * LEN['5m']);   // OKX's statistics: a row for every five minutes that ended
   if (p.endsWith('/taker-volume')) return okx(Array.from({ length: 6 }, (_, i) => [ago(i), '100', String(100 * x.taker)]));
   if (p.endsWith('/open-interest-volume')) return okx(Array.from({ length: 13 }, (_, i) => [ago(i), String(i ? 1000 : 1000 + 10 * x.oi)]));
-  if (p.endsWith('/funding-rate')) return okx([{ fundingRate: String(x.funding) }]);
+  if (p.endsWith('/funding-rate')) return okx([{ fundingRate: String(x.funding > 0 ? -0.009 : 0.009), settFundingRate: String(x.funding) }]);   // the one shown for the next charge must not count
   throw new Error('beklenmeyen istek ' + u);
 };
 

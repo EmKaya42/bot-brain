@@ -16,7 +16,7 @@ process.on('exit', () => rmSync(W, { recursive: true, force: true }));
 for (const d of ['a/mum', 'a/gun', 'a/alici', 'a/hisse', 'b/mum', 'b/gun', 'b/alici', 'kopya/scripts']) mkdirSync(join(W, d), { recursive: true });
 
 // Every file is written twice: a = the past as it was, b = the same with random numbers in place of everything that was not known yet at the cut.
-const R = rng(11), Z = rng(12), f = () => Math.exp((Z() - 0.5) * 1.6), put = (d, file, x) => writeFileSync(join(W, d, file), JSON.stringify(x));
+const R = rng(11), Z = rng(12), R5 = rng(13), f = () => Math.exp((Z() - 0.5) * 1.6), put = (d, file, x) => writeFileSync(join(W, d, file), JSON.stringify(x));
 const CUT = T0 + 1.6 * DAY + 5 * MIN, CUTDAY = T0 - 20 * DAY;
 const candle = (k, cut, len) => { if (k.t + len <= cut) return k; const o = k.t >= cut ? k.o * f() : k.o, c = k.c * f(); return { t: k.t, o, h: Math.max(o, c) * (1 + Z() * 0.1), l: Math.min(o, c) * (1 - Z() * 0.1), c, v: k.v * f() }; };
 const late = (k, known, cut, ...keys) => { if (known <= cut) return k; const x = Array.isArray(k) ? [...k] : { ...k }; for (const q of keys) x[q] *= f(); return x; };
@@ -30,10 +30,13 @@ const save = (file, x, change) => { put('a', file, x); if (change) put('b', file
     for (const [f, m, d] of [['5m', 5, 5], ['15m', 15, 12], ['1h', 60, WARM], ['4h', 240, WARM]]) save(`mum/${c}_${f}.json`, rows(c, m).filter(k => k.t >= T0 - d * DAY), x => x.map(k => candle(k, CUT, m * MIN)));   // d days before the test begins
     const h1 = rows(c, 60), times = (from, step) => Array.from({ length: Math.ceil((end - from) / step) }, (_, i) => from + i * step);
     save(`mum/${c}_funding.json`, times(t0, 8 * HOUR).map(t => ({ t, f: (R() - 0.45) * 0.0012 })), x => x.map(k => (k.t <= CUT ? k : { t: k.t, f: (Z() - 0.5) * 0.004 })));
+    save(`mum/${c}_fre.json`, { t0: T0 - DAY, step: 5 * MIN, f: times(T0 - DAY, 5 * MIN).map(() => Math.round((R5() - 0.45) * 12000)) }, x => ({ ...x, f: x.f.map((v, i) => (x.t0 + i * x.step <= CUT ? v : Math.round((R5() - 0.5) * 40000))) }));
     save(`mum/${c}_ovol.json`, h1.map(k => ({ t: k.t, c: k.c, v: k.v * k.c })), x => x.map(k => late(k, k.t + HOUR, CUT, 'c', 'v')));
     save(`mum/${c}_met.json`, h1.map(k => [k.t + HOUR, 1 + R(), 1e6 * (1 + R()), 1 + R(), (R() - 0.5) * 0.6]), x => x.map(k => late(k, k[0], CUT, 1, 2, 3, 4)));
-    save(`mum/${c}_flow.json`, { taker: h1.map(k => ({ t: k.t, buy: 1e6 * (0.7 + 0.6 * R()), sell: 1e6 * (0.7 + 0.6 * R()) })), ...(c === COINS[1] ? {} : { tk15: rows(c, 15).map(k => ({ t: k.t, buy: 3e5 * (0.6 + 0.8 * R()), sell: 3e5 * (0.6 + 0.8 * R()) })) }), oi: h1.map(k => ({ t: k.t, oi: 1e8 * (1 + 0.02 * R()) })), bin: rows(c, 15).map(k => ({ t: k.t, o: k.o, c: k.c, v: k.v, b: k.v * (0.35 + 0.3 * R()) })) },
-      x => ({ taker: x.taker.map(k => late(k, k.t + HOUR, CUT, 'buy', 'sell')), ...(x.tk15 ? { tk15: x.tk15.map(k => late(k, k.t + 15 * MIN, CUT, 'buy', 'sell')) } : {}), oi: x.oi.map(k => late(k, k.t, CUT, 'oi')), bin: x.bin.map(k => late(k, k.t + 15 * MIN, CUT, ...(k.t >= CUT ? ['o'] : []), 'c', 'v', 'b')) }));
+    save(`mum/${c}_flow.json`, { taker: h1.map(k => ({ t: k.t, buy: 1e6 * (0.7 + 0.6 * R()), sell: 1e6 * (0.7 + 0.6 * R()) })), ...(c === COINS[1] ? {} : { tk15: rows(c, 15).map(k => ({ t: k.t, buy: 3e5 * (0.6 + 0.8 * R()), sell: 3e5 * (0.6 + 0.8 * R()) })) }), oi: h1.map(k => ({ t: k.t, oi: 1e8 * (1 + 0.02 * R()) })), bin: rows(c, 15).map(k => ({ t: k.t, o: k.o, c: k.c, v: k.v, b: k.v * (0.35 + 0.3 * R()) })),
+      tk5: times(T0 - DAY, 5 * MIN).map(t => ({ t, buy: 1e5 * (0.6 + 0.8 * R5()), sell: 1e5 * (0.6 + 0.8 * R5()) })), oi5: times(T0 - DAY, 5 * MIN).map(t => ({ t, oi: 1e8 * (1 + 0.02 * R5()) })) },
+      x => ({ taker: x.taker.map(k => late(k, k.t + HOUR, CUT, 'buy', 'sell')), ...(x.tk15 ? { tk15: x.tk15.map(k => late(k, k.t + 15 * MIN, CUT, 'buy', 'sell')) } : {}), oi: x.oi.map(k => late(k, k.t, CUT, 'oi')), bin: x.bin.map(k => late(k, k.t + 15 * MIN, CUT, ...(k.t >= CUT ? ['o'] : []), 'c', 'v', 'b')),
+        tk5: x.tk5.map(k => late(k, k.t + 5 * MIN, CUT, 'buy', 'sell')), oi5: x.oi5.map(k => late(k, k.t + 5 * MIN, CUT, 'oi')) }));
   }
   save('fng.json', Array.from({ length: WARM + DAYS + 1 }, (_, i) => ({ t: t0 + i * DAY, v: Math.round(15 + 70 * R()) })), x => x.map(k => (k.t <= CUT ? k : { t: k.t, v: Math.round(100 * Z()) })));
 }
@@ -106,6 +109,9 @@ const MISTAKES = {
   'bitmemiş saatin hacmi': ['sinyal', [withOpt('vol.')], 'backtest.mjs', 'if (k[mid].t + 3.6e6 <= T) lo = mid + 1', 'if (k[mid].t <= T) lo = mid + 1'],
   'bitmemiş saatin para akışı': ['sinyal', ['Pqs20gsm60'], 'backtest.mjs', 'lastBefore(F.taker, T, 3.6e6);', 'lastBefore(F.taker, T, 0);'],
   'bitmemiş çeyrek saatin para akışı': ['sinyal', ['PqD0'], 'backtest.mjs', 'lastBefore(F.tk15, T, 9e5)', 'lastBefore(F.tk15, T, 0)'],
+  'henüz ilan edilmemiş fonlama oranı': ['sinyal', ['Pqs20gsfrL'], 'backtest.mjs', 'i = Math.floor((T - e.t0) / e.step);', 'i = Math.floor((T - e.t0) / e.step) + 1;'],
+  'bitmemiş beş dakikanın para akışı': ['sinyal', ['canliL5'], 'backtest.mjs', 'lastBefore(F.tk5, T, 3e5)', 'lastBefore(F.tk5, T, 0)'],
+  'bitmemiş beş dakikanın açık pozisyonu': ['sinyal', ['canliL5'], 'backtest.mjs', 'lastBefore(F.oi5, T, 3e5)', 'lastBefore(F.oi5, T, 0)'],
   'yarınki korku endeksi': ['sinyal', [withOpt('fear')], 'backtest.mjs', 'const fngAt = T => { let v = null; for (const x of FNG) { if (x.t > T) break; v = x.v; } return v; };', 'const fngAt = T => fund.BTC.find(x => x.t > T)?.f ?? null;'],
   'coinleri dönem sonundaki sonuca göre seçmek': ['sinyal', ['PqD0'], 'backtest.mjs', "  for (let T0 = from; T0 + late <= to; T0 += TFMS['15m']) {\n", "  const ret = c => data[c + '5m'].at(-1).c / data[c + '5m'].at(-800).c; COINS.sort((a, b) => ret(a) - ret(b)); COINS.length = 4;\n  for (let T0 = from; T0 + late <= to; T0 += TFMS['15m']) {\n", 'gelecek'],
   'trend testinde kapanmamış 4 saatlik mum': ['trend', ['D'], 'trend-backtest.mjs', 'const sg = sigs[c] || signal(V, k, end);', 'const sg = sigs[c] || signal(V, k, Math.min(end + 1, k.length));'],

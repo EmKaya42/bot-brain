@@ -41,7 +41,7 @@ const spot = ({ n = 97, late = 0, price = p => p, buy = 6, vol = 10, chg = 2 } =
 const FLOW = {
   'rubik/stat/taker-volume?': () => rows5(7, i => (i < 6 ? [10, 20] : [1e9, 0])),
   'open-interest-volume': () => rows5(14, i => [i === 0 ? 1050 : i === 12 ? 1000 : 5, 1]),
-  'public/funding-rate?': () => [{ fundingRate: '-0.0003' }],
+  'public/funding-rate?': () => [{ fundingRate: '0.0007', settFundingRate: '-0.0003', settState: 'settled' }],
   'binance.vision/api/v3/klines': () => spot(),
 };
 const near = (x, y) => assert.ok(Math.abs(x - y) < 1e-9, `${x}, olması gereken ${y}`);
@@ -125,6 +125,7 @@ const tests = {
     const none = { taker: null, oiChg: null, funding: null, binBuy: null, binChg: null }, get = async o => { on({ ...FLOW, ...o }); const { coin, ...x } = await X.moneyFlow('AAA', OWN); return x; }, all = f => Object.fromEntries(Object.keys(FLOW).map(k => [k, f]));
     assert.deepEqual(await get(all(() => ({ status: 500 }))), none); assert.deepEqual(await get(all(() => [])), none); assert.deepEqual(await get(all(() => new TypeError('fetch failed'))), none);
     const zero = await get({ 'rubik/stat/taker-volume?': () => rows5(6, () => [0, 0]), 'open-interest-volume': () => rows5(14, () => [0, 0]), 'public/funding-rate?': () => [{}], 'binance.vision/api/v3/klines': () => spot({ vol: 0, buy: 0 }) }); assert.deepEqual([zero.taker, zero.oiChg, zero.funding, zero.binBuy], [null, null, null, null]); near(zero.binChg, 2);
+    assert.equal((await get({ 'public/funding-rate?': () => [{ fundingRate: '0.0001', settFundingRate: '', settState: 'settled' }] })).funding, null, 'ilk ödemesi olmamış kontrat'); assert.equal((await get({ 'public/funding-rate?': () => [{ fundingRate: '0.0001', settFundingRate: '0' }] })).funding, 0);
     assert.equal((await get({ 'rubik/stat/taker-volume?': () => rows5(1, () => [0, 50]) })).taker, 50); assert.equal((await get({ 'rubik/stat/taker-volume?': () => ({ status: 500 }) })).funding, -0.0003); },
   'para akışı: sayılar yuvarlanmaz, sınırın azıcık üstü sınırın üstüdür': async () => {   // 0.303% more open interest was cut to 0.30 and lost its vote (limit 0.3); the past-data test counted it
     on({ ...FLOW, 'rubik/stat/taker-volume?': () => rows5(1, () => [10000, 10804]), 'open-interest-volume': () => rows5(14, i => [i === 0 ? 100303 : 100000, 1]), 'binance.vision/api/v3/klines': () => spot({ vol: 10000, buy: 5503, chg: 0.004 }) });

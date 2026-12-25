@@ -197,7 +197,7 @@ export class Market {
       const five = Math.floor(now / (5 * MIN)) * 5 * MIN;
       if (p === '/rubik/stat/taker-volume') return ok(note(coin, 'taker', Array.from({ length: 24 }, (_, i) => { const t = five - i * 5 * MIN, x = this.taker5(coin, t); return [String(t), String(x.sell), String(x.buy)]; })));
       if (p === '/rubik/stat/contracts/open-interest-volume') return ok(note(coin, 'oi', Array.from({ length: 20 }, (_, i) => [String(five - i * 5 * MIN), String(1e7 * (1 + 0.02 * unit(`o${this.seed}${coin}${Math.floor((five - i * 5 * MIN - this.shift) / HOUR)}`))), '1000'])));
-      if (p === '/public/funding-rate') return ok([{ instId: q.get('instId'), fundingRate: String(note(coin, 'fund', this.funding(coin, now))) }]);
+      if (p === '/public/funding-rate') return ok([{ instId: q.get('instId'), fundingRate: String(this.funding(coin, now + 8 * HOUR)), settFundingRate: String(note(coin, 'fund', this.funding(coin, now))), settState: 'settled' }]);   // shown for the next charge, charged last
       if (p === '/public/funding-rate-history') return ok(Array.from({ length: 30 }, (_, i) => { const t = Math.floor(now / (8 * HOUR)) * 8 * HOUR - i * 8 * HOUR; return { fundingTime: String(t), realizedRate: String(this.funding(coin, t)), fundingRate: String(this.funding(coin, t)) }; }));
       if (p === '/rubik/stat/taker-volume-contract') return ok(this.candles(coin, '1Dutc', +q.get('limit')).map(r => this.taker(coin, r)));
     }
