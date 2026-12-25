@@ -143,16 +143,57 @@ const { runStocks, marketOpen } = await import(pathToFileURL(join(lib, 'stocks/e
 { // the rule that tells a split from a corrected close, on its own
   const { restated, mend } = await import(pathToFileURL(join(lib, 'stocks/shares.js')).href), days = [1, 2, 3], k = (...c) => c.map((v, i) => ({ t: days[i], o: v, h: v, l: v, c: v, v: 1 }));
   const ref = [[3, 100], [2, 90], [1, 80]];
-  for (const [closes, want] of [[[80, 90, 100], 1], [[40, 45, 50], 2], [[800, 900, 1000], 0.1], [[80, 93, 100], 1], [[80, 93, 103], 1], [[40, 45, 51], 2], [[41, 45, 52], null], [[72.73, 81.82, 90.91], 1.1]]) {
+  for (const [closes, want] of [[[80, 90, 100], 1], [[40, 45, 50], 2], [[800, 900, 1000], 0.1], [[80, 93, 100], 1], [[80, 93, 103], 1], [[40, 45, 51], 2], [[41, 45, 52], null], [[72.73, 81.82, 90.91], 1.1], [[80.1, 90.1, 100.1], 1], [[80.4, 90.45, 100.5], 0.99502]]) {
     const got = restated(ref, k(...closes)); assert.ok(want === null ? got === null : Math.abs(got / want - 1) < 5e-4, `restated ${closes}: ${got}, olması gereken ${want}`);
   }
-  assert.equal(restated(undefined, k(80, 90, 100)), 1); assert.equal(restated([[7, 5]], k(80, 90, 100)), 1);
+  assert.equal(restated(undefined, k(80, 90, 100)), 1); assert.equal(restated([[7, 5]], k(80, 90, 100)), 1); assert.equal(restated([[3, 100]], k(40, 45, 50)), 1);   // one day alone proves nothing
+  assert.equal(restated([[3, 100], [2, 90], [9, 80]], k(40, 45, 50)), 2);                                                                                          // one of the three days is missing in the new chart
   const day = 864e5, h = (...c) => c.map((v, i) => ({ t: i * day, o: v, h: v, l: v, c: v, v: 1 })), closes = (...a) => mend(...a).map(x => +x.c.toFixed(4));
   assert.deepEqual(closes(h(100, 102, 51, 52), [{ t: 2 * day, ratio: 2 }], 0.25), [50, 51, 51, 52]);         // listed, history not restated yet
   assert.deepEqual(closes(h(50, 51, 51, 52), [{ t: 2 * day, ratio: 2 }], 0.25), [50, 51, 51, 52]);           // listed and restated
   assert.deepEqual(closes(h(25, 25.5, 51, 52), [{ t: 2 * day, ratio: 2 }], 0.25), [50, 51, 51, 52]);         // restated twice
   assert.deepEqual(closes(h(100, 102, 51, 52), [], 0.25), [50, 51, 51, 52]);                                 // never listed, Borsa İstanbul: impossible as a price
   assert.deepEqual(closes(h(100, 102, 51, 52), [], undefined), [100, 102, 51, 52]);                          // never listed, US: may be a real fall, stays
+  for (const hours of [-24, -5, 5, 24]) assert.deepEqual(closes(h(100, 102, 51, 52), [{ t: 2 * day + hours * 36e5, ratio: 2 }], undefined), [50, 51, 51, 52], 'bölünme ' + hours + ' saat kaymış');
+  for (const d of [0, 4]) assert.deepEqual(closes(h(100, 102, 51, 52), [{ t: d * day, ratio: 2 }], undefined), [100, 102, 51, 52], 'bölünme iki gün uzakta');
+  assert.deepEqual(closes(h(100, 102, 82, 83), [{ t: 2 * day, ratio: 1.25 }], undefined), [100, 102, 82, 83]);  // too small to be told from a move of the price
+  assert.deepEqual(mend(h(100, 102, 51, 52), [], 0.25).slice(1, 3), [{ t: day, o: 51, h: 51, l: 51, c: 51, v: 2 }, { t: 2 * day, o: 51, h: 51, l: 51, c: 51, v: 1 }]);
+  // a held stock from one check to the next: bought on day 40 at 90, 10 shares, last seen with closes of 80 / 90 / 100 on the days 30, 45 and 50
+  const { follow, refsOf } = await import(pathToFileURL(join(lib, 'stocks/shares.js')).href), T = d => d * day;
+  const held = o => ({ qty: 10, entry: 90, mark: 100, t: T(40), ref: [[T(50), 100], [T(45), 90], [T(30), 80]], ...o });
+  const chart = (a, b, c, d = c) => [[30, a], [45, b], [50, c], [51, d]].map(([t, x]) => ({ t: T(t), o: x, h: x, l: x, c: x, v: 1 }));
+  const step = (p, k, divs, now, tax = 0.2) => { const r = follow(p, { divs }, k, now, tax); return { split: r.split, cash: +r.cash.toFixed(6), n: r.divs.length, qty: p.qty, entry: p.entry, mark: p.mark }; };
+  const same = { split: 1, cash: 0, n: 0, qty: 10, entry: 90, mark: 100 }, D = (d, amount = 1.5) => ({ t: T(d), amount });
+  let p = held(); assert.deepEqual(step(p, chart(80, 90, 100), [], T(52)), same); assert.deepEqual(p.ref, refsOf(chart(80, 90, 100))); assert.deepEqual(p.ref, [[T(51), 100]]); // four candles: only the newest of the three reference days exists
+  const long = Array.from({ length: 30 }, (_, i) => ({ t: T(i), c: 100 + i })); assert.deepEqual(refsOf(long), [[T(29), 129], [T(24), 124], [T(9), 109]]);                  // the newest close, five and twenty days before it
+  // 2:1, every price halved: twice the shares, the same money; a dividend of the same day is counted on the new shares
+  p = held(); assert.deepEqual(step(p, chart(40, 45, 50), [], T(52)), { ...same, split: 2, qty: 20, entry: 45, mark: 50 });
+  p = held(); assert.deepEqual(step(p, chart(40, 45, 50), [D(51)], T(52)), { split: 2, cash: 24, n: 1, qty: 20, entry: 45, mark: 50 }); assert.equal(p.div, 24);
+  p = held({ mark: undefined }); assert.equal(step(p, chart(160, 180, 200), [], T(52)).mark, 180);                                                                          // 1:2, no price yet: from the purchase price
+  // dividends: only after the purchase, only up to now, once each, also when Yahoo moves the day by some hours; two of them two weeks apart are two
+  p = held(); assert.deepEqual(step(p, chart(80, 90, 100), [D(39), D(40), D(52)], T(52) - 1), same); assert.equal(p.div, undefined);
+  assert.deepEqual(step(p, chart(80, 90, 100), [D(39), D(40), D(52)], T(52)), { ...same, cash: 12, n: 1 });
+  assert.deepEqual(step(p, chart(80, 90, 100), [{ t: T(52) - 5 * 36e5, amount: 1.5 }], T(53)), same); assert.deepEqual(step(p, chart(80, 90, 100), [{ t: T(52) + 5 * 36e5, amount: 1.5 }], T(53)), same); assert.equal(p.div, 12);
+  assert.deepEqual(step(p, chart(80, 90, 100), [D(52), D(66, 0.25)], T(67), 0.15), { ...same, cash: 2.125, n: 1 }); assert.equal(p.div, 14.125); assert.deepEqual(p.paid, [T(52), T(66)]);
+  // three closes that all changed, each by another factor: nothing is touched and no dividend is counted until ten days after the newest of them, then it goes on from the new chart
+  const odd = chart(41, 47, 56), before = held(); p = held(); assert.deepEqual(step(p, odd, [D(51)], T(60) - 1), same); assert.deepEqual(p, before);
+  assert.deepEqual(step(p, odd, [D(51)], T(60)), { ...same, cash: 12, n: 1 }); assert.deepEqual(p.ref, refsOf(odd));
+}
+{ // the measurements on their own, on a few candles that can be worked out by hand: [high, low, close, volume]
+  const { sma, cmf, netFlow, obvTrend, analyze, regime } = await import(pathToFileURL(join(lib, 'stocks/analysis.js')).href), day = 864e5, K = (...a) => a.map(([h, l, c, v], i) => ({ t: i * day, o: c, h, l, c, v }));
+  const four = K([10, 5, 10, 100], [12, 8, 11, 3], [11, 11, 11, 5], [20, 10, 10, 1]), near = (a, b, what) => assert.ok(Math.abs(a - b) < 1e-9, `${what}: ${a}, olması gereken ${b}`);
+  // money flow: the second candle closes three quarters up its range (+0.5 × 3), the third has no range and says nothing, the fourth closes at its low (−1 × 1)
+  near(cmf(four, 2, 3), 0.5, 'cmf iki gün'); near(cmf(four, 3), 0.125, 'cmf üç gün'); near(cmf(four, 20), 100.5 / 104, 'cmf, günden az mum'); assert.equal(cmf(K([10, 5, 10, 0], [12, 8, 11, undefined])), 0);
+  // volume on rising less on falling days: +3, 0 and −1 of 9; in money +3 × 11 − 1 × 10
+  near(obvTrend(four, 3), 2 / 9, 'obv'); near(obvTrend(four, 20), 2 / 9, 'obv, günden az mum'); near(netFlow(four, 3), 23, 'net akış'); near(netFlow(four, 20), 23, 'net akış, günden az mum');
+  assert.deepEqual([obvTrend(K([10, 5, 10, 0], [12, 8, 11, undefined])), netFlow(K([10, 5, 10, 0], [12, 8, 11, undefined]))], [0, 0]);
+  assert.deepEqual([sma([1, 2, 3, 4], 2), sma([1, 2, 3, 4], 2, 3), sma([1, 2, 3], 3), sma([1, 2], 3)], [3.5, 2.5, 2, null]);
+  // the gain against the index is measured up to the stock's own last day: the index already has the next one. Both have gone up by the same factor here
+  const line = (n, a, b, v = 10) => Array.from({ length: n }, (_, i) => ({ t: i * day, o: a + b * i, h: a + b * i, l: a + b * i, c: a + b * i, v })), up = line(260, 100, 1);
+  near(analyze(up, line(261, 1000, 10)).rs, 0, 'endekse göre, endeks bir gün önde'); near(analyze(up, line(260, 1000, 0)).rs, 359 / 233 - 1, 'endekse göre, sabit endeks');
+  assert.deepEqual([analyze(up, line(100, 1000, 10)).rs, analyze(up).rs, analyze(up).mom, analyze(up.slice(0, 209)), analyze(up, null, 209), analyze(up.slice(0, 210)).px], [null, null, 19, null, null, 309]);
+  const still = analyze(line(260, 100, 0, 0)); assert.deepEqual([still.flow.volRatio, still.flow.cmf, still.flow.obv, still.flow.net20, still.setup, still.mom, still.mf, still.tech, still.fromHigh], [1, 0, 0, 0, 'range', 5, 0, 5, 0]);
+  assert.deepEqual([regime(up).on, regime(line(260, 400, -1)).on, regime(line(219, 400, -1)).on, regime(line(220, 400, -1)).on], [true, false, true, false]);
 }
 
 const faults = {}, seen = {}; let checks = 0;
