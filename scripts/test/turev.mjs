@@ -102,7 +102,7 @@ await run('türev verisi', {
     const far = EXPS.splice(2); assert.equal((await D.usOptions('SPY')).exp, EXPS[0]); EXPS.push(...far);
   },
   'Yahoo oturumu reddederse bir kez yenilenir, sonra hata': async () => {
-    W.bad = 1; W.calls = []; await D.usOptions('SPY'); assert.equal(W.calls.filter(x => x.includes('getcrumb')).length, 1);
+    await D.usOptions('SPY'); W.bad = 1; W.calls = []; await D.usOptions('SPY'); assert.equal(W.calls.filter(x => x.includes('getcrumb')).length, 1);
     W.bad = 9; await assert.rejects(() => D.usOptions('SPY'), /HTTP 401/); W.bad = 0;
     W.calls = []; clock.now += 29 * 60e3; await D.usOptions('SPY'); assert.equal(W.calls.filter(x => x.includes('getcrumb')).length, 0); clock.now += 2 * 60e3; await D.usOptions('SPY'); assert.equal(W.calls.filter(x => x.includes('getcrumb')).length, 1, 'oturum yarım saatte bir yenilenir'); clock.now = T0;
     W.crumb = '<html>'; W.bad = 1; await assert.rejects(() => D.usOptions('SPY'), /oturumu açılamadı/); W.crumb = 'abc/='; W.bad = 0;

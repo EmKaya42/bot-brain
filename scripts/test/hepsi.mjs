@@ -26,6 +26,8 @@ const JOBS = {
   'hisse 130 4': js('hisse', '130 4'), 'hisse 130 5': js('hisse', '130 5'), 'motor 3 6 (sınırda)': js('motor', '3 6', { SINIR: '1' }), 'motor 3 3 (sınırda)': js('motor', '3 3', { SINIR: '1' }), 'motor 3 2 (kayıtla)': js('motor', '3 2', { DEPO: '1' }), 'motor 3 2': js('motor', '3 2'),
   'defter 9': js('defter', '45 9'), 'defter 28': js('defter', '45 28'), 'defter 35': js('defter', '45 35'),
   denetim: js('denetim'), depo: js('depo'), sahne: js('sahne'), birim: js('birim'), veri: js('veri'), haber: js('haber'), pump: py('pumpbot.tests'),
+  // the same cases in another order: one that is red only here lives on what the case before it left behind
+  ...Object.fromEntries(['sahne', 'birim', 'veri', 'haber', 'turev'].map(f => [`${f} (karışık)`, js(f, '', { ORDER: '7' })])),
 };
 // a new test file must not be forgotten here
 const HELPERS = ['agsiz', 'casus', 'depolama', 'dom', 'hepsi', 'kurallar', 'piyasa'], missing = readdirSync(import.meta.dirname).filter(f => f.endsWith('.mjs')).map(f => f.slice(0, -4)).filter(f => !HELPERS.includes(f) && !Object.values(JOBS).some(j => j.file === f));

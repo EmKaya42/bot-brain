@@ -1734,9 +1734,10 @@ Bir betik `lib/` içindeki her satırı tek tek küçük bir hatayla değiştiri
 |---|---|---|
 | `levels.js` | 115 | 30 → 11 (eşdeğer) |
 | `indicators.js` | 232 | 53 → 35 (tam sınırda olanlar, yazılar) |
-| `news.js` | 474 | 330 → 53 (kalıplardaki genişlikler, tam sınırlar) |
+| `news.js` (yeni kurallarla) | 466 | 330 → 79 (kalıplardaki genişlikler, tam sınırlar) |
 | `stocks/news.js` | 242 | 182 → 4 |
 | `learn.js` | 393 | kalanlar tek seferlik ders metinleri |
+| `engine.js` | 932 | 669 → 64 (tam sınırda olanlar, ekrandaki yuvarlama, eşdeğerler) |
 
 **Eski ya da başka bir coine ait veri (25 Ara, 05:40–10:00 UTC).** Motoru okurken sorulan soru: dışarıdan gelen her sayı gerçekten *şimdi*ye ve *bu coine* mi ait? Gerçek veride bütün coinlerde bakıldı.
 - *Bulunan hata:* bot bir coinin Binance'teki alıcı payına ve son bir saatlik gidişine de bakar. DATA, LIT ve PROS'un Binance'te işlemi durmuş, ama Binance bu çiftlerin 315, 683 ve 618 gün önceki son mumlarını hâlâ gönderiyor; bot bunları güncel sanıyordu (LIT'in "Binance alış %54"ü 13 Ara'dan beri hiç değişmemişti). AI ise Binance'te başka bir coin. Etkisi küçük: 18 Ara'da bir LIT sinyali bu yüzden geri çevrildi, 17 Ara LIT (+10,67 $) ve 23 Ara AI (−1R) eski kurallarla böyle bir veriyle açıldı; 23 Ara'dan beri bu coinlerde işlem yok.
@@ -1757,3 +1758,11 @@ Bir betik `lib/` içindeki her satırı tek tek küçük bir hatayla değiştiri
 - **Soru, tahmin, sönen yükseliş:** "60.000'e çıkabilir mi" yarım puan; "toparlanma tıkandı" 0; "düşüşten sonra toparlandı" başlığında düşüş geçmiştir; "sıfır giriş bekleniyor" giriş değildir.
 
 Kurallar `lib/news.js` içinde tek blokta, sırayla. `haber` testinde 105 gerçek başlık puanıyla duruyor (eski kurallar 82'sini yanlış puanlıyordu; başlıklar bilerek zor olanlardan seçildi). Puanı değişen başlık: canlıdakilerin 12'si, Google'dakilerin 387'si; değişenlerin hepsi okundu. Paraya etkisi küçük: laboratuvarda haberleri hiç dinlemeyen defter (nonews) 45 işlemde asıl defterle bire bir aynı.
+
+**Ana motor, satır satır (25 Ara, 10:15–11:10 UTC).** `lib/engine.js`'in tamamı yeniden tek tek bozuldu (932 değişiklik) ve testlerin görmediği her satır okundu. Para hesabını değiştiren yeni bir hata çıkmadı; bulunanlar:
+- *Silinen eski kod:* araştırma derslerini kayda geçiren yedi ayrı işlev tek tabloya indi (`TAUGHT` + `seed`, `lib/learn.js`; dersler canlı kayıtta zaten yazılı, yeniden yazılmıyor); hiç ulaşılamayan koşullar ve kimsenin okumadığı alanlar gitti.
+- *Kalıcı kayıt kararı* artık tek işlev (`lastingNow`): işlem ya da ders varsa hemen (ayın bütçesi elverdikçe), yoksa 45 dakikada bir. Önce bunu yalnız uzun benzetim dolaylı olarak görüyordu.
+- *Görünen her yazı* (giriş, ret ve kapanış nedeni, ayar değişikliği) ve panelin sırası artık harfi harfine karşılaştırılıyor; elle kurulan sahneler 64 → 75.
+- **Birbirine yaslanan testler:** "süre biterse önce açık pozisyon" sahnesi tek başına kırmızıydı, listede ise bir önceki sahne sayesinde geçiyordu: istek sırası, test saati geri alınınca eski saatleri hatırlıyordu. Botu etkilemiyor (canlıda saat geri gitmez), ama böyle bir test boşuna yayın durdurabilir ya da bir hatayı saklayabilir. Sıra artık geri alınan saatte temizleniyor ve `npm test` beş dosyanın sahnelerini bir de karışık sırayla çalıştırıyor (`ORDER=7`; elle `ORDER=<sayı>`). Aynı türden bir sahne `turev` testinde de bulundu.
+- Benim yanlışım: yeni sahnelerin altısında beklediğim değer yanlıştı (mumun gövdesi, seviyelerin birleşme mesafesi, piyasa haberinin payı, balina alanının biçimi, "kâr koruma stopu" yazısı, korku dersinin yönü). Her seferinde kural elle hesaplanınca kod haklı çıktı.
+- Yayından önce canlı kaydın kopyasında gerçek fiyatlarla iki kontrol: hatasız, 288 coin, 770/770 grafik güncel, 76 ve 51 saniye.

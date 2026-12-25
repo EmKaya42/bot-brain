@@ -11,7 +11,7 @@ const lib = resolve(process.env.LIB || join(import.meta.dirname, '../../lib')), 
 const T0 = Date.UTC(2026, 11, 20, 10, 0); fakeTime(T0); globalThis.fetch = async u => { throw new Error('no network in this test: ' + u); };
 const { CONFIG: C } = await part('config.js'), { ema, rsi, macd, atr, readChart } = await part('indicators.js'), { swings, structure, trendLines, keyLevels, swingStop } = await part('levels.js');
 const { confluence, planTrade, newPosition, stepPosition } = await part('strategy.js'), { learnFromClose, learnedGate, freshLearn, summary } = await part('learn.js');
-const { basketStep, basketTarget, universe, basketUpnl } = await part('basket.js'), { freshLab, labCoins, labStep, LAB } = await part('lab.js'), { writesLeft } = await part('engine.js');
+const { basketStep, basketTarget, universe, basketUpnl } = await part('basket.js'), { freshLab, labCoins, labStep, LAB } = await part('lab.js'), { writesLeft, lastingNow } = await part('engine.js');
 
 const near = (a, b, what = '', tol = 1e-9) => assert.ok(Math.abs(a - b) <= tol * Math.max(1, Math.abs(b)), `${what} ${a}, olması gereken ${b}`);
 const MAIN = { ...C.STRAT, ...C.MAIN_S };
@@ -221,9 +221,13 @@ const tests = {
   'ayda en çok ~1.560 kalıcı kayıt, her kontrolde işlem olsa bile': () => {
     for (const [events, max, min] of [[() => true, 1625, 1500], [() => false, 800, 750], [i => i % 7 === 0, 1625, 850]]) {
       const from = Date.UTC(2027, 0, 1, 0, 10), st = { writes: { m: '2026-12', n: 900 }, persistedAt: from - 30 * MIN }; let bak = -1;
-      for (let i = 0; i < 31 * 96; i++) { const now = from + i * 15 * MIN; if ((events(i) && writesLeft(st, now)) || now - st.persistedAt > 45 * MIN) { const d = Math.floor(now / DAY); st.writes.n += d === bak ? 1 : 2; bak = d; st.persistedAt = now; } writesLeft(st, now); }
+      for (let i = 0; i < 31 * 96; i++) { const now = from + i * 15 * MIN; if (lastingNow(st, now, events(i), false)) { const d = Math.floor(now / DAY); st.writes.n += d === bak ? 1 : 2; bak = d; st.persistedAt = now; } }
       assert.equal(st.writes.m, '2027-01'); assert.ok(st.writes.n <= max && st.writes.n >= min, `${st.writes.n} yazma`);
     } },
+
+  'kalıcı kayıt: işlem varsa hemen, yoksa 45 dakikada bir': () => {
+    const t = Date.UTC(2026, 11, 16, 12), go = (ago, events, n = 750, shared = false) => lastingNow({ writes: { m: '2026-12', n }, persistedAt: ago === null ? undefined : t - ago }, t, events, shared);
+    assert.deepEqual([go(45 * MIN, false), go(45 * MIN + 1, false), go(MIN, true), go(MIN, false)], [false, true, true, false]); assert.deepEqual([go(MIN, true, 809), go(MIN, true, 810), go(45 * MIN + 1, true, 810)], [true, false, true], 'bütçe aşılınca işlem de beklenir'); assert.deepEqual([go(null, false), go(MIN, false, 750, true)], [true, true], 'hiç yazılmamışsa ve yerel dosyada her zaman'); },
 
   // ==== basket
   'sepet listesi: 24 Aralık 2026 ile aynı ağırlıklar, iki taraf eşit': () => {

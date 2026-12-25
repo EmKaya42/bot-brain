@@ -525,9 +525,9 @@ function render() {
   const lastFlow = s.matrix.find(r => r.flowText);
   $('s-flow').textContent = lastFlow ? `${lastFlow.coin} ${sg(lastFlow.flow, 0)}` : 'sadece sinyalde';
   $('s-news').textContent = s.newsScore ? sg(s.newsScore.market, 1) + ' · ' + s.news.length + ' haber' : '—';
-  $('r-conf').textContent = s.config.strat ? `${s.config.noLong ? 'sadece SHORT · ' : ''}${s.config.minAgree}/${s.config.tfs.length} uyum · 1s ve 4s aynı yön · önünde ${s.config.strat.roomR}R boşluk` : `sadece ${s.config.minAgree}/${s.config.tfs.length} uyumda açar`;
+  $('r-conf').textContent = `${s.config.noLong ? 'sadece SHORT · ' : ''}${s.config.minAgree}/${s.config.tfs.length} uyum · 1s ve 4s aynı yön · önünde ${s.config.strat.roomR}R boşluk`;
   $('s-conf').textContent = `${cands} coin`;
-  $('r-risk').textContent = s.config.strat ? `%${+(s.config.risk * 100).toFixed(3)} risk · 1R’de yarısı kâr · iz süren stop · hedef ${s.config.strat.tpR}R${s.config.gb ? ` · koruma %${+(s.config.gb.pct * 100).toFixed(1)}` : ''}` : `%${+(s.config.risk * 100).toFixed(1)} risk · kâr al 2R · 1R’de başa baş`;
+  $('r-risk').textContent = `%${+(s.config.risk * 100).toFixed(3)} risk · 1R’de yarısı kâr · iz süren stop · hedef ${s.config.strat.tpR}R${s.config.gb ? ` · koruma %${+(s.config.gb.pct * 100).toFixed(1)}` : ''}`;
   $('ag-size').title = s.config.gb ? `Koruma: sinyal işlemleri 24 saatlik zirvesinden hesabın %${+(s.config.gb.pct * 100).toFixed(1)}'i kadar geri verirse hepsini kapatır, ${s.config.gb.h} saat daha küçük işlemlerle devam eder. Stop, son dip/tepenin ötesine konur.` : '';
   $('s-risk').textContent = 'sermayenin %' + +(s.positions.reduce((a, p) => a + Math.max(0, (p.dir === 'LONG' ? 1 : -1) * (p.entry - p.sl) * p.qty), 0) / eq * 100).toFixed(2);   // lost if every stop is hit now
   $('s-open').textContent = nOpen; $('s-max').textContent = s.maxNow ?? s.config.maxOpen; $('s-fees').textContent = usd(s.stats.feesPaid || 0);
@@ -579,7 +579,7 @@ function render() {
     <div class="t"><b>${p.coin}</b><span class="bd ${p.dir}">${p.dir}</span><span class="pill">${p.lev}x</span>
       ${p.partial ? '<span class="pill">YARISI KÂRDA KAPANDI</span>' : ''}<span class="u num ${p.upnl >= 0 ? 'pos' : 'neg'}" id="pu-${p.id}">${p.upnl >= 0 ? '+' : '−'}${usd(Math.abs(p.upnl)).replace('−', '')}</span></div>
     <div class="g"><div><small>GİRİŞ</small><b>${fp(p.entry)}</b></div><div><small>FİYAT</small><b id="pm-${p.id}">${fp(p.mark)}</b></div>
-      <div><small>STOP${p.trail ? ' · İZ SÜREN' : p.be ? (p.strat === 2 ? ' · KÂR KİLİTLİ' : ' · BAŞA BAŞ') : ''}</small><b style="color:var(--red)">${fp(p.sl)}</b></div><div><small>HEDEF</small><b style="color:var(--green)">${fp(p.tp)}</b></div>
+      <div><small>STOP${p.trail ? ' · İZ SÜREN' : p.be ? ' · KÂR KİLİTLİ' : ''}</small><b style="color:var(--red)">${fp(p.sl)}</b></div><div><small>HEDEF</small><b style="color:var(--green)">${fp(p.tp)}</b></div>
       <div><small>BOYUT</small><b>%${p.sizePct}</b></div><div><small>K/Z %</small><b class="num ${p.upnlPct >= 0 ? 'pos' : 'neg'}" id="pp-${p.id}">${sg(p.upnlPct || 0)}%</b></div>
       <div><small>AÇILIŞ</small><b>${when(p.openedAt)}</b></div><div><small>GRAFİKLER</small><b>${esc(p.votes.replace(/:(.)/g, ':$1'))}</b></div></div>
     <div class="rng" id="pr-${p.id}" style="--e:${rngPct(p, p.entry)}%;--m:${rngPct(p, p.mark)}%"><i class="e"></i><i class="m"></i></div><div class="rngl"><span>STOP</span><span>GİRİŞ → FİYAT</span><span>HEDEF</span></div>

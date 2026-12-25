@@ -73,7 +73,7 @@ const tests = {
     let t = await go(80, D); assert.deepEqual([0, 35, 36, 71, 72, 79].map(i => t[i]), [0, 0, 2000, 2000, 4000, 4000]);
     t = await go(40, D + 4000); assert.deepEqual([0, 27, 28, 39].map(i => t[i]), [0, 0, 2000, 2000], 'ikinci liste ilkinin hemen ardından');   // 8 of the first list went out just now
     const busy = go(80, D + MIN / 2); setTimeout(() => { clock.now += 1500; }, 1999); t = await busy; assert.deepEqual([36, 71, 72, 79].map(i => t[i]), [3499, 3499, 5499, 5499], 'geç kalan gruptan sonraki, gerçekten gönderildiği andan sayar');   // a busy moment: the second group goes out 1.5 seconds late
-    assert.ok((await go(36, D + MIN)).every(x => x === 0), 'bir dakika sonra bekleme yok'); assert.ok((await go(5, D - HOUR)).every(x => x === 0), 'saat geri alınınca bekleme yok'); },
+    assert.ok((await go(36, D + MIN)).every(x => x === 0), 'bir dakika sonra bekleme yok'); assert.ok((await go(5, D - HOUR)).every(x => x === 0), 'saat geri alınınca bekleme yok'); await go(36, D); assert.ok((await go(5, D - 1)).every(x => x === 0), 'az geri alınınca da'); },
   'boş ya da imkânsız fiyatlı mum kabul edilmez': async () => {
     const good = [String(T0), '10', '11', '9', '10', '1', '1', '1', '1'];
     for (const [i, x] of [[1, ''], [2, ''], [3, ''], [4, ''], [3, '0'], [2, '8'], [4, 'x'], [0, '']]) { const b = [...good]; b[i] = x; on({ 'market/candles': () => [good, b, good] }); await assert.rejects(X.okxCandles('AAA', '1m'), /bozuk mum/, `${i} ${x}`); }
@@ -139,9 +139,9 @@ const tests = {
     assert.equal(X.whaleText({ net: null }), 'balina işlemi yok'); assert.equal(X.whaleText(null), null); },
   'korku ve açgözlülük': async () => { on({ 'alternative.me': () => ({ data: [{ value: '23', value_classification: 'Extreme Fear' }] }) }); assert.deepEqual(await X.fearGreed(), { value: 23, label: 'Extreme Fear' }); },
 
-  'haberler: aynı başlık bir kez, yeniden eskiye, gelmeyen kaynak sayılır': async () => {
+  'haberler: aynı başlık bir kez, yeniden eskiye, gelmeyen kaynak ötekileri bozmaz': async () => {
     on(feeds(item('Bitcoin &amp; friends', { t: T0 - HOUR }) + item('Same title'), item('SAME TITLE') + item('Newest', { t: T0 + MIN, desc: '<p>Hello&#39;s <b>x</b></p>' }) + item(''), { status: 500 })); const r = await X.fetchNews();
-    assert.deepEqual(r.items.map(a => a.title), ['Newest', 'Same title', 'Bitcoin & friends']); assert.equal(r.failed, 1); assert.equal(r.items[0].desc, "Hello's x"); assert.equal(r.items[2].t, T0 - HOUR - 30 * 1000 + 30 * 1000); assert.equal(r.items[1].src, 'CoinDesk'); },
+    assert.deepEqual(r.items.map(a => a.title), ['Newest', 'Same title', 'Bitcoin & friends']); assert.equal(r.items[0].desc, "Hello's x"); assert.equal(r.items[2].t, T0 - HOUR - 30 * 1000 + 30 * 1000); assert.equal(r.items[1].src, 'CoinDesk'); },
   'haberler: tarihi okunamayan ya da gelecekten gelen başlık haber sayılmaz': async () => {   // it would stay "fresh" for as long as it stands in the feed
     const bare = (title, date) => `<item><title>${title}</title><link>https://x</link>${date}<description></description></item>`;
     on(feeds(bare('No date', '') + bare('Bad date', '<pubDate>dün akşam</pubDate>') + item('Good', { t: T0 - HOUR }), item('In 59 minutes', { t: T0 + 59 * MIN }) + item('In 61 minutes', { t: T0 + 61 * MIN }) + item('Next year', { t: T0 + 365 * DAY }), ''));
@@ -149,7 +149,7 @@ const tests = {
   'haberler: özel işaretler, satır sonları, etiketli başlık': async () => {   // Decrypt writes every apostrophe as &#39;
     const raw = (title, desc = '') => `<item id="1"><title type="html">${title}</title><link>https://x</link><pubDate>${new Date(T0).toUTCString()}</pubDate><description>${desc}</description></item>`;
     on(feeds(raw('Don&#39;t &#34;panic&#34;: BTC &lt; $90K &amp;&nbsp;ETH &gt; $3K'), raw('Bitcoin&#8217;s\r\n\t \u00a0 next &#x2019;move&#x27; &unknown; x', 'a'.repeat(400)), '')); const r = await X.fetchNews();
-    assert.deepEqual(r.items.map(a => a.title).sort(), ['Bitcoin\u2019s next \u2019move\' &unknown; x', 'Don\'t "panic": BTC < $90K & ETH > $3K']); assert.equal(r.items.find(a => a.desc).desc.length, 280); assert.equal(r.failed, 0); },
+    assert.deepEqual(r.items.map(a => a.title).sort(), ['Bitcoin\u2019s next \u2019move\' &unknown; x', 'Don\'t "panic": BTC < $90K & ETH > $3K']); assert.equal(r.items.find(a => a.desc).desc.length, 280); },
   'haber puanı: canlıda yanlış puanlanmış başlıklar': () => {
     const good = ["Bitcoin's forced selling is over, says analyst who called the crash", 'SEC staff says certain DeFi lending activities don\'t require registration', 'Mercado Bitcoin Reopens Crypto Withdrawals Six Weeks After Hack', 'SEC approves spot Solana ETF', 'Bitcoin recovering from overnight plunge as buyers return'];
     const bad = ["Bitcoin slips below $45,000 as the dollar 'wrecking-ball' rally continues", 'Exchange hacked, $40M stolen', 'Ethereum plunges as ETF outflows continue', 'Hackers drain DeFi protocol in new exploit', 'Bitcoin falls 5% as liquidations pass $1B'], zero = ['Nobody is leaving bitcoin futures even at bear market depths', 'Protocol publishes plan to recover stolen funds: airdrop follows', 'Nvidia stock surges to record'];

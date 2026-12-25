@@ -37,10 +37,12 @@ export function rng(seed) {
   return () => { a = a + 0x6D2B79F5 | 0; let t = Math.imul(a ^ a >>> 15, 1 | a); t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0) / 4294967296; };
 }
 // Runs the cases of a test file one after the other. `only`: just those with this text in their name (then with the place of the mistake).
-// PART=2/3: only the second of three shares, so that a long file can run in several processes at once.
+// PART=2/3: only the second of three shares, so that a long file can run in several processes at once. ORDER=<seed>: in another order; a case must not
+// live on what the one before it left behind.
 export async function run(title, tests, only = process.argv[2]) {
   let bad = 0, n = 0; const [part, of] = (process.env.PART || '1/1').split('/').map(Number);
-  for (const [i, [name, fn]] of Object.entries(tests).entries()) {
+  const list = [...Object.entries(tests).entries()], R = process.env.ORDER && rng(+process.env.ORDER); if (R) for (let i = list.length - 1; i > 0; i--) { const j = Math.floor(R() * (i + 1)); [list[i], list[j]] = [list[j], list[i]]; }
+  for (const [i, [name, fn]] of list) {
     if (i % of !== part - 1 || (only && !name.includes(only))) continue;
     n++;
     const t0 = performance.now();
