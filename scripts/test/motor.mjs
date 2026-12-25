@@ -214,6 +214,7 @@ while (i < steps) {
   i++;
 }
 rmSync(FILE, { force: true });
+if (Object.keys(M.pace.refused).length) bad('borsanın izin verdiğinden hızlı soruldu', JSON.stringify(M.pace.refused));
 console.log(`motor: ${checks} kontrol, ${days} gün, ${M.coins.length} coin · ${entries} giriş, ${nClosed} kapanış, en çok ${maxOpen} açık · ${Object.entries(why).map(([k, n]) => `${k} ${n}`).join(', ')} · listeden kalkan ${gone} (${goneLab} defterde) · kesintide ${outage?.open ?? '-'} açık · istek hatası olan kontrol ${errs} · sapan fiyat ${M.strays || 0} · ${((realNow() - began) / 1000).toFixed(1)} sn`);
 if (depo) {
   const d = store.doc(), kept = prev.ticks / checks;

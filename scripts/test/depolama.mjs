@@ -38,7 +38,11 @@ export class Storage {
     }
     const no = (status, code, message) => json({ error: { code, message } }, status);
     if (u.host === 'vercel.com') {
-      const h = new Headers(init.headers), path = u.searchParams.get('pathname'), old = this.files.get(path); this.ops.put++;
+      const h = new Headers(init.headers); let path = u.searchParams.get('pathname'); this.ops.put++;
+      if (h.get('x-vercel-blob-access') !== 'private') return no(400, 'bad_request', 'only private files in this store');
+      if (h.get('x-add-random-suffix') === '1') path = path.replace(/(\.\w+)?$/, `-r${this.n}$1`);
+      if (this.before) { const f = this.before; this.before = null; f(); }          // somebody else is a moment faster
+      const old = this.files.get(path);
       if (this.hit('putHang')) return hang();
       if (this.hit('putDown')) return no(500, 'internal_server_error', 'down');
       if (h.get('x-if-match') && (!old || (this.f.tagsDiffer ? 'other' : old.etag) !== h.get('x-if-match'))) { this.ops.refused++; return no(412, 'precondition_failed', 'ETag mismatch'); }

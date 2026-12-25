@@ -10,7 +10,7 @@ process.env.LOCAL_STORE = '1';
 const lib = resolve(process.env.LIB || join(import.meta.dirname, '../../lib')), part = f => import(pathToFileURL(join(lib, f)).href);
 const T0 = Date.UTC(2026, 11, 20, 10, 0); fakeTime(T0); globalThis.fetch = async u => { throw new Error('no network in this test: ' + u); };
 const { CONFIG: C } = await part('config.js'), { ema, rsi, macd, atr, readChart } = await part('indicators.js');
-const { confluence, planTrade, newPosition, stepPosition } = await part('strategy.js'), { learnFromClose, learnedGate, freshLearn } = await part('learn.js');
+const { confluence, planTrade, newPosition, stepPosition } = await part('strategy.js'), { learnFromClose, learnedGate, freshLearn, summary } = await part('learn.js');
 const { basketStep, basketTarget, universe, basketUpnl } = await part('basket.js'), { freshLab, labStep, LAB } = await part('lab.js'), { writesLeft } = await part('engine.js');
 
 const near = (a, b, what = '', tol = 1e-9) => assert.ok(Math.abs(a - b) <= tol * Math.max(1, Math.abs(b)), `${what} ${a}, olması gereken ${b}`);
@@ -152,6 +152,31 @@ const tests = {
     assert.ok(L.buckets['dir:SHORT'].weak); assert.equal(learnedGate(L, { coin: 'AAA', dir: 'SHORT', longs: 0, shorts: 3, charts: { '4H': { vote: 'SHORT' } } }, 0, { value: 50 }, T0), null);
     const weak = R => { const K = freshLearn(); for (let i = 0; i < 5; i++) learnFromClose(K, { coin: 'X' + i, dir: 'SHORT', R, pnl: 0, why: 'x', closedAt: T0 - 9 * HOUR, ctx: { v: 2, agree: 3, flow: 0, fng: 50, h4: 'with' } }); return K.buckets['dir:SHORT'].weak; };
     assert.deepEqual([weak(-0.2499), weak(-0.25)], [false, true], 'sınır yuvarlanmış ortalamayla karşılaştırılıyor'); },
+
+  'derslerin yazısı ve zamanı': () => {
+    const L = freshLearn(), at = [], close = (R, coin, h = 0) => { const t = T0 + h * HOUR, out = learnFromClose(L, { coin, dir: 'SHORT', R, pnl: R, why: 'x', closedAt: t, ctx: { v: 2, agree: 3, flow: 0, fng: 50, h4: 'with' } }); at.push(...out.map(l => l.t - t)); return out.map(l => l.text).filter(x => !/ (zayıf|toparlandı): /.test(x)); };   // the setup notes have their own test below
+    const stop = (coin, R) => `${coin} SHORT stop oldu (${R}) · 6 saat boyunca ${coin} SHORT için 4/4 uyum ve para akışı ≥1 şartı`;
+    assert.deepEqual(close(0.5, 'A'), []); assert.deepEqual(close(-1.01, 'B', 1), [stop('B', '-1.01R')]); assert.deepEqual(close(-0.8, 'C', 2), [stop('C', '-0.80R'), 'üst üste 2 tam stop · son iki işlem tam stop olmaktan çıkana kadar işlem başı risk yarıda']);
+    assert.deepEqual(close(-1.2, 'D', 3), [stop('D', '-1.20R')]); assert.deepEqual(close(0, 'E', 4), ['son işlem küçük zararla kapandı, tam stop serisi bitti · işlem başı risk yeniden %0.175']);
+    close(-1, 'F', 5); close(-1, 'G', 6); assert.equal(L.riskMult, 0.5); const won = close(2, 'H', 7); assert.equal(won.at(-1), 'kazanç geldi · işlem başı risk yeniden %0.175'); assert.equal(at[0], 0); assert.equal(L.lessons[0].text, won.at(-1)); assert.equal(L.trades.length, 8);
+    assert.equal(learnedGate(L, { coin: 'G', dir: 'SHORT', longs: 0, shorts: 3, charts: {} }, 2, null, T0 + 7 * HOUR), 'ders: G SHORT -1.00R sonrası 4/4 + para akışı ≥1 gerekli (3/4, akış 2)');
+    const s = summary(L, T0 + 11.5 * HOUR); assert.deepEqual(s.rules, [{ key: 'G:SHORT', until: T0 + 12 * HOUR, why: 'G SHORT -1.00R' }]); assert.deepEqual([s.riskMult, s.reviewed, s.lessons.length], [1, 8, L.lessons.length]);
+    for (let i = 0; i < 50; i++) close(-1, 'K' + i, 20 + i); assert.deepEqual([L.lessons.length, summary(L).lessons.length], [40, 15]); assert.match(L.lessons[0].text, /^K49 /); for (let i = 0; i < 300; i++) close(0.01, 'Z', 100); assert.equal(L.trades.length, 300); },
+  'kurulum istatistiği: her kurulumun bu sürümdeki son 20 işlemi; zayıflayınca ve toparlanınca birer not': () => {
+    const L = freshLearn(), run = (n, R, ctx = {}, dir = 'SHORT') => { const out = []; for (let i = 0; i < n; i++) out.push(...learnFromClose(L, { coin: 'X', dir, R, pnl: R, why: 'x', closedAt: T0, ctx: { v: 2, agree: 3, flow: 0, fng: 50, h4: 'with', ...ctx } }).map(l => l.text)); return out.filter(x => !/ stop oldu | risk /.test(x)); };
+    const b = k => L.buckets[k] && [L.buckets[k].n, L.buckets[k].wins, L.buckets[k].avgR, L.buckets[k].weak];
+    run(30, -3, { v: 1 }); assert.deepEqual(L.buckets, {}); assert.deepEqual(run(4, -0.5), []); assert.deepEqual(b('dir:SHORT'), [4, 0, -0.5, false]);
+    const note = 'sadece not: bu kadar az işlemden kural çıkarmak geçmiş testte kârı düşürdü, girişi engellemiyor';
+    assert.deepEqual(run(1, -0.5), ['SHORT işlemler', '3/4 uyumlu girişler', 'para akışı 0 olan girişler', '4H aynı yöndeyken', 'normal duygu ortamı'].map(x => `${x} zayıf: 5 işlemde ortalama -0.50R · ${note}`)); assert.deepEqual(summary(L).noted.map(x => [x.label, x.n, x.avgR]), [['SHORT işlemler', 5, -0.5], ['3/4 uyumlu girişler', 5, -0.5], ['para akışı 0 olan girişler', 5, -0.5], ['4H aynı yöndeyken', 5, -0.5], ['normal duygu ortamı', 5, -0.5]]); assert.deepEqual(summary(L).weak, []);
+    assert.deepEqual(run(1, 1.1), ['SHORT işlemler', '3/4 uyumlu girişler', 'para akışı 0 olan girişler', '4H aynı yöndeyken', 'normal duygu ortamı'].map(x => `${x} toparlandı: son 6 işlemde ortalama -0.23R`)); assert.deepEqual(b('dir:SHORT'), [6, 1, -0.23, false]);
+    run(19, 0.1); assert.deepEqual(b('dir:SHORT'), [20, 20, 0.15, false]); run(1, 0.1); assert.deepEqual(b('dir:SHORT'), [20, 20, 0.1, false]);
+    run(1, 1, { agree: 4, flow: 1, h4: 'neutral', fng: 15 }); run(1, 1, { agree: 4, flow: 2, h4: 'neutral', fng: 16 }); run(1, 1, { fng: 85 }, 'LONG'); run(1, 1, { fng: 84 }, 'LONG'); run(1, 1, { fng: null }, 'LONG');
+    assert.deepEqual(['agree:4', 'flow:1+', '4h:neutral', 'dir:LONG', 'fng:contra'].map(k => L.buckets[k].n), [2, 2, 2, 3, 2]); assert.equal(L.buckets['fng:mid'].n, 20); },
+  'zayıf kurulum kuralı açıksa (sadece geçmiş testinde): 4/4 ve akış ≥ 1 olmadan giriş yok': () => {
+    const L = freshLearn({ min: 3, bad: -0.1, win: 4, weak: true }), row = (shorts, dir = 'SHORT') => ({ coin: 'Q', dir, longs: dir === 'LONG' ? shorts : 0, shorts: dir === 'SHORT' ? shorts : 0, charts: { '4H': { vote: 'SHORT' } } }), one = R => learnFromClose(L, { coin: 'X', dir: 'SHORT', R, pnl: R, why: 'x', closedAt: T0, ctx: { v: 2, agree: 3, flow: 0, fng: 50, h4: 'with' } }).map(l => l.text);
+    one(-0.1); one(-0.1); assert.equal(learnedGate(L, row(3), 0, { value: 50 }, T0), null); assert.match(one(-0.1)[0], /^SHORT işlemler zayıf: 3 işlemde ortalama -0\.10R · bu tip girişler artık 4\/4 uyum ve para akışı ≥1 istiyor$/);
+    assert.equal(learnedGate(L, row(3), 0, { value: 50 }, T0), 'ders: SHORT işlemler zayıf (ort -0.10R) · 4/4 + akış ≥1 gerekli'); assert.deepEqual([learnedGate(L, row(4), 1, { value: 50 }, T0), learnedGate(L, row(3, 'LONG'), 1, null, T0)], [null, 'ders: 3/4 uyumlu girişler zayıf (ort -0.10R) · 4/4 + akış ≥1 gerekli']);
+    assert.deepEqual([summary(L).weak.length, summary(L).noted.length], [5, 0]); assert.match(one(0.5)[0], /^SHORT işlemler toparlandı: son 4 işlemde ortalama \+0\.05R · ek şart kaldırıldı$/); one(-1); assert.equal(L.buckets['dir:SHORT'].n, 4); },
 
   // ==== lasting writes of the state
   'ayda en çok ~1.560 kalıcı kayıt, her kontrolde işlem olsa bile': () => {

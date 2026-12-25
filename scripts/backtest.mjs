@@ -625,7 +625,7 @@ function run(S, { from, to }) {
       if (S.vol && !volOk(r.coin, T, S.vol)) continue;
       if (S.tm && tmCheck(r.coin, r.dir, T, plan.stopDist / r.price, S.tm).pT < S.tm.minP) continue;
       if (open.length >= maxBase) {
-        // live rule (learn.js isStale): replace a position 2h+ old, not at +1R, not in profit, whose own signal faded to <= 1 chart
+        // S.swap, the live rule of 13 Dec 2026 (rejected by Research 2, taken out of the bot): replace a position 2h+ old, not at +1R, not in profit, whose own signal faded to <= 1 chart
         const q = Math.max(r.longs, r.shorts); // money flow is not known for the past, so the score is the chart count
         const stale = open.map(p => ({ p, row: rows.find(x => x.coin === p.coin) }))
           .filter(({ p, row }) => row && !p.be && T - p.openedAt >= 2 * 3.6e6 && (p.dir === 'LONG' ? 1 : -1) * (row.price - p.entry) <= 0

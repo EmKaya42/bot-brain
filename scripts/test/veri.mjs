@@ -58,6 +58,11 @@ const tests = {
   'mumlar: eskiden yeniye, süren mum bitmemiş sayılır, hacim dolar': async () => {
     on({ 'market/candles': okxBars() }); const k = await X.okxCandles('AAA', '15m', 4), last = Math.floor(T0 / (15 * MIN)) * 15 * MIN, p = 100 + last % 7;
     assert.deepEqual(k.map(c => c.t), [3, 2, 1, 0].map(i => last - i * 15 * MIN)); assert.deepEqual(k.map(c => c.done), [true, true, true, false]); assert.deepEqual(k[3], { t: last, o: p, h: p + 1, l: p - 1, c: p + 0.5, v: 7000, done: false }); assert.equal(asked[0].u.searchParams.get('instId'), 'AAA-USDT-SWAP'); },
+  'mumlar: OKX 2 saniyede 40 istek kabul eder, bot en çok 36 gönderir': async () => {
+    const go = async (n, at) => { on({ 'market/candles': okxBars() }); clock.now = at; await Promise.all(Array.from({ length: n }, (_, i) => X.okxCandles('C' + i, '1H', 1))); return asked.map(x => x.t - at); }, D = T0 + DAY;
+    let t = await go(80, D); assert.deepEqual([0, 35, 36, 71, 72, 79].map(i => t[i]), [0, 0, 2000, 2000, 4000, 4000]);
+    t = await go(40, D + 4000); assert.deepEqual([0, 27, 28, 39].map(i => t[i]), [0, 0, 2000, 2000], 'ikinci liste ilkinin hemen ardından');   // 8 of the first list went out just now
+    assert.ok((await go(36, D + MIN)).every(x => x === 0), 'bir dakika sonra bekleme yok'); assert.ok((await go(5, D - HOUR)).every(x => x === 0), 'saat geri alınınca bekleme yok'); },
   'boş ya da imkânsız fiyatlı mum kabul edilmez': async () => {
     const good = [String(T0), '10', '11', '9', '10', '1', '1', '1', '1'];
     for (const [i, x] of [[1, ''], [2, ''], [3, ''], [4, ''], [3, '0'], [2, '8'], [4, 'x'], [0, '']]) { const b = [...good]; b[i] = x; on({ 'market/candles': () => [good, b, good] }); await assert.rejects(X.okxCandles('AAA', '1m'), /bozuk mum/, `${i} ${x}`); }

@@ -6,23 +6,23 @@ import { readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
-import { clock, fakeTime, run, CORE, MIN, HOUR, DAY } from './piyasa.mjs';
+import { clock, fakeTime, run, pace, CORE, MIN, HOUR, DAY } from './piyasa.mjs';
 
 const FILE = join(process.env.TMPDIR || tmpdir(), `botbrain-sahne-${process.pid}.json`);
 Object.assign(process.env, { LOCAL_STORE: '1', LOCAL_STORE_FILE: FILE });
 const lib = resolve(process.env.LIB || join(import.meta.dirname, '../../lib')), part = f => import(pathToFileURL(join(lib, f)).href);
 const T0 = Date.UTC(2026, 11, 20, 10, 10); fakeTime(T0);
 const quiet = []; console.error = m => quiet.push(String(m));
-const { CONFIG: C } = await part('config.js'), { runTick, freshState } = await part('engine.js'), { newPosition } = await part('strategy.js');
+const { CONFIG: C } = await part('config.js'), { runTick, freshState, erOf, dcOf, momOf, flowScore, writesLeft } = await part('engine.js'), { newPosition } = await part('strategy.js');
 const near = (a, b, what = '', tol = 1e-9) => assert.ok(Math.abs(a - b) <= tol * Math.max(1, Math.abs(b)), `${what} ${a}, olması gereken ${b}`);
 
 // ---- the exchange. A coin: { price, vol ($ a day), votes: 'SSSS' (5m 15m 1H 4H; S falls, L rises, N flat), taker (buys / sells), oi, funding, bin,
 // chg, m1 / m5: t => [high, low] for the minute and 5-minute candles since a position was opened }
 const LEN = { '1m': MIN, '5m': 5 * MIN, '15m': 15 * MIN, '1H': HOUR, '4H': 4 * HOUR }, SPOT = { '5m': 0, '15m': 1, '1H': 2, '4H': 3 };
 const QUIET = [[T0 - HOUR, 'A quiet day']];
-let M = {}, news = QUIET, fng = 50, asked = [], down = () => false;
+let M = {}, news = QUIET, fng = 50, asked = [], rate = pace(), down = () => false;
 const coin = o => ({ price: 100, vol: 5e6, votes: 'NNNN', taker: 1, oi: 0, funding: 0, bin: 0.5, chg: 0, ...o });
-const S = o => coin({ votes: 'SSSS', ...o });
+const S = o => coin({ votes: 'SSSS', ...o }), L = o => coin({ votes: 'LLLL', ...o });
 function bars(x, bar, limit, after) {
   const len = LEN[bar], now = clock.now, last = Math.floor(now / len) * len, out = [], own = bar === '1m' ? x.m1 : bar === '5m' ? x.m5 : null, v = x.votes[SPOT[bar]];
   // S: 0.6% down, 0.35% up, and so on: price under its averages, RSI 35, no old low in the way (score -3.5). L is its mirror (+3.5). N: up and down
@@ -37,6 +37,7 @@ function bars(x, bar, limit, after) {
 const okx = data => new Response(JSON.stringify({ code: '0', data }));
 globalThis.fetch = async input => {
   const u = new URL(String(input)), q = u.searchParams, x = M[(q.get('ccy') || q.get('instId') || q.get('symbol') || '').replace(/-USDT-SWAP$|USDT$/, '')], p = u.pathname; asked.push(u);
+  if (rate.over(p.replace('/api/v5', ''))) return new Response(JSON.stringify({ code: '50011', msg: 'Too Many Requests', data: [] }), { status: 429 });
   if (down(u)) return new Response('', { status: 503 });
   if (u.host.includes('coindesk')) return new Response(news.map(([t, title]) => `<item><title>${title}</title><pubDate>${new Date(t).toUTCString()}</pubDate></item>`).join(''));
   if (/cointelegraph|decrypt/.test(u.host)) return new Response('');
@@ -57,13 +58,15 @@ globalThis.fetch = async input => {
 let BASE;
 const core = () => Object.fromEntries(CORE.map(c => [c, coin()]));
 async function scene({ coins = {}, set, now = T0, feed = QUIET, fear = 50, fail = () => false } = {}) {
-  M = { ...core(), ...coins }; news = feed; fng = fear; asked = []; down = fail; clock.now = now; quiet.length = 0;
+  M = { ...core(), ...coins }; news = feed; fng = fear; asked = []; rate = pace(); down = fail; clock.now = now; quiet.length = 0;
   const st = structuredClone(BASE); st.universe = { t: now, coins: Object.keys(M) }; st.lastTick = now - 15 * MIN; set?.(st); writeFileSync(FILE, JSON.stringify(st));
-  return runTick({ source: 'test' });
+  const after = await runTick({ source: 'test' }); assert.deepEqual(rate.refused, {}, 'borsanın izin verdiğinden hızlı soruldu'); return after;
 }
 const saved = () => JSON.parse(readFileSync(FILE, 'utf8'));
 const own = (name, o = {}) => ({ ...newPosition({ coin: name, dir: 'SHORT', price: 100, stopDist: 2, equity: 1000, risk: 0.002, now: T0 - HOUR }), entry: 100, sl: 102, tp: 94, best: 100, qty: 1, qty0: 1, notional: 100, strat: 2, atrS: 1, lastCheck: T0 - 15 * MIN, votes: '', reason: 'test', ctx: { v: 2, agree: 3, flow: 0, fng: 50, h4: 'with' }, ...o });
 const has = (st, c) => st.positions.some(p => p.coin === c), shut = (st, c) => st.closed.find(x => x.coin === c), row = (st, c) => st.matrix.find(r => r.coin === c);
+const cached = (o = {}) => { const e = { t: T0, chk: T0, vote: 'SHORT', score: -3, rsi: 40, notes: [], mom: -0.01, ...o }; return { '1H': e, '4H': e }; };   // both big charts already known
+const bar = (u, b, c) => u.searchParams.get('bar') === b && (!c || u.searchParams.get('instId') === c + '-USDT-SWAP'), names = l => l.map(p => p.coin);
 const trades = n => Array.from({ length: n }, (_, i) => `T${String(i).padStart(2, '0')}`);
 const F = C.FEE, SL = C.SLIP, basket = C.BASKET; C.BASKET = null;      // the basket has its own test (birim.mjs, motor.mjs)
 M = core(); { const st = freshState(); clock.now = T0 - HOUR; writeFileSync(FILE, JSON.stringify(st)); BASE = await runTick({ source: 'test' }); assert.equal(BASE.lastError, null); }
@@ -106,6 +109,26 @@ const tests = {
     near(await r(s => { s.positions = [own('ETH', { upnl: -40, entry: 100, qty: 0.01, qty0: 0.01 })]; }), 0.96, 'açık zarar', 1e-3); },
   'giriş: açık olan coine ikinci pozisyon yok': async () => { const st = await scene({ coins: { AAA: S() }, set: s => { s.positions = [own('AAA')]; } }); assert.equal(st.positions.length, 1); assert.equal(st.positions[0].entry, 100); },
 
+  'giriş: bilinen (çekirdek) coin de 1 milyon $ altındaysa işlem görmez': async () => { const go = async vol => { const st = await scene({ coins: { BTC: S({ vol }) }, set: s => { delete s.cache.BTC; } }); return [has(st, 'BTC'), row(st, 'BTC').reason]; }; const [no, why] = await go(996_000); assert.equal(no, false); assert.match(why, /^4\/4 grafik SHORT · günlük hacim düşük \(\$1\.00M < \$1M\)$/); assert.equal((await go(1_000_100))[0], true); },
+  'giriş: 15 dakikalık grafiği okunamayan coin beklenir, kontrol sürer': async () => { const st = await scene({ coins: { AAA: S(), BBB: S() }, fail: u => bar(u, '15m', 'AAA') }); assert.deepEqual(names(st.positions), ['BBB']); assert.equal(row(st, 'AAA').reason, '3/4 grafik SHORT · fiyat verisi eksik'); assert.equal(st.lastError, null); assert.deepEqual(names(st.lab.books.ctrl.positions), ['BBB']); assert.ok(!st.log.some(l => l.type === 'ERR')); assert.equal(st.scan.lost, 1); },
+  'grafikler: cevap vermeyen bir kez daha sorulur, 12\'den çoksa kesintidir ve sorulmaz': async () => {
+    const once = f => { const seen = new Set(); return u => { const k = u.searchParams.get('instId') + u.searchParams.get('bar'); return f(u) && !seen.has(k) && seen.add(k); }; }, asks = (b, c) => asked.filter(u => bar(u, b, c)).length;
+    let st = await scene({ coins: { AAA: S() }, fail: once(u => bar(u, '15m', 'AAA')) }); assert.equal(has(st, 'AAA'), true); assert.equal(st.scan.lost, 0); assert.equal(asks('15m', 'AAA'), 2);
+    st = await scene({ coins: { AAA: S() }, set: s => { delete s.cache.AAA; }, fail: once(u => bar(u, '4H', 'AAA')) }); assert.equal(has(st, 'AAA'), true); assert.equal(asks('4H', 'AAA'), 2); assert.equal(st.scan.scanned, 12);   // the 1H charts of the ten core coins, both of AAA
+    const many = Object.fromEntries(trades(13).map(c => [c, S()])), known = s => { for (const c of trades(13)) s.cache[c] = cached(); };
+    st = await scene({ coins: many, set: known, fail: once(u => bar(u, '15m') && /T(0\d|1[01])-/.test(u)) }); assert.equal(st.scan.lost, 0, '12 grafik'); st = await scene({ coins: many, set: known, fail: once(u => bar(u, '15m') && /T(0\d|1[012])-/.test(u)) }); assert.equal(st.scan.lost, 13, '13 grafik'); assert.equal(asks('15m', 'T00'), 1); },
+  'giriş: 12 para akışı sorgusu önce en çok grafiği uyan, sonra en güçlü sinyallere gider': async () => {
+    const few = Object.fromEntries(trades(13).map(c => [c, S({ votes: 'NSSS' })])), st = await scene({ coins: { ...few, Z1: S(), Z2: S() } }); assert.deepEqual(names(st.positions).sort(), [...trades(10), 'Z1', 'Z2']); assert.match(row(st, 'T12').reason, /sırada/);
+    const all = [...trades(13), 'ZZ'], by = await scene({ coins: Object.fromEntries(all.map(c => [c, S()])), set: s => { for (const c of all) s.cache[c] = cached({ score: c === 'ZZ' ? -4 : c === 'T05' ? -2 : -3 }); } }); assert.deepEqual(names(by.positions).sort(), [...trades(13).filter(c => c !== 'T05' && c !== 'T12'), 'ZZ']); },
+  'giriş: puan uyan grafik sayısı + para akışı; son yer puanı yükseğe': async () => { const go = async coins => { const st = await scene({ coins, set: s => { s.positions = trades(19).map(c => own(c, { qty: 0.01, qty0: 0.01 })); } }); return names(st.positions).find(c => Object.hasOwn(coins, c)); };
+    assert.equal(await go({ BUYUK: S({ votes: 'NSSS', vol: 9e6 }), DORT: S({ vol: 3e6 }) }), 'DORT'); assert.equal(await go({ DORT: S({ vol: 9e6 }), UC: S({ votes: 'NSSS', vol: 3e6, taker: 0.5, bin: 0.4 }) }), 'UC'); assert.equal(await go({ DORT: S({ vol: 9e6 }), UC: S({ votes: 'NSSS', vol: 3e6, taker: 0.5 }) }), 'DORT'); },
+  'haber: en çok 12 saatlik 60 başlık okunur, 25\'i gösterilir, önemlisi bir kez yazılır': async () => {
+    const quietNews = n => Array.from({ length: n }, (_, i) => [T0 - (i + 1) * 1000, `A quiet day number ${i}`]), go = async (feed, set) => scene({ feed, set }), big = 'XRP hacked, exploit';
+    let st = await go([[T0 - 12 * HOUR + 1000, big], ...quietNews(5)]); assert.equal(st.news.length, 6); assert.ok(row(st, 'XRP').news < 0); st = await go([[T0 - 12 * HOUR, big], ...quietNews(5)]); assert.equal(st.news.length, 5); assert.ok(row(st, 'XRP').news === 0);
+    st = await go([...quietNews(59), [T0 - HOUR, big]]); assert.ok(row(st, 'XRP').news < 0); assert.equal(st.news.length, 25); st = await go([...quietNews(60), [T0 - HOUR, big]]); assert.ok(row(st, 'XRP').news === 0);
+    const said = async (title, set) => (await go([[T0, title]], set)).log.filter(l => l.type === 'NEWS').map(l => l.coin + ' ' + l.msg); assert.deepEqual(await said(big), ['XRP -4 · ' + big]); assert.deepEqual(await said('XRP rally'), ['XRP +1.5 · XRP rally']); assert.deepEqual(await said('XRP gains'), []); assert.deepEqual(await said(big, s => { s.seenNews.push(big); }), []); assert.deepEqual(await said(big, s => { s.ticks = 0; }), []);
+    assert.match((await said('Hacked: big exchange loses 1 billion')).join(), /^MKT -/); },
+
   // ==== exits
   'çıkış: girişten önce açılan mum stopu çalıştırmaz, sonraki çalıştırır': async () => {
     const at = Math.floor(T0 / MIN) * MIN - 5 * MIN, go = (mark, o) => scene({ coins: { AAA: coin({ m1: t => (t === mark ? [103, 99.9] : [100.1, 99.9]) }) }, set: s => { s.positions = [own('AAA', { openedAt: at + 30e3, lastCheck: at + 30e3, ...o })]; } });
@@ -129,6 +152,23 @@ const tests = {
   'kesinti: 30 saat önceki kontrolden sonra kaçan stop zamanında bulunur (ana bot ve laboratuvar)': async () => {
     const hit = Math.floor((T0 - 26 * HOUR) / (5 * MIN)) * 5 * MIN, st = await scene({ coins: { AAA: coin({ m5: t => (t === hit ? [103, 99.9] : [100.1, 99.9]) }) }, set: s => { s.lastTick = s.lab.lastStep = T0 - 30 * HOUR; s.positions = [own('AAA', { openedAt: T0 - 31 * HOUR, lastCheck: T0 - 30 * HOUR })]; s.lab.books.ctrl.positions = [{ ...own('AAA', { openedAt: T0 - 31 * HOUR, lastCheck: T0 - 30 * HOUR }), rSum: 0, realized: 0 }]; } });
     assert.equal(shut(st, 'AAA')?.closedAt, hit + 5 * MIN); assert.equal(st.lab.books.ctrl.closed[0]?.closedAt, hit + 5 * MIN); assert.equal(st.lab.books.ctrl.positions.length, 0); },
+
+  // ==== the LONG side: switched off since Research 39, but it must be right on the day it is switched on again
+  'LONG açıkken: giriş, büyüklük ve engeller SHORT\'un aynası': async () => { C.NO_LONG = false; try {
+    const st = await scene({ coins: { AAA: L() } }), p = st.positions[0]; assert.equal(p?.dir, 'LONG', row(st, 'AAA')?.reason); near(p.entry, 100 * (1 + SL), 'giriş'); near(p.r * p.qty, 1000 * C.RISK, 'risk'); near(p.sl, p.entry - p.r, 'stop'); near(p.tp, p.entry + 3 * p.r, 'hedef'); near(st.equity, 1000 + p.qty * (100 - p.entry), 'sermaye', 1e-5); assert.deepEqual(st.audit.now, ['AAA: LONG açıldı'].slice(C.NO_LONG ? 0 : 1));
+    const go = async (o, x) => has(await scene({ coins: { ZEC: L(o) }, ...x }), 'ZEC'), said = t => go({}, { feed: [[T0, t]] }), mom = m => go({}, { set: s => { s.cache.ZEC = cached({ vote: 'LONG', score: 3, rsi: 60, mom: m }); } });
+    assert.deepEqual([await said('ZEC hacked'), await said('ZEC plunge'), await said('ZEC outflow'), await said('ZEC hits record high')], [false, false, true, true], 'haber'); assert.deepEqual([await mom(0.0001), await mom(0), await mom(-0.0001)], [true, false, false], '10 günlük gidiş');
+    assert.deepEqual([await go({ funding: 0.0001 }), await go({ funding: 0.000101 }), await go({ funding: -0.0004 })], [true, false, true], 'fonlama'); assert.deepEqual([await go({ taker: 0.919 }), await go({ taker: 1.2 }), await go({ bin: 0.449 }), await go({ oi: 0.31, chg: -1 }), await go({ oi: 0.31, chg: 1 })], [false, true, false, false, true], 'para akışı');
+    const eq = async (price, q) => (await scene({ coins: { AAA: L(), ETH: coin({ price }) }, set: s => { s.positions = [own('ETH', { dir: 'LONG', sl: 60, tp: 200, r: 40, qty: q, qty0: q, upnl: 0 })]; } })).equity; near(await eq(110, 1), 1010, 'açık kazanç', 1e-4); near(await eq(99, 1), 999, 'açık zarar', 1e-4);
+  } finally { C.NO_LONG = true; } },
+  'LONG çıkışları SHORT\'un aynası': async () => { C.NO_LONG = false; try {
+    const at = Math.floor(T0 / MIN) * MIN, up = (o = {}) => own('ZEC', { dir: 'LONG', sl: 98, tp: 106, ...o }), go = (f, o, x) => scene({ coins: { ZEC: coin({ price: 103, m1: t => f(Math.round((at - t) / MIN)), ...o }) }, set: s => { s.positions = [up()]; }, ...x }), half = 0.5 * 2 - 0.5 * 100 * F - 0.5 * 102 * C.MAKER_FEE;
+    let st = await go(i => (i === 5 ? [100.1, 97] : [100.1, 99.9])), px = 98 * (1 - SL); near(st.balance, 1000 + px - 100 - (100 + px) * F, 'stop'); st = await go(i => (i === 5 ? [102, 100.5] : [101.9, 100.5])); near(st.positions[0].qty, 0.5); near(st.positions[0].sl, 100.4); near(st.balance, 1000 + half, 'yarısı'); near(st.positions[0].upnl, 1.5, 'kalan', 1e-6);
+    st = await go(i => (i === 5 ? [104, 101] : i < 5 ? [103.5, 102.6] : [101.9, 100])); near(st.positions[0].sl, 102.5, 'iz 1.5 ATR'); st = await go(i => (i === 5 ? [107, 100] : [101.9, 100])); near(st.balance, 1000 + half + 0.5 * 6 - 0.5 * 100 * F - 0.5 * 106 * C.MAKER_FEE, 'hedef');
+    const calm = () => [100.1, 99.9], why = async (o, x) => shut(await go(calm, { price: 100, ...o }, x), 'ZEC')?.why, said = t => why({}, { feed: [[T0, t]] }); assert.deepEqual([await why({ votes: 'NNSS' }), await why({ votes: 'NSSS' }), await why({ votes: 'LLLL' })], [undefined, 'sinyal döndü · 3/4 grafik SHORT', undefined]);
+    assert.deepEqual([await said('ZEC slump outflow'), await said('ZEC outflow plunge'), await said('ZEC inflow record high')], [undefined, 'haber çıkışı · "ZEC outflow plunge"', undefined]);
+    const guard = async price => (await scene({ coins: { ZEC: coin({ price }) }, set: s => { s.positions = [up({ qty: 30, qty0: 30, sl: 80, r: 20, tp: 160 })]; s.gbReset = 0; s.sig = [[T0 - HOUR, 1000]]; } })).positions.length; assert.deepEqual([await guard(99.4), await guard(99.2)], [1, 0], 'koruma');
+  } finally { C.NO_LONG = true; } },
 
   // ==== the guard on the way back from a high
   'koruma: 24 saatlik zirveden hesabın %2.1\'i kadar düşünce hepsi kapanır': async () => {
@@ -157,11 +197,43 @@ const tests = {
   // ==== what the lab is given
   'laboratuvara giden sinyaller: LONG da, ana botun almadıkları da': async () => { const st = await scene({ coins: { LL: S({ votes: 'LLLL' }), SS: S({ taker: 0.5 }), COOL: S(), BAD: S({ taker: 2 }), THIN: S({ vol: 5e5 }), FUND: S({ funding: -0.0002 }) }, set: s => { s.cooldown.COOL = T0 + MIN; } }); assert.deepEqual(st.lab.books.ctrl.positions.map(p => p.coin + p.dir).sort(), ['COOLSHORT', 'LLLONG', 'SSSHORT']); assert.deepEqual(st.positions.map(p => p.coin), ['SS']); },
   'laboratuvar: ters sinyal, haber ve genişlik motordan doğru gelir': async () => { const st = await scene({ coins: { AAA: coin({ votes: 'NLLL' }), ZEC: coin(), B1: S(), B2: S() }, feed: [[T0, 'ZEC inflow record high']], set: s => { s.lab.books.ctrl.positions = ['AAA', 'ZEC', 'ETH'].map(c => ({ ...own(c), rSum: 0, realized: 0 })); } }); const b = st.lab.books.ctrl; assert.deepEqual(b.closed.map(c => c.coin + ' ' + c.why).sort(), ['AAA sinyal döndü', 'ZEC haber çıkışı']); near(st.lab.breadth.SHORT, 2 / 14, 'genişlik', 1e-6); near(st.lab.breadth.LONG, 1 / 14, 'genişlik', 1e-6); },
+  'laboratuvar: gidiş, grafik ve hacim şartı ana botun bakmadığı sinyallerde de aranır': async () => {
+    const mom = async m => names((await scene({ coins: { LL: L() }, set: s => { s.cache.LL = cached({ vote: 'LONG', score: 3, rsi: 60, mom: m }); } })).lab.books.ctrl.positions); assert.deepEqual([await mom(0.0001), await mom(0), await mom(-0.0001), await mom(null)], [['LL'], [], [], []]);
+    const cool = async m => names((await scene({ coins: { SS: S() }, set: s => { s.cooldown.SS = T0 + 1; s.cache.SS = cached({ mom: m }); } })).lab.books.ctrl.positions); assert.deepEqual([await cool(-0.0001), await cool(0), await cool(0.0001)], [['SS'], [], []]);
+    const thin = await scene({ coins: { LL: L({ vol: 999_000 }), BTC: L({ vol: 999_000 }), ETH: L() }, set: s => { delete s.cache.BTC; delete s.cache.ETH; } }); assert.deepEqual(names(thin.lab.books.ctrl.positions), ['ETH']); assert.equal(asked.filter(u => u.pathname.endsWith('/taker-volume')).length, 1, 'alınmayacak coin için sorgu'); },
+  'laboratuvar: ana botun kullanmadığı para akışı sorguları ona kalır, balina sorgusu en çok 6': async () => { const asks = p => asked.filter(u => u.pathname.endsWith(p)).length; await scene({ coins: Object.fromEntries(trades(18).map(c => [c, L()])) }); assert.equal(asks('/taker-volume'), 16); assert.equal(asks('/aggTrades'), 6);
+    await scene({ coins: { ...Object.fromEntries(trades(18).map(c => [c, L()])), SS: S(), S2: S() } }); assert.equal(asks('/taker-volume'), 16); assert.equal(asks('/aggTrades'), 8); },
+  'laboratuvar: uyan grafik sayısı, puan sırası ve hacim sırası doğru gider': async () => {
+    const o = { taker: 0.5, bin: 0.4, funding: 0.0006 }, lev = Object.fromEntries((await scene({ coins: { A4: S(o), A3: S({ votes: 'NSSS', ...o }), B4: S({ taker: 0.5, bin: 0.4 }) } })).lab.books.lev.positions.map(p => [p.coin, p.tier])); assert.deepEqual(lev, { A4: 'çok emin', B4: 'emin', A3: 'normal' });
+    const many = await scene({ coins: { S1: S({ vol: 2e6 }), S2: S({ vol: 3e6 }), S3: S({ vol: 4e6 }), S4: S({ vol: 5e6 }), S5: S({ vol: 6e6 }), S6: S({ vol: 1.5e6, taker: 0.5 }), S7: S({ vol: 2.5e6 }) } }); assert.deepEqual(names(many.lab.books.ctrl.positions), ['S6', 'S5', 'S4', 'S3', 'S2']);
+    // the 30 most traded coins: 29 others are larger than S30, S31 comes after it; dc60 takes its own signal, the breakout on the last closed 4-hour candle
+    const big = Object.fromEntries(trades(19).map(c => [c, coin({ vol: 9e6 })])), day4 = 4 * HOUR, last = Math.floor(T0 / day4) * day4 - day4, dc = { t: last, c: 100, s: 1, st: 1, atr: 1 };
+    const st = await scene({ coins: { ...core(), ...big, S31: S({ vol: 3e6 }), S30: S({ vol: 4e6 }) }, set: s => { for (const c of ['S30', 'S31']) s.cache[c] = cached({ t: last, dc }); s.cache.THIN = 1; } }); assert.deepEqual(names(st.lab.books.top30.positions), ['S30']); assert.deepEqual(names(st.lab.books.ctrl.positions), ['S30', 'S31']); assert.deepEqual(names(st.lab.books.dc60.positions), ['S30']); assert.equal(st.lab.books.dc60.positions[0].dir, 'LONG'); },
+  'laboratuvar: 12 saatten uzun aradan sonra stoplar eldeki 150 mumdan daha geriye aranır': async () => { const go = async h => { const hit = Math.floor((T0 - h * HOUR) / (5 * MIN)) * 5 * MIN, st = await scene({ coins: { AAA: coin({ m5: t => (t === hit ? [103, 99.9] : [100.1, 99.9]) }) }, set: s => { s.lab.lastStep = T0 - (h + 0.2) * HOUR; s.lab.books.ctrl.positions = [{ ...own('AAA', { openedAt: T0 - 31 * HOUR, lastCheck: T0 - (h + 0.2) * HOUR }), rSum: 0, realized: 0 }]; } }); return st.lab.books.ctrl.closed[0]?.closedAt === hit + 5 * MIN; }; for (const h of [3, 11.9, 12.4, 12.6, 20]) assert.ok(await go(h), `${h} saat önceki stop`); },
   // rounded before it is compared, a number moves its limit: the money flow, the guard's high and the R of closed trades were all once rounded (78, 79)
   'karar sayıları yuvarlanmadan saklanır': async () => {
     const o = { qty: 0.777, qty0: 0.777 }, st = await scene({ coins: { AAA: coin({ price: 99.98766 }), BBB: coin({ votes: 'LLLL' }), BTC: S({ vol: 1e3 }) }, set: s => { s.positions = [own('AAA', o), own('BBB', { ...o, r: 3.3, sl: 110 })]; s.day = null; delete s.cache.BTC; } });
     const won = 0.777 * (100 - 99.98766), eq = st.balance + won; near(st.positions[0].upnl, won, 'açık kazanç', 1e-4); near(st.sig.at(-1)[1], eq, 'zirve', 1e-7); near(st.day.eq, eq, 'gün başı', 1e-7); near(shut(st, 'BBB').R, -100 * SL / 3.3, 'R', 1e-4);
     near(st.lab.btcEr, 0.15 / 0.57, 'BTC gidişi', 1e-6); const x = st.cache.BTC['4H'].dc.st; assert.ok(Math.abs(x) > 0.4 && x !== +x.toFixed(3), `kırılımın yeri ${x}`); },
+  'panele giden sayılar: taranan grafikler, açık pozisyonun yüzdesi ve büyüklüğü': async () => {
+    const st = await scene({ coins: { AAA: S(), LOW: S({ vol: 5e5 }), LL: L(), NEW: coin({ price: 97, m1: () => [98.4, 97] }) }, set: s => { s.positions = [own('NEW', { be: true, partial: true, sl: 99.6 })]; s.universe.coins = [...CORE, 'AAA', 'LOW', 'LL', 'NEW']; } }), x = st.scan; assert.deepEqual([x.coins, x.liquid, x.aligned, x.alignedLiquid, x.deep, x.lost, x.fresh1, x.fresh4, st.stats.charts], [14, 13, 3, 2, 13, 0, 14, 14, 54]); assert.deepEqual(x.alignedList, [{ coin: 'AAA', dir: 'SHORT', vol: 5e6 }, { coin: 'LL', dir: 'LONG', vol: 5e6 }]);
+    const p = st.positions.find(q => q.coin === 'NEW'), n = st.positions.find(q => q.coin === 'AAA'); near(p.upnlPct, 3); near(p.upnl, 3 * p.qty, 'açık kazanç'); near(n.lev, n.notional / 1000, 'kaldıraç', 0.02); near(n.sizePct, n.notional / 10, 'pay', 0.01); assert.match(st.log.findLast(l => l.type === 'SCAN').msg, /^14 coin tarandı · 54\/54 grafik güncel · 3 coinde 1s\+4s aynı yön \(2 yeterli hacimli\) · 2 coinde 3\+\/4 uyum · Korku-Açgözlülük 50/); },
+  'grafikler: süre biterse önce açık pozisyon, sonra bilinen coinler, sonra hacmi büyük olanlar okunmuş olur': async () => { const was = C.SCAN_BUDGET_MS; try {
+    const go = async ms => { C.SCAN_BUDGET_MS = ms; const st = await scene({ coins: { ...Object.fromEntries(CORE.map((c, i) => [c, coin({ vol: 9e6 - i * 1e5 })])), POS: coin({ vol: 2e5 }), LOW: coin({ vol: 4e5 }), LOW2: coin({ vol: 6e5 }), BIG: coin({ vol: 5e7 }), MID: coin({ vol: 2e7 }) }, set: s => { s.cache = {}; s.positions = [own('POS')]; } }); return [asked.filter(u => bar(u, '4H')).map(u => u.searchParams.get('instId').replace('-USDT-SWAP', '')), st]; };
+    assert.deepEqual((await go(700))[0], ['POS', ...CORE.slice(0, 5)]); assert.deepEqual((await go(800))[0], ['POS', ...CORE, 'BIG']); const [all, st] = await go(150_000); assert.deepEqual(all, ['POS', ...CORE, 'BIG', 'MID', 'LOW2', 'LOW']); assert.equal(st.scan.scanned, 30);
+  } finally { C.SCAN_BUDGET_MS = was; } },
+  'hesaplar: 10 günlük gidiş, gidişin verimi, kırılım, para akışı puanı, kayıt bütçesi': async () => {
+    const k = (...c) => c.map((x, i) => ({ t: i, c: x, h: x + 1, l: x - 1 })), flat = (n, x = 100) => Array(n).fill(x);
+    near(momOf(k(...flat(1, 80), ...flat(59), 88)), 0.1, 'gidiş'); assert.equal(momOf(k(...flat(60))), null); assert.equal(momOf(null), null); near(momOf(k(7, 80, ...flat(59), 88)), 0.1, 'son 61 mum');
+    assert.equal(erOf(k(100, 110, 105), 2), 0.333333); assert.equal(erOf(k(5, 100, 110, 105), 2), 0.333333); assert.equal(erOf(k(100, 90, 80), 2), 1); assert.equal(erOf(k(100, 110), 2), null); assert.equal(erOf(k(...flat(121))), null); assert.equal(erOf(k(...flat(120))), null); assert.equal(erOf(k(...flat(120), 101)), 1); assert.equal(erOf(undefined), null);
+    const base = [...flat(14), 104, 96, 100], at = c => dcOf(k(...base, c), 3); assert.equal(dcOf(k(...base), 3), null, '18 mum gerekir'); assert.deepEqual([at(104).s, at(104.1).s, at(96).s, at(95.9).s, at(100).s], [0, 1, 0, -1, 0]); near(at(104).st, 0.5); near(at(96).st, -0.5); near(at(102).st, 0.25); assert.equal(at(102).t, 17); assert.equal(at(102).c, 102);
+    // the last 14 true ranges: ten quiet ones of 2, then 100→104 (105−100), 104→96 (104−95), 96→100 (101−96), 100→102 (103−100)
+    near(at(102).atr, (10 * 2 + 5 + 9 + 5 + 3) / 14, 'ATR'); const same = dcOf(k(...flat(17), 100.5), 3); near(same.st, 0.5, 'dar aralık'); assert.equal(same.s, 1); assert.equal(dcOf(k(...flat(74))), null); assert.equal(dcOf(k(...flat(75))).s, 0); assert.equal(dcOf(null), null);
+    const quietFlow = { taker: 1, oiChg: 0, binChg: 0, funding: 0, binBuy: 0.5 }, sc = o => ['LONG', 'SHORT'].map(d => { const r = flowScore({ ...quietFlow, ...o }, d); return [r.score, r.bin]; });
+    assert.deepEqual([sc({}), sc({ taker: 1.081 }), sc({ taker: 0.919 }), sc({ oiChg: 0.31, binChg: 0.1 }), sc({ oiChg: 0.31, binChg: -0.1 }), sc({ oiChg: -0.31, binChg: 0.1 }), sc({ oiChg: 0.3, binChg: 1 }), sc({ funding: 0.00051 }), sc({ funding: -0.00051 }), sc({ binBuy: 0.551 }), sc({ binBuy: 0.449 })].map(x => JSON.stringify(x).replaceAll('-0', '0')),
+      [[[0, 0], [0, 0]], [[1, 0], [-1, 0]], [[-1, 0], [1, 0]], [[1, 0], [-1, 0]], [[-1, 0], [1, 0]], [[0, 0], [0, 0]], [[0, 0], [0, 0]], [[-1, 0], [1, 0]], [[1, 0], [-1, 0]], [[1, 1], [-1, -1]], [[-1, -1], [1, 1]]].map(x => JSON.stringify(x)));
+    assert.deepEqual(flowScore({ taker: null, oiChg: 5, binChg: null, funding: null, binBuy: null }, 'LONG'), { score: 0, bin: 0, text: '' }); assert.equal(flowScore({ taker: 1.2, oiChg: 0.31, binChg: 1, funding: 0.0006, binBuy: 0.6 }, 'LONG').text, 'alış/satış oranı 1.20 · açık pozisyon +0.31% · fonlama 0.0600% · Binance alış 60%'); assert.equal(flowScore({ oiChg: -0.5, binChg: 1 }, 'LONG').text, 'açık pozisyon -0.50%');
+    const t = Date.UTC(2026, 11, 16, 12), left = writes => { const st = { writes }; return [writesLeft(st, t), st.writes]; }; assert.deepEqual(left(), [true, { m: '2026-12', n: 750 }]); assert.deepEqual(left({ m: '2026-11', n: 1400 }), [true, { m: '2026-12', n: 0 }]); assert.deepEqual(left({ m: '2026-12', n: 809 }), [true, { m: '2026-12', n: 809 }]); assert.deepEqual(left({ m: '2026-12', n: 810 }), [false, { m: '2026-12', n: 810 }]); },
   'sepet hatası kontrolü durdurmaz': async () => { C.BASKET = basket; try { const st = await scene({ coins: { AAA: S() }, fail: u => u.searchParams.get('bar') === '1Dutc' }); assert.ok(has(st, 'AAA')); assert.ok(st.log.some(l => /sepet: günlük mumlar eksik/.test(l.msg))); assert.equal(st.lastError, null); } finally { C.BASKET = null; } },
 };
 process.on('exit', () => rmSync(FILE, { force: true }));

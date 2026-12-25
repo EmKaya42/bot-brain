@@ -41,7 +41,7 @@ const cases = {
     ['denetim sorun buldu', st(s => { s.audit.now = ['BTC: stop yanlış yerde', 'x']; }), /^botun kendi denetimi: (BTC: stop yanlış yerde|x)$/],
   ]),
   'ana bot: ayarlar repodaki gibi mi': () => each([FULL], [
-    ...[['risk', 0.0035], ['maxOpen', 21], ['minAgree', 2], ['noLong', false], ['dayLoss', 0.02], ['gb', null], ['basket', null]].map(([k, v]) => [k, st(s => { s.config[k] = v; }), new RegExp(`canlı ayar ${k} repodakinden farklı`)]),
+    ...[['risk', 0.0035], ['maxOpen', 21], ['minAgree', 2], ['noLong', false], ['gb', null], ['basket', null]].map(([k, v]) => [k, st(s => { s.config[k] = v; }), new RegExp(`canlı ayar ${k} repodakinden farklı`)]),
     ['iz stop', st(s => { s.config.strat.trailAtr = 2; }), /canlı ayar strat/], ['korumanın eşiği', st(s => { s.config.gb.pct = 0.03; }), /canlı ayar gb/], ['alan yok', st(s => { delete s.config.risk; }), /canlı ayar risk .*undefined/],
     ['sırası başka', st(s => { s.config.strat = Object.fromEntries(Object.entries(s.config.strat).reverse()); }), null],
   ]),

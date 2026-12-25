@@ -56,6 +56,10 @@ const unit = s => rng(hash(s))();     // the same text always gives the same num
 export const CORE = ['BTC', 'ETH', 'SOL', 'XRP', 'BNB', 'DOGE', 'ADA', 'AVAX', 'LINK', 'SUI'];
 const BAR = { '1m': 1, '5m': 5, '15m': 15, '1H': 60, '4H': 240, '1Dutc': 1440 };
 
+// OKX answers only so many requests in 2 seconds (candles 40, each of these statistics 5 per address); what comes on top is refused
+const CAP = { '/market/candles': 40, '/rubik/stat/taker-volume': 5, '/rubik/stat/contracts/open-interest-volume': 5, '/rubik/stat/contracts/long-short-account-ratio': 5 };
+export const pace = () => ({ hits: {}, refused: {}, over(p) { const now = clock.now, l = (this.hits[p] ||= []); while (l.length && !(l[0] > now - 2000 && l[0] <= now)) l.shift(); if (l.length >= CAP[p]) { this.refused[p] = (this.refused[p] || 0) + 1; return true; } l.push(now); return false; } });
+
 export class Market {
   // coins: how many · days: length of the test after t0 · warm: minute candles before t0 · old: daily candles before those
   // for donusum.mjs · shift: the same market so many ms later · scale: coin → factor for its prices
@@ -65,7 +69,7 @@ export class Market {
     this.coins = [...CORE, ...Array.from({ length: Math.max(0, coins - CORE.length) }, (_, i) => 'ZZ' + String(i + 1).padStart(2, '0'))];
     this.gone = {};          // coin → time it left the exchange
     this.asked = {}; this.served = {};   // for the tests: when each chart was last asked for, and the money-flow answers that were given, per coin
-    this.calls = {}; this.failShare = 0; this.failR = rng(seed + 99);
+    this.calls = {}; this.pace = pace(); this.failShare = 0; this.failR = rng(seed + 99);
     this.p = {}; this.tfs = {}; this.seed = seed;
     const n = this.n, R = rng(seed), mk = new Float64Array(n);
     let mu = 0;
@@ -160,7 +164,7 @@ export class Market {
     if (this.failShare && this.failR() < this.failShare) { if (this.failR() < 0.5) throw new TypeError('fetch failed'); return res({}, this.failR() < 0.5 ? 500 : 429); }
     const ok = data => res({ code: '0', msg: '', data }), coin = (q.get('instId') || '').replace('-USDT-SWAP', '') || q.get('ccy'), note = (c, k, x) => { (this.served[c] ||= {})[k] = x; return x; };
     if (u.host === 'www.okx.com') {
-      const p = P.replace('/api/v5', '');
+      const p = P.replace('/api/v5', ''); if (this.pace.over(p)) return res({ code: '50011', msg: 'Too Many Requests', data: [] }, 429);
       const live = (this.listing || this.coins).filter(c => this.live(c));
       if (p === '/market/tickers') return ok(live.map(c => {
         const px = this.price(c), y = this.quote(c); if (y.last !== px) this.strays = (this.strays || 0) + 1;

@@ -527,11 +527,11 @@ function render() {
   $('r-conf').textContent = s.config.strat ? `${s.config.noLong ? 'sadece SHORT · ' : ''}${s.config.minAgree}/${s.config.tfs.length} uyum · 1s ve 4s aynı yön · önünde ${s.config.strat.roomR}R boşluk` : `sadece ${s.config.minAgree}/${s.config.tfs.length} uyumda açar`;
   $('s-conf').textContent = `${cands} coin`;
   $('r-risk').textContent = s.config.strat ? `%${+(s.config.risk * 100).toFixed(3)} risk · 1R’de yarısı kâr · iz süren stop · hedef ${s.config.strat.tpR}R${s.config.gb ? ` · koruma %${+(s.config.gb.pct * 100).toFixed(1)}` : ''}` : `%${+(s.config.risk * 100).toFixed(1)} risk · kâr al 2R · 1R’de başa baş`;
-  $('ag-size').title = s.config.gb ? `Koruma: sinyal işlemleri 24 saatlik zirvesinden hesabın %${+(s.config.gb.pct * 100).toFixed(1)}'i kadar geri verirse hepsini kapatır, ${s.config.gb.h} saat ${s.config.gb.risk ? 'daha küçük işlemlerle devam eder' : 'bekler'}. Stop, son dip/tepenin ötesine konur.` : '';
+  $('ag-size').title = s.config.gb ? `Koruma: sinyal işlemleri 24 saatlik zirvesinden hesabın %${+(s.config.gb.pct * 100).toFixed(1)}'i kadar geri verirse hepsini kapatır, ${s.config.gb.h} saat daha küçük işlemlerle devam eder. Stop, son dip/tepenin ötesine konur.` : '';
   $('s-risk').textContent = 'sermayenin %' + +(s.positions.reduce((a, p) => a + Math.max(0, (p.dir === 'LONG' ? 1 : -1) * (p.entry - p.sl) * p.qty), 0) / eq * 100).toFixed(2);   // lost if every stop is hit now
   $('s-open').textContent = nOpen; $('s-max').textContent = s.maxNow ?? s.config.maxOpen; $('s-fees').textContent = usd(s.stats.feesPaid || 0);
   if (s.learn) {
-    const Lr = s.learn, nr = Lr.rules.length + Lr.weak.length + (Lr.contraFlow ? 1 : 0);
+    const Lr = s.learn, nr = Lr.rules.length + Lr.weak.length;
     $('s-learn').textContent = `${Lr.lessons.length} ders · ${nr} kural`;
     $('s-learn2').textContent = `${Lr.reviewed} işlem${Lr.riskMult < 1 ? ' · risk %' + +(s.config.risk * Lr.riskMult * 100).toFixed(3) : ''}`;
     $('r-learn').textContent = Lr.lessons[0] ? Lr.lessons[0].text : 'hatalardan ders çıkarır';

@@ -48,7 +48,7 @@ function main(s, now, { ok, note, look }) {
   ok(s.audit?.t === s.lastTick, 'bot son kontrolde kendini denetlemedi');
   for (const x of s.audit?.now || []) ok(false, 'botun kendi denetimi: ' + x);
   // it runs with the settings of this repository
-  const want = { risk: C.RISK, maxOpen: C.MAX_OPEN, minAgree: C.MIN_AGREE, noLong: !!C.NO_LONG, dayLoss: C.DAY_LOSS, gb: C.GIVEBACK, strat: { ...C.STRAT, ...C.MAIN_S }, basket: C.BASKET ? { share: C.BASKET.share, n: C.BASKET.n, stop: C.BASKET.stop, flow: C.BASKET.flow || null } : null };
+  const want = { risk: C.RISK, maxOpen: C.MAX_OPEN, minAgree: C.MIN_AGREE, noLong: !!C.NO_LONG, gb: C.GIVEBACK, strat: { ...C.STRAT, ...C.MAIN_S }, basket: C.BASKET ? { share: C.BASKET.share, n: C.BASKET.n, stop: C.BASKET.stop, flow: C.BASKET.flow || null } : null };
   for (const [k, v] of Object.entries(want)) ok(same(s.config?.[k], v), `canlı ayar ${k} repodakinden farklı: ${JSON.stringify(s.config?.[k])}`);
   // money and positions
   const worth = s.balance + sum(s.positions, p => p.upnl || 0) + sum(held, ([, x]) => x.q * (x.m - x.e));
