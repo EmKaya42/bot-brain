@@ -27,7 +27,7 @@ const last = Math.max(...KS.BTC.map(x => x.t));
 for (let d = Date.parse(from); d <= last; d += DAY) {
   const now = globalThis.NOW = d + DAY + 6e5, prices = {};
   for (const c of coins) { const i = at[c].get(d); if (i != null) prices[c] = KS[c][i].c; }
-  const src = { daily: async c => { const i = at[c].get(d); return i == null ? [] : KS[c].slice(Math.max(0, i - 99), i + 1).map(({ b, s, ...x }) => x); }, taker: async c => { const v = V[c] || [], i = v.findIndex(x => x.t === d); return i < 0 ? [] : v.slice(Math.max(0, i - 18), i + 1); }, funding: async () => [] };
+  const src = { daily: async c => { const i = at[c].get(d); return i == null ? [] : KS[c].slice(Math.max(0, i - 99), i + 1).map(({ b, s, ...x }) => x); }, taker: async c => { const v = V[c] || [], i = v.findIndex(x => x.t === d); return i < 0 ? [] : v.slice(Math.max(0, i - 18), i + 1); }, funding: async () => [{ t: d + DAY, r: 0 }] };   // funding is not counted here; the step waits for the charge of midnight
   try { await basketStep(st, { now, prices, coins: Object.keys(prices), log: (t, c, m) => log.push(`${new Date(now).toISOString().slice(0, 10)} ${c} ${m}`), runJobs: async (js, fn) => { for (const j of js) await fn(j); }, src }); } catch (e) { bad.push(`${new Date(now).toISOString().slice(0, 10)} ${e.message}`); }
   days.push([d, st.balance + basketUpnl(st.basket, prices)]);
 }

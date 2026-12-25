@@ -1,5 +1,7 @@
 // Private scheduled check (Vercel Schedules, every 15 min on Hobby) — keeps the bot running 24/7
 // when nobody has the dashboard open. Stops and targets hit in between are found from 1m candles.
+// The free plan delivers every run late, this one always by the same 612 seconds (all runs from 18 to 25 Dec 2026): the minutes 6, 21, 36 and 51 in vercel.json therefore
+// come about 70 seconds after a quarter of an hour, when the exchange has closed its candles (Research 86). Another lateness in the log: move the minutes.
 // One log line per delivery, so a gap in checks can be traced to "not delivered", "delivered late" or "ran".
 import { handleSchedule } from '@vercel/schedules';
 import { runTick } from '../lib/engine.js';

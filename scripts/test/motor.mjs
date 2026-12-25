@@ -25,7 +25,7 @@ const days = +(process.argv[2] || 3), seed = +(process.argv[3] || 1), V = proces
 const lib = resolve(process.env.LIB || join(import.meta.dirname, '../../lib')), FILE = join(tmp, `botbrain-motor-${process.pid}.json`);
 const depo = process.env.DEPO === '1' ? await import('./depolama.mjs') : null, store = depo ? new depo.Storage() : null;
 if (!depo) { process.env.LOCAL_STORE = '1'; process.env.LOCAL_STORE_FILE = FILE; }
-const T0 = Date.parse((process.env.BAS || '2026-11-18') + 'T00:07Z'), realNow = Date.now.bind(Date), began = realNow();
+const T0 = Date.parse((process.env.BAS || '2026-11-18') + 'T00:01:13Z'), realNow = Date.now.bind(Date), began = realNow();
 const M = new Market({ t0: T0, coins: +(process.env.COINS || 40), days, seed });
 fakeTime(T0); globalThis.fetch = depo ? (u, i) => (store.owns(String(u)) ? store.fetch(u, i) : M.fetch(u, i)) : M.fetch;
 let { runTick } = depo ? {} : await import(pathToFileURL(join(lib, 'engine.js')).href);

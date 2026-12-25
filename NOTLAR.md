@@ -1802,3 +1802,59 @@ Kurallar `lib/news.js` içinde tek blokta, sırayla. `haber` testinde 105 gerçe
 **Kalıcı araç: `scripts/signals-live.mjs`.** Canlının son iki gününü indirir, testle oynatır, canlı ve test işlemlerini yan yana yazar (~2,5 dakika). İlk denemede iki kopyası aynı anda çalışıp birbirinin dosyasını boşalttı ve olmayan bir fark gösterdi; artık yalnız yeni bir klasöre yazıyor ve okuyamadığı veriyi söylüyor. Düzeltmeden sonraki çıktı: canlıda 3 giriş, üçü de aynı dakikada testte; yalnız testte CAP ve DGAI.
 
 Yayından önce canlı kaydın kopyasında gerçek fiyatlarla iki kontrol: hatasız, 288 coin, 664/664 ve 668/668 grafik, 42 ve 9 saniye; 39 test işi geçti.
+
+## Ücretsiz planın bütün aylık sınırları (25 Ara, 15:30–16:45 UTC) → açık bırakılan sayfalar botu durdurabilirdi, düzeltildi
+**Soru.** Bugüne kadar yalnız depolama sınırlarını hesaplamıştım (yazma, okuma). Vercel'in ücretsiz planında başka aylık sınırlar da var: 4 saat işlemci, 10 GB sunucudan çıkan veri, 360 GB-saat bellek, 1 milyon çağrı, ortak bellekte 1 milyon okuma ve 200 bin yazma birimi. Biri aşılırsa bütün site, yani bot da, haftalarca durdurulabilir. Neresindeyiz?
+
+**Ölçüm** (Vercel'in kendi sayaçları, 15:36–16:20 UTC):
+
+| istek | işlemci | süre | sunucudan çıkan |
+|---|---|---|---|
+| botun kontrolü (çeyrek saatte) | 1,1–1,4 sn | 16 sn | 73 B |
+| botun kontrolü (tam saatte, bütün grafikler) | 3,0 sn | 49 sn | 73 B |
+| hisse kontrolü | 1,7 sn | 7 sn | 73 B |
+| ana panelin verisi | 0,04–0,14 sn (ort. ~0,06) | 0,06–0,45 sn | 53 KB |
+| borsa panelinin verisi | 0,12 sn | 0,5 sn | 103 KB |
+
+Ayda: botun kendisi ~1,5 işlemci saati (hisseyle birlikte), bellek 360'ın ~40'ı, ortak bellek yazması 200 binin 40–70 bini, depolama 10.000 okumanın ~2.900'ü. **Ama açık bırakılan tek bir ana panel** her 20 saniyede bir soruyordu, ayda 129.600 istek: ~2,2 işlemci saati, 6,9 GB, ~1 milyon bellek okuması. Botla birlikte 4 saatin 3,7'si; ikinci bir açık panel (telefon + bilgisayar) sınırı aşardı.
+
+**Düzeltme.** Kayıt yalnız kontrolden kontrole değişir. Cevap artık bir sonraki kontrolün beklendiği ana kadar Vercel'in dağıtım ağında saklanıyor (`s-maxage`, 15 sn – 15 dk; hata hiç saklanmaz), sayfa da o ana kadar 5 dakikada bir, sonra 20 saniyede bir soruyor. Ana panel saatte 181 yerine ~21 kez soruyor, sunucu ~13'ünü hesaplıyor: ayda ~0,16 işlemci saati, ~0,5 GB. Bütün sayfalar bir cihazda ay boyu açık kalsa botla birlikte ~3 saat eder. Pump sayfası 12 saat kimse dokunmazsa durur ve ayda en çok 20.000 tur atar. Botun harcadığı işlemci süresi kayıtta sayılıyor (`st.use`); `saglik.mjs` ay sonu tahmini 2,2 saati geçince not, 3 saati geçince sorun yazar.
+
+**Doğrulama.** Eski kodla yeni testler kırmızı (saatte 181/181 hesaplanan istek), yeni kodla yeşil; bilerek konan 30 bozukluğun 30'u yakalandı; sayfalar gerçek tarayıcıda uydurma bir saat açık bırakıldı (13, 13 ve 5 istek). Canlıda ilk kontrol (16:40) hatasız, 1,5 sn işlemci (Vercel'in sayacı 1,1: benim sayacım biraz fazla sayar, yani tahmin güvenli tarafta); saklanan cevap ikinci sorguda aynı kaydı verdi.
+
+**Yanıldığım yerler.** Tek bir ölçümden (0,1 sn) "ayda 3,6 saat, tek açık telefon bile yeter" demiştim; ortalama 0,06, doğrusu ~2,2 saat. Grafik testi bugüne kadar bir hata sayesinde yeşildi: sayfa, dört saatlik uykudan sonra yeni mumu uykudan önceki fiyatla çiziyordu; istekler seyrekleşince test kırmızı oldu ve hata ortaya çıktı.
+
+**Ölçmek için:** Vercel MCP `query_observability_metrics` (`vercel.function_invocation.function_cpu_time_ms`, `requestPath`'e göre; yalnız son 30 dakika, `bucketSeconds` kullanma).
+
+## Laboratuvar gerçekten ana botun kurallarını mı deniyor? (25 Ara) → evet, artık bir test bunu koruyor
+Ana bota geçecek kuralı laboratuvar seçiyor. Defterler ana bottan farklı davranıyorsa karar da yanlış olur.
+- **Gerçek veride:** `short5` (sadece SHORT, 5 × %1) yeni kurallardan beri ana botla aynı 8 işlemi, 8'ini de aynı dakikada açtı (FET, ZRO, CASHCAT, EDEN, UP, NIGHT, DNA, MEGA).
+- **LONG'lu ikiz `w20`:** aynı sürede BTC +%6, ortanca coin +%6 yükseldi, ama LONG da açan defter 1.000'den 960,6 $'a indi (64 kapanan işlem; son 8 kapananın 8'i LONG stopu), ana bot 960,7'den 962,3'e geldi. Yükselen piyasada bile bu LONG sinyalleri kaybettirdi. Örnek küçük; karar 30 kapanan işlemde.
+- **İkiz defter testi (`eslik`):** ana botun ayarlarıyla kurulan bir deneme defteri aynı uydurma piyasada ana motorun yanında çalışıyor; aynı coin, yön, dakika, çıkış türü, R (±0,2; stoplara daha kaba mumla bakıyor) ve aynı büyüklük bekleniyor. 18 ayrı piyasada bakiyeler %0,1'in içinde aynı. Laboratuvara bilerek konan 11 hatanın 11'i yakalanıyor (7'sini bu test, 4'ünü `birim`).
+- Bir bozukluk ("iki tam stoptan sonra yarım büyüklük yok") önce yakalanmadı: seçtiğim piyasalarda yarıya inen hiç işlem yoktu. Artık test, denenen olayın en az kaç kez geçtiğini de sayıyor.
+
+**Gerçek alış-satış farkı (24 Ara 22:27 – 25 Ara 05:52, 2 dakikada bir, 222 ölçüm):** botun sinyalle işlem yaptığı coinlerde yarı fark büyüklükle ağırlıklı 2,1 bp (ortanca 1,4; en geniş UP 10,6 ve WET 5,5), sepetteki coinlerde 1,4 bp (ortanca 0,9; en geniş NES 14,0), en büyük 150 coinde 1,5 bp. Bot her alış ve satışta 3 bp sayıyor: sanal sonuç masraf yüzünden iyimser değil.
+
+## Araştırma 86: kontrol mum kapanır kapanmaz gelse (25 Ara) → saat kaydırıldı, etkisi küçük ve kanıtlanmış değil
+**Soru** (kullanıcının "Vercel yerine benim PC'yi kullansan istediğin performansı verir mi" sorusundan doğdu). Bot 15 dakikada bir bakıyor ve her bakış 15–50 saniye sürüyor: daha hızlı bilgisayar aynı kararları verir. PC kapanınca, uyuyunca ya da internet gidince bot durur, panel de telefondan görünmez; onun için PC yalnız yedek olarak düşünülür. PC'nin tek üstünlüğü dakiklik olurdu: kontrol, okuduğu mumlar kapandıktan 10 dakika sonra geliyordu (ücretsiz plan her çağrıyı geciktiriyor, bizimkini 18 Ara'dan beri hep 612–613 saniye). Bu gecikme kazanç götürüyor mu, PC olmadan yalnız saat ayarıyla kalkar mı?
+
+**Kural sonuçtan önce yazıldı.** Kaydırmak masraf ve risk eklemez, canlıyı testlerin varsaydığı ana yaklaştırır; onun için ispat yükü ters: 10 dakika beklemek açıkça daha iyiyse (t < −1) dokunma, değilse teknik şartlar tutunca kaydır.
+
+**Geçmişte 17.631 SHORT girişi** (her biri bir kez; + = fiyat bu arada SHORT yönünde gitti, geç giren daha kötü fiyat alır; bp, t günlere göre):
+
+| girişten sonra | 5 dk | 10 dk | 15 dk | 20 dk | 30 dk | 60 dk | 120 dk |
+|---|---|---|---|---|---|---|---|
+| hepsi | +1,0 | **+5,9 (t 1,2)** | +4,4 (1,5) | +0,6 | −0,4 | −3,5 | −7,8 |
+| piyasanın hareketi çıkarılınca | +0,2 | +1,4 (1,2) | +1,7 (1,4) | +1,6 | +0,3 | +0,7 | +0,2 |
+
+10 dakikadaki fark üç bağımsız grupta da aynı yönde (eski 36 dönem +5,8, hiç bakılmamış 2020 +6,7, 150 coinlik setlerin öteki işlemleri +5,6), ama hiçbirinde kesin değil. En iyi ihtimalle 55 günde ~1 puan (~10 $). Araştırma 78'deki bütün hesap ölçümü de aynı yönü gösteriyordu (+2,9 → +1,6, t −1,5).
+
+**Teknik ölçüm.** Borsa biten mumu ne zaman "kapandı" diye işaretliyor?
+- 17:00 UTC (tam saat; 17 coin, en büyüklerden en küçüklere): 15 dakikalık ve 1 saatlik mumların 34'ünün 34'ü en geç 5,9 saniyede işaretli (ortanca 1,8 ve 3,9), işaretlendikten sonra hiçbiri değişmedi. Son beş dakikanın alıcı/satıcı satırı 0,1 saniyede hazır.
+- 17:15 UTC (çeyrek saat, aynı 17 coin): 5 ve 15 dakikalık mumların 34'ünün 34'ü en geç 6,0 saniyede işaretli (ortanca 3,9 ve 1,9), sonra değişen yok.
+- Kapanıştan 72 saniye sonra başlayan prova (canlı kaydın kopyası, gerçek veri): 288 coinin 288'inde yeni saatlik mum, 662/662 grafik güncel, 48 ve 14 saniye, hata yok.
+- Sepet günlük satırları gününün damgasıyla arıyor ve satır mumun hacminin en az %90'ını taşımıyorsa bir sonraki kontrole bırakıyor: gece yarısından 1 dakika sonra da güvenli.
+
+**Kaydırmanın yan etkisi, yayından önce bulundu.** Sepet, tuttuğu coinlerin fonlama ödemelerini günün ilk kontrolünde topluyor ve sonraki toplamayı o andan başlatıyor. Bütün coinler (288'in 288'i, bugün bakıldı) gece yarısı da ödeme yapıyor. Kontrol 00:10'da değil 00:01'de gelince o ödeme borsanın listesine daha girmemiş olabilir ve bir daha hiç yazılmazdı. Artık gece yarısının ödemesi listede yoksa sepet bir sonraki kontrolü bekliyor (en çok 06:00'ya kadar; coinlerin onda birine kadar eksik önemsiz). Eski kodla yeni test kırmızı; iki yıllık gerçek veride (721 gün, 23.656 işlem) eski ve yeni kodun günlük hesabı bire bir aynı.
+
+**Yapılan.** `vercel.json`: `*/15` yerine 6, 21, 36 ve 51. dakikalar; 612 saniyelik gecikmeyle kontrol kapanıştan ~70 saniye sonra gelir. `saglik.mjs` kontroller kapanıştan 8 dakikadan geç gelmeye başlarsa haber verir (gecikme değişmiş demektir: günlükteki "… late" sayısına bakıp dakikaları kaydır). `signals-live.mjs` gecikmeyi canlı kayıttan okuyup testi aynı dakikada oynatıyor. Uzun benzetimlerin kontrolleri de artık kapanıştan 73 saniye sonra (önce 7 dakikaydı): 5 benzetim, 0 hata.

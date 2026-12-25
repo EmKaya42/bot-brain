@@ -406,7 +406,7 @@ function run(S, { from, to }) {
     const last = trades.slice(-2);
     return last.length === 2 && last.every(t => t.R <= -0.8) ? R0 / 2 : R0;
   };
-  const late = (S.late || 0) * 6e4;   // Research 78: the same decisions so many minutes after the candles closed, at the prices of that moment (live: about 10)
+  const late = (S.late || 0) * 6e4;   // Research 78: the same decisions so many minutes after the candles closed, at the prices of that moment (live: about 1, until 25 Dec 2026 10)
   for (let T0 = from; T0 + late <= to; T0 += TFMS['15m']) {
     const T = T0 + late; globalThis.NOW = T;   // the simulated clock: scripts/test/saat.mjs checks that nothing is read before it could be known
     // 1. walk the 5m (WALK) candles since the last check
@@ -961,9 +961,9 @@ function run(S, { from, to }) {
   }
   // the signal side of the live bot with the numbers of lib/config.js (canliN: without money flow): scripts/test/eslik.mjs compares its trades with the real engine's
   for (const [k, pre] of [['canli', 'Pq'], ['canliN', 'Nq']]) V[k] = { ...V[`${pre}s20`], ...C.MAIN_S, risk: C.RISK, maxOpen: C.MAX_OPEN, eqFilter: C.EQ_FILTER, noLong: !!C.NO_LONG, gb: C.GIVEBACK ? { ...C.GIVEBACK, own: true } : undefined };
-  // … and the way its checks really run, for its own days (scripts/signals-live.mjs): ten minutes after the candles closed, at most 12 money-flow lookups, coins from $1M
+  // … and the way its checks really run, for its own days (scripts/signals-live.mjs): LATE minutes after the candles closed (0, 5, 10), at most 12 money-flow lookups, coins from $1M
   // a day; 5: with OKX's rows of five minutes
-  for (const k of ['canli', 'canliN']) V[`${k}L`] = { ...V[k], late: 10, sel: { max: 12 }, vol: { min: C.MIN_VOL_USD } };
+  for (const k of ['canli', 'canliN']) V[`${k}L`] = { ...V[k], late: +(process.env.LATE || 0), sel: { max: 12 }, vol: { min: C.MIN_VOL_USD } };
   V.canliL5 = { ...V.canliL, flow: { ...V.canliL.flow, m: 5 } };
   V.NXq = { ...V.Nq, brSkip: [0.05, 0.2] }; V.NXq4 = { ...V.Nq, brSkip: [0.04, 0.2] }; V.NXq25 = { ...V.Nq, brSkip: [0.05, 0.25] }; V.NXq15 = { ...V.Nq, brSkip: [0.05, 0.15] };
   Object.assign(VARIANTS, V);

@@ -45,6 +45,7 @@ function main(s, now, { ok, note, look }) {
   const late = Math.round((now - s.lastTick) / MIN), held = Object.entries(s.basket?.pos || {});
   ok(late <= 35, `bot ${late} dakikadır kontrol yapmadı (son ${at(s.lastTick)} UTC)`);
   ok(s.lastError === null, `son kontrolde hata: ${s.lastError}`);
+  const behind = Math.floor(s.lastTick % (15 * MIN) / MIN); if (behind > 8) note(`kontroller mum kapanışından ${behind} dakika sonra geliyor (beklenen 1): vercel.json'daki dakikaları kaydır`);   // Research 86
   ok(s.audit?.t === s.lastTick, 'bot son kontrolde kendini denetlemedi');
   for (const x of s.audit?.now || []) ok(false, 'botun kendi denetimi: ' + x);
   // it runs with the settings of this repository

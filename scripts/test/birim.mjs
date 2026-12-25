@@ -52,7 +52,7 @@ const account = () => ({ balance: 1000, positions: [], stats: { feesPaid: 0 } })
 const lastPx = K => Object.fromEntries(Object.entries(K).map(([c, k]) => [c, k[k.length - 1].c]));
 async function bstep(st, K, o = {}) {
   const said = [], asked = [], flows = [], prices = o.prices || lastPx(K), shy = (list, seen, c) => { if (list?.includes(c) && seen.filter(x => x === c).length === 1) throw new Error('ilk seferde okunamadı'); };
-  const src = { daily: async c => { asked.push(c); shy(o.onceDaily, asked, c); if (!K[c] || o.noCandles?.includes(c)) throw new Error('okunamadı'); return (o.oldCandles?.includes(c) ? K[c].slice(0, -1) : K[c]).map(({ b, s, ...x }) => x); }, taker: async c => { flows.push(c); shy(o.onceTaker, flows, c); if (o.noTaker?.includes(c)) throw new Error('okunamadı'); return K[c].map(x => ({ t: x.t, b: x.b, s: x.s })).slice(-20).map(x => (o.taker ? o.taker(c, x) : x)).filter(Boolean); }, funding: async (c, since) => (o.funding || []).filter(f => f.t > since && (!f.c || f.c === c)) };
+  const src = { daily: async c => { asked.push(c); shy(o.onceDaily, asked, c); if (!K[c] || o.noCandles?.includes(c)) throw new Error('okunamadı'); return (o.oldCandles?.includes(c) ? K[c].slice(0, -1) : K[c]).map(({ b, s, ...x }) => x); }, taker: async c => { flows.push(c); shy(o.onceTaker, flows, c); if (o.noTaker?.includes(c)) throw new Error('okunamadı'); return K[c].map(x => ({ t: x.t, b: x.b, s: x.s })).slice(-20).map(x => (o.taker ? o.taker(c, x) : x)).filter(Boolean); }, funding: async (c, since) => { if (o.noFunding?.includes(c)) throw new Error('okunamadı'); return [...(o.funding || []), ...(o.unpaid?.includes(c) ? [] : [{ t: Math.floor(clock.now / DAY) * DAY, r: 0 }])].filter(f => f.t > since && (!f.c || f.c === c)); } };
   const done = await basketStep(st, { now: clock.now, prices, coins: Object.keys(K), log: (t, c, m) => said.push([c, m]), runJobs: async (l, f) => { if (o.jobs != null && o.jobs-- <= 0) return false; await Promise.all(l.map(f)); return true; }, src });
   return { done, said, asked, flows, prices };
 }
@@ -272,6 +272,21 @@ const tests = {
     assert.equal(st2.basket.fundT, clock.now); near(st2.basket.net - free.basket.net, want, 'sonuç', 0.001);
     const one = Object.entries(pos0).find(([, x]) => x.q > 0)[0], st3 = structuredClone(st); await bstep(st3, K, { prices: px, funding: pay.slice(1, 2).map(f => ({ ...f, c: one })) }); near(st3.basket.fund, -pos0[one].q * px[one] * 0.001, 'LONG öder'); assert.ok(st3.basket.fund < 0);
     next(K); clock.now = T0 + 39 * HOUR; const f0 = st2.basket.fund; await bstep(st2, K, { prices: px, funding: pay }); near(st2.basket.fund, f0, 'ikinci kez sayıldı'); },
+  'fonlama: gece yarısının ödemesi borsanın listesinde yoksa sepet bekler (en çok 06:00\'ya kadar, onda bire kadar eksik önemsiz); hiçbir ödeme kaybolmaz': async () => {
+    const { st, K, px } = await opened(), held = Object.keys(st.basket.pos), night = DAY0 + 2 * DAY, one = night + MIN, six = night + 6 * HOUR, few = Math.floor(held.length * 0.1), pay = [{ t: night - 4 * HOUR, r: 0.0005 }, { t: night, r: 0.001 }]; nextDay(K); assert.ok(few >= 1);
+    const want = -held.reduce((a, c) => a + st.basket.pos[c].q * px[c] * 0.0015, 0), copy = () => structuredClone(st), day = async (at, o, s = copy()) => { clock.now = at; await bstep(s, K, { prices: px, ...o }); return s; };
+    const early = { funding: pay.slice(0, 1), unpaid: held }, late = { funding: pay };                                       // a minute after midnight the newest charge is not listed yet
+    const a = copy(), was = structuredClone(a); await assert.rejects(day(one, early, a), new RegExp(`fonlama ödemesi daha listede yok \\(${held.length}/${held.length} coin\\), sonraki kontrolde yeniden denenecek`));
+    assert.deepEqual([a.balance, a.basket.fund, a.basket.fundT, a.basket.day, a.basket.trades], [was.balance, was.basket.fund, was.basket.fundT, was.basket.day, was.basket.trades], 'beklerken hiçbir şey yazılmaz');
+    await day(one + 15 * MIN, late, a); near(a.basket.fund, want, 'iki ödeme de bir kez', 1e-9); assert.equal(a.basket.day, night - DAY);
+    near((await day(one, late)).basket.fund, want, 'liste hazırsa beklenmez', 1e-9);
+    for (const how of ['unpaid', 'noFunding']) {                                                                              // not listed, or no answer at all
+      await assert.rejects(day(one, { ...late, [how]: held.slice(0, few + 1), ...(how === 'unpaid' ? { funding: pay.slice(0, 1) } : {}) }), /fonlama ödemesi daha listede yok/, `${how} ${few + 1}`);
+      assert.equal((await day(one, { funding: pay.slice(0, 1), [how]: held.slice(0, few) })).basket.day, night - DAY, `${how} ${few}`);
+      await assert.rejects(day(six - 1, { funding: pay.slice(0, 1), [how]: held }), /daha listede yok/, `${how} 05:59`); assert.equal((await day(six, { funding: pay.slice(0, 1), [how]: held })).basket.day, night - DAY, `${how} 06:00`);
+    }
+    const fresh = copy(); fresh.basket.fundT = night; assert.equal((await day(one, early, fresh)).basket.day, night - DAY, 'gece yarısı zaten sayıldıysa beklenmez');
+    const later = copy(); for (const x of Object.values(later.basket.pos)) x.o = night + 1; assert.equal((await day(one, early, later)).basket.day, night - DAY, 'gece yarısından sonra açılana ödeme beklenmez'); },
   'süre biterse sepete hiç dokunulmaz ve hiçbir şey yazılmaz; sonraki kontrol tamamını yapar': async () => {
     const { st, K, px } = await opened(), pay = [{ t: T0 + 6 * HOUR, r: 0.001 }]; nextDay(K, i => 1 + (i % 7 - 3) / 100); clock.now = T0 + 15 * HOUR; const prices = lastPx(K), whole = structuredClone(st); await bstep(whole, K, { prices, funding: pay }); assert.ok(whole.basket.fund && whole.basket.trades > st.basket.trades);
     for (const jobs of [0, 1, 2, 3, 4]) {

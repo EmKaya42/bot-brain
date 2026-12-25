@@ -39,7 +39,7 @@ const flow = async c => {
   const oi5 = (await get('contracts/open-interest-volume?')).map(r => ({ t: +r[0], oi: +r[1] })).sort((a, b) => a.t - b.t);
   return { taker: [], oi: [], bin: spot[c] || [], tk5: [...tk.values()].sort((a, b) => a.t - b.t), oi5 };
 };
-const to = own.BTC.at(-1).t + M15, env = { ...process.env, DAYS: String((to - from) / 864e5), NOHALF: '1', BARS: '149', DUMP: 'canliL5', DUMPTO: join(D, 'islemler.json'), BEFORE: join(D, 'once.json') }, known = new Set(), none = []; let test;
+const to = own.BTC.at(-1).t + M15, env = { ...process.env, DAYS: String((to - from) / 864e5), LATE: String(Math.floor(s.lastTick % M15 / 3e5) * 5), NOHALF: '1', BARS: '149', DUMP: 'canliL5', DUMPTO: join(D, 'islemler.json'), BEFORE: join(D, 'once.json') }, known = new Set(), none = []; let test;
 fs.writeFileSync(env.BEFORE, JSON.stringify(all.filter(p => p.openedAt < from).map(p => ({ coin: p.coin, dir: p.dir, R: p.R || 0, t: p.closedAt || 1e15 })).sort((a, b) => a.t - b.t)));
 for (const c of coins) save(c, 'flow', { taker: [], oi: [], bin: spot[c] || [], tk5: [], oi5: [] });
 for (;;) {

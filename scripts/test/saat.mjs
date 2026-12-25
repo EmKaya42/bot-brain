@@ -60,7 +60,7 @@ function go([script, args, env], watcher = true) {
   return { out, reads: m ? +m[1] : null, early: m ? +m[2] : null, where: m ? out.slice(m.index).split('\n').slice(1, 6).join('\n') : '' };
 }
 const TESTS = {   // name → [script, arguments, environment]; p = the folder of the data: a or b
-  sinyal: (v, p) => ['scripts/backtest.mjs', [join(W, p, 'mum'), ...v], { FNG: join(W, p, 'fng.json'), DAYS: String(DAYS), NOHALF: '1' }],
+  sinyal: (v, p) => ['scripts/backtest.mjs', [join(W, p, 'mum'), ...v], { FNG: join(W, p, 'fng.json'), DAYS: String(DAYS), NOHALF: '1', LATE: '10' }],
   trend: (v, p) => ['scripts/trend-backtest.mjs', [join(W, p, 'mum'), String(DAYS), '0', ...v], {}],
   hisse: (v, p) => ['scripts/stock-backtest.mjs', [join(W, p, 'hisse'), 'us', ...v], { YEARS: '2' }],
   sepet: (v, p) => ['scripts/basket-test.mjs', [join(W, p, 'gun'), '', new Date(T0 - 45 * DAY).toISOString().slice(0, 10)], { TAKER: join(W, p, 'alici') }],
@@ -127,7 +127,7 @@ const cases = {
   },
   'trend testi: hiçbir ayar geleceği okumuyor': () => clean('trend', TREND),
   'hisse testi: hiçbir ayar geleceği okumuyor': () => clean('hisse', STOCK),
-  'sepet testi: gün bitmeden okunmuyor': () => { const r = clean('sepet'); if (!/işlem [1-9]/.test(r.out)) throw new Error('sepet hiç işlem yapmadı:\n' + r.out.slice(0, 800)); },
+  'sepet testi: gün bitmeden okunmuyor': () => { const r = clean('sepet'); if (!/işlem [1-9]/.test(r.out)) throw new Error('sepet hiç işlem yapmadı:\n' + r.out.slice(0, 800)); if (!/atlanan gün: 0\b/.test(r.out)) throw new Error('sepet her gün ayarlanmadı:\n' + r.out.slice(-600)); },
   'sinyal testi: gelecek değişince geçmiş aynı': () => steady('sinyal', PICK, 30 * PICK.length),
   'trend testi: gelecek değişince geçmiş aynı': () => steady('trend', TREND, 30 * TREND.length),
   'sepet testi: gelecek değişince geçmiş aynı': () => steady('sepet'),

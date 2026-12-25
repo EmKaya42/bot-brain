@@ -200,7 +200,7 @@ T['site cevapları: kayıt değişemeyeceği sürece saklanır, hata hiç saklan
   const bad = await get(GET, '{bozuk'); assert.equal(bad.status, 500); assert.equal(bad.headers.get('cache-control'), 'no-store'); assert.ok((await bad.json()).error);
   const stocks = await site('stocks.js'), b = read('borsa_son').state; for (const m of Object.values(b.markets)) m.cnews = {};
   const r = await get(stocks, b); assert.equal(r.status, 200); assert.equal(maxAge(r), 300); assert.equal((await get(stocks, '{bozuk')).headers.get('cache-control'), 'no-store');
-  assert.equal(JSON.parse(readFileSync(join(ROOT, 'vercel.json'), 'utf8')).schedules['bot-check'].schedule, '*/15 * * * *', 'kontrol saatleri değişti: lib/config.js EVERY_MS ve sayfalardaki 15 dakika da değişmeli');
+  assert.equal(JSON.parse(readFileSync(join(ROOT, 'vercel.json'), 'utf8')).schedules['bot-check'].schedule, '6,21,36,51 * * * *', 'kontrol saatleri değişti: 15 dakikada bir değilse lib/config.js EVERY_MS ve sayfalar da değişmeli; dakikalar api/cron.js başındaki nota göre');
 };
 T['açık kalan sayfa sunucuyu boşuna çağırmaz, yeni kontrolü yine hemen gösterir'] = async () => {
   const GET = await site('state.js'), { now, state } = read('ana_son'), MIN = 60e3, H = 3600e3, time = t => new Date(t).toLocaleTimeString('tr-TR', { hour12: false }), tm = t => new Date(t).toLocaleString('tr-TR', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' });
