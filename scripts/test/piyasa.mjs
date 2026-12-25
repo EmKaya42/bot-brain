@@ -57,7 +57,7 @@ export const CORE = ['BTC', 'ETH', 'SOL', 'XRP', 'BNB', 'DOGE', 'ADA', 'AVAX', '
 const BAR = { '1m': 1, '5m': 5, '15m': 15, '1H': 60, '4H': 240, '1Dutc': 1440 };
 
 // OKX answers only so many requests in 2 seconds (candles 40, each of these statistics 5 per address); what comes on top is refused
-const CAP = { '/market/candles': 40, '/rubik/stat/taker-volume': 5, '/rubik/stat/contracts/open-interest-volume': 5, '/rubik/stat/contracts/long-short-account-ratio': 5 };
+const CAP = { '/market/candles': 40, '/rubik/stat/taker-volume': 5, '/rubik/stat/contracts/open-interest-volume': 5 };
 export const pace = () => ({ hits: {}, refused: {}, over(p) { const now = clock.now, l = (this.hits[p] ||= []); while (l.length && !(l[0] > now - 2000 && l[0] <= now)) l.shift(); if (l.length >= CAP[p]) { this.refused[p] = (this.refused[p] || 0) + 1; return true; } l.push(now); return false; } });
 
 export class Market {
@@ -155,6 +155,17 @@ export class Market {
     const k = t - this.shift, s = 0.3 + 0.28 * unit(`t${this.seed}${coin}${Math.floor(k / HOUR)}`) + 0.12 * unit(`t5${this.seed}${coin}${k}`), v = 1e5 * (0.5 + unit(`v5${this.seed}${coin}${k}`));
     return { sell: v * (1 - s), buy: v * s };
   }
+  // The coin's pair on Binance: the well-known coins have one. Of the others one in four has none; one has a pair that stopped trading long ago, one a pair of
+  // another coin with the same ticker, one a pair 10% away from its contract. Those three tell of buyers and sellers who have nothing to do with the contract:
+  // nearly all buyers or nearly all sellers, so that listening to them changes trades
+  pair(coin) { return CORE.includes(coin) ? 'ok' : [null, 'old', 'other', 'far'][+coin.slice(2) % 4]; }
+  spot(coin, limit) {
+    const kind = this.pair(coin), rows = this.candles(coin, '15m', limit).reverse(), last = +rows.at(-1)[4], ok = kind === 'ok', u = (k, t) => unit(`${k}${this.seed}${coin}${t - this.shift}`);
+    return rows.map(r => {
+      const t = +r[0], b = ok ? 0.35 + 0.3 * u('b', t) : u('w', t - t % HOUR) < 0.5 ? 0.02 : 0.98, at = kind === 'old' ? t - 400 * DAY : t, x = kind === 'other' ? last * (0.99 + 0.02 * u('p', t)) / r[4] : kind === 'far' ? 0.9 : 1;
+      return [at, ...[1, 2, 3, 4].map(i => (x === 1 ? r[i] : String(r[i] * x))), '1000', at + 15 * MIN - 1, '0', 0, String(1000 * b)];
+    });
+  }
   funding(coin, t) { return +((unit(`f${this.seed}${coin}${Math.floor((t - this.shift) / (8 * HOUR))}`) - 0.45) * 0.0004).toFixed(6); }
 
   async fetch(url, init) {
@@ -178,15 +189,15 @@ export class Market {
       const five = Math.floor(now / (5 * MIN)) * 5 * MIN;
       if (p === '/rubik/stat/taker-volume') return ok(note(coin, 'taker', Array.from({ length: 24 }, (_, i) => { const t = five - i * 5 * MIN, x = this.taker5(coin, t); return [String(t), String(x.sell), String(x.buy)]; })));
       if (p === '/rubik/stat/contracts/open-interest-volume') return ok(note(coin, 'oi', Array.from({ length: 20 }, (_, i) => [String(five - i * 5 * MIN), String(1e7 * (1 + 0.02 * unit(`o${this.seed}${coin}${Math.floor((five - i * 5 * MIN - this.shift) / HOUR)}`))), '1000'])));
-      if (p === '/rubik/stat/contracts/long-short-account-ratio') return ok([[String(five), '1.2']]);
       if (p === '/public/funding-rate') return ok([{ instId: q.get('instId'), fundingRate: String(note(coin, 'fund', this.funding(coin, now))) }]);
       if (p === '/public/funding-rate-history') return ok(Array.from({ length: 30 }, (_, i) => { const t = Math.floor(now / (8 * HOUR)) * 8 * HOUR - i * 8 * HOUR; return { fundingTime: String(t), realizedRate: String(this.funding(coin, t)), fundingRate: String(this.funding(coin, t)) }; }));
       if (p === '/rubik/stat/taker-volume-contract') return ok(this.candles(coin, '1Dutc', +q.get('limit')).map(r => this.taker(coin, r)));
     }
     if (u.host === 'data-api.binance.vision') {
-      const c = (q.get('symbol') || '').replace(/USDT$/, '');
-      if (!CORE.includes(c)) return res({ code: -1121, msg: 'Invalid symbol.' }, 400);
-      if (P.endsWith('/klines')) return res(note(c, 'spot', this.candles(c, '15m', 5).reverse().map(r => { const b = 0.35 + 0.3 * unit(`b${this.seed}${c}${r[0] - this.shift}`); return [+r[0], r[1], r[2], r[3], r[4], '1000', 0, '0', 0, String(1000 * b)]; })));
+      const c = (q.get('symbol') || '').replace(/USDT$/, ''), kind = this.pair(c);
+      if (!kind) return res({ code: -1121, msg: 'Invalid symbol.' }, 400);
+      if (P.endsWith('/klines')) { const k = this.spot(c, +q.get('limit')); return res(kind === 'ok' ? note(c, 'spot', k) : k); }
+      if (P.endsWith('/aggTrades') && kind !== 'ok') this.wrongPair = c;
       if (P.endsWith('/aggTrades')) return res([{ p: '100', q: '200', m: unit(`w${c}${Math.floor((now - this.shift) / HOUR)}`) < 0.5, T: now - 1000 }]);
     }
     if (u.host === 'api.alternative.me') return res({ data: [{ value: String(20 + Math.floor(60 * unit('g' + Math.floor((now - this.shift) / DAY)))), value_classification: 'Neutral' }] });

@@ -30,13 +30,21 @@ const okxBars = (price = t => 100 + t % 7) => u => {
 };
 const tick = (id, last, o = {}) => ({ instId: id, last: String(last), bidPx: String(last), askPx: String(last), volCcy24h: '1000', ...o });
 const swap = o => ({ instId: 'AAA-USDT-SWAP', settleCcy: 'USDT', state: 'live', instCategory: '1', expTime: '', ...o });
+// OKX's statistics: newest first, each row with the time its five minutes began, the last finished ones on top (25 Dec 2026). f(i) → the row's numbers
+const rows5 = (n, f, ago = i => (i + 1) * 5 * MIN) => Array.from({ length: n }, (_, i) => [Math.floor(T0 / (5 * MIN)) * 5 * MIN - ago(i), ...f(i)].map(String));
+// The contract's closed 15-minute candles, and Binance's of the same coin: oldest first, the running one last. price: (own close, candles ago) → the close there;
+// late: ms by which all are older; the four last closed ones rise by chg %
+const M15 = 15 * MIN, Q = Math.floor(T0 / M15) * M15, P = ago => 100 * (1 + 0.01 * Math.sin(ago * 1.7) + 0.004 * Math.cos(ago * 0.9)), OWN = Array.from({ length: 149 }, (_, i) => ({ t: Q - (149 - i) * M15, c: P(149 - i) }));
+const spot = ({ n = 97, late = 0, price = p => p, buy = 6, vol = 10, chg = 2 } = {}) => Array.from({ length: n }, (_, i) => {
+  const ago = n - 1 - i, t = Q - ago * M15 - late, c = x => price(P(x), x); return [t, String(ago === 4 ? c(1) / (1 + chg / 100) : 7), 0, 0, String(ago ? c(ago) : 500), String(ago ? vol : 1e9), t + M15 - 1, 0, 0, String(ago ? buy : 0)];
+});
 const FLOW = {
-  'rubik/stat/taker-volume?': () => [[6, 10, 20], [5, 10, 20], [4, 10, 20], [3, 10, 20], [2, 10, 20], [1, 10, 20], [0, 1e9, 0]].map(r => r.map(String)),
-  'open-interest-volume': () => Array.from({ length: 14 }, (_, i) => [String(14 - i), String(i === 0 ? 1050 : i === 12 ? 1000 : 5), '1']),
-  'long-short-account-ratio': () => [['1', '1.7'], ['0', '9']],
+  'rubik/stat/taker-volume?': () => rows5(7, i => (i < 6 ? [10, 20] : [1e9, 0])),
+  'open-interest-volume': () => rows5(14, i => [i === 0 ? 1050 : i === 12 ? 1000 : 5, 1]),
   'public/funding-rate?': () => [{ fundingRate: '-0.0003' }],
-  'binance.vision/api/v3/klines': () => [[0, '100', 0, 0, '101', '10', 0, 0, 0, '6'], [0, '101', 0, 0, '102', '10', 0, 0, 0, '6'], [0, '102', 0, 0, '103', '10', 0, 0, 0, '6'], [0, '103', 0, 0, '102', '10', 0, 0, 0, '6'], [0, '102', 0, 0, '500', '1e9', 0, 0, 0, '0']],
+  'binance.vision/api/v3/klines': () => spot(),
 };
+const near = (x, y) => assert.ok(Math.abs(x - y) < 1e-9, `${x}, olması gereken ${y}`);
 const item = (title, o = {}) => `<item><title><![CDATA[${title}]]></title><link>https://x</link><pubDate>${new Date(o.t ?? T0).toUTCString()}</pubDate><description>${o.desc || ''}</description></item>`;
 const feeds = (a, b, c) => ({ 'www.coindesk.com': () => a, 'cointelegraph.com': () => b, 'decrypt.co': () => c });
 
@@ -52,6 +60,8 @@ const tests = {
     for (const bad of [{ status: 500 }, { status: 429 }, new TypeError('fetch failed'), { code: '50011', msg: 'too many', data: [] }]) { on({ 'market/tickers': (u, n) => (n === 1 ? bad : ok) }); assert.deepEqual((await X.okxTickers()).prices, { A: 5 }); assert.equal(asked.length, 2); assert.equal(asked[1].t - asked[0].t, 1200); }
     for (const bad of [{ status: 404 }, { status: 400 }, { code: '51001', msg: 'no such coin', data: [] }]) { on({ 'market/tickers': (u, n) => (n === 1 ? bad : ok) }); await assert.rejects(X.okxTickers()); assert.equal(asked.length, 1); }
     on({ 'market/tickers': () => ({ status: 503 }) }); await assert.rejects(X.okxTickers(), /503/); assert.equal(asked.length, 2); },
+  'fiyatlar: bir saatten eski fiyat fiyat değildir': async () => {
+    on({ 'market/tickers': () => [tick('OLD-USDT-SWAP', 5, { ts: String(T0 - HOUR - 1) }), tick('OK-USDT-SWAP', 5, { ts: String(T0 - HOUR) }), tick('NEW-USDT-SWAP', 5, { ts: String(T0 + 900) })] }); assert.deepEqual((await X.okxTickers()).prices, { OK: 5, NEW: 5 }); },
   'coin listesi: sadece işlem gören USDT kripto, kaldırılacağı duyurulan coin yok': async () => {
     on({ 'public/instruments': () => [swap({}), swap({ instId: 'BBB-USDT-SWAP', expTime: '0' }), swap({ instId: 'EXP-USDT-SWAP', expTime: String(T0 + DAY) }), swap({ instId: 'TSLA-USDT-SWAP', instCategory: '3' }), swap({ instId: 'SUS-USDT-SWAP', state: 'suspend' }), swap({ instId: 'INV-USD-SWAP' }), swap({ instId: 'UC-USDT-SWAP', settleCcy: 'USDC' })] });
     assert.deepEqual(await X.okxCryptoSwaps(), ['AAA', 'BBB']); },
@@ -85,23 +95,40 @@ const tests = {
     assert.deepEqual(await X.okxFundingHistory('AAA', 100), [{ t: 300, r: 0.001 }, { t: 200, r: -0.002 }]); },
   'günlük alış ve satış: eskiden yeniye, ikinci sütun satış': async () => { on({ 'taker-volume-contract': () => [['20', '7', '9'], ['10', '1', '2']] }); assert.deepEqual(await X.okxTakerDays('AAA'), [{ t: 10, s: 1, b: 2 }, { t: 20, s: 7, b: 9 }]); assert.equal(asked[0].u.searchParams.get('period'), '1Dutc'); assert.equal(asked[0].u.searchParams.get('unit'), '2'); },
 
-  'para akışı: son 6 satır, 1 saatlik açık pozisyon farkı, kapanmış 4 Binance mumu': async () => { on(FLOW); assert.deepEqual(await X.moneyFlow('AAA'), { coin: 'AAA', taker: 2, oiChg: 5, lsRatio: 1.7, funding: -0.0003, binBuy: 0.6, binChg: 2 }); },
+  'para akışı: son 6 satır, 1 saatlik açık pozisyon farkı, kapanmış 4 Binance mumu': async () => { on(FLOW); const { binChg, binBuy, ...x } = await X.moneyFlow('AAA', OWN); assert.deepEqual(x, { coin: 'AAA', taker: 2, oiChg: 5, funding: -0.0003 }); near(binBuy, 0.6); near(binChg, 2); },
   'para akışı: satıcı çoksa 1\'in altı; altıncı satır sayılır, yedinci sayılmaz; kısa listede en eski satır; istekler aralıklı': async () => {
-    const rows = [[6, 10, 2], [5, 10, 2], [4, 10, 2], [3, 10, 2], [2, 10, 2], [1, 10, 50], [0, 10, 900]].map(r => r.map(String));
-    on({ ...FLOW, 'rubik/stat/taker-volume?': () => rows, 'open-interest-volume': () => [110, 1, 1, 1, 100].map((v, i) => [String(9 - i), String(v), '1']), 'binance.vision/api/v3/klines': () => Array(5).fill([0, '100', 0, 0, '101', '0.1', 0, 0, 0, '0.06']) });
-    const x = await X.moneyFlow('AAA'); assert.equal(x.taker, 1); assert.ok(Math.abs(x.oiChg - 10) < 1e-9); assert.ok(Math.abs(x.binBuy - 0.6) < 1e-9, 'küçük miktar da işlemdir');
-    const q = asked.filter(a => a.u.host === 'www.okx.com'); assert.equal(q.length, 4); for (let i = 1; i < q.length; i++) assert.ok(q[i].t - q[i - 1].t >= 400, 'OKX: 2 saniyede en çok 5 istek');
-    const b = asked.find(a => a.u.host === 'data-api.binance.vision').u.searchParams; assert.equal(b.get('limit'), '5'); assert.equal(b.get('interval'), '15m'); assert.equal(b.get('symbol'), 'AAAUSDT');
-    on({ ...FLOW, 'rubik/stat/taker-volume?': () => [['1', '40', '10']] }); assert.equal((await X.moneyFlow('AAA')).taker, 0.25); },
+    on({ ...FLOW, 'rubik/stat/taker-volume?': () => rows5(7, i => [10, [2, 2, 2, 2, 2, 50, 900][i]]), 'binance.vision/api/v3/klines': () => spot({ vol: 0.1, buy: 0.06 }) });
+    const x = await X.moneyFlow('AAA', OWN); assert.equal(x.taker, 1); assert.ok(Math.abs(x.binBuy - 0.6) < 1e-9, 'küçük miktar da işlemdir');
+    const q = asked.filter(a => a.u.host === 'www.okx.com'); assert.equal(q.length, 3); for (let i = 1; i < q.length; i++) assert.ok(q[i].t - q[i - 1].t >= 400, 'OKX: 2 saniyede en çok 5 istek');
+    const b = asked.find(a => a.u.host === 'data-api.binance.vision').u.searchParams; assert.equal(b.get('limit'), '97'); assert.equal(b.get('interval'), '15m'); assert.equal(b.get('symbol'), 'AAAUSDT');
+    on({ ...FLOW, 'rubik/stat/taker-volume?': () => rows5(1, () => [40, 10]) }); assert.equal((await X.moneyFlow('AAA', OWN)).taker, 0.25); },
+  'para akışı: OKX satırları 45 dakikadan eskiyse bilinmiyordur; açık pozisyon bir saat önceki satırla kıyaslanır': async () => {   // times in minutes before now
+    const at = (key, rows) => async () => { on({ ...FLOW, [key]: () => rows.map(([ago, ...x]) => [T0 - ago * MIN, ...x].map(String)) }); const x = await X.moneyFlow('AAA', OWN); return key.includes('taker') ? x.taker : x.oiChg; }, T = 'rubik/stat/taker-volume?', O = 'open-interest-volume';
+    assert.deepEqual([await at(T, [[44.9, 10, 30]])(), await at(T, [[45, 10, 30]])(), await at(T, [[2, 10, 10], [30, 10, 30], [46, 10, 900]])()], [3, null, 2]);
+    assert.deepEqual([await at(O, [[2, 110, 1], [61, 9, 1], [62, 100, 1], [63, 7, 1]])(), await at(O, [[44.9, 110, 1], [110, 100, 1]])(), await at(O, [[45, 110, 1], [110, 100, 1]])(), await at(O, [[2, 110, 1], [40, 100, 1]])()].map(x => x && Math.round(x)), [10, 10, null, null]); },
+  'para akışı: Binance\'te işlemi durmuş çift bugünü anlatmaz': async () => {   // LIT, DATA and PROS, 25 Dec 2026: the last candles were 315 to 683 days old
+    const go = async o => { on({ ...FLOW, 'binance.vision/api/v3/klines': () => (Array.isArray(o) ? o : spot(o)) }); const x = await X.moneyFlow('AAA', OWN); assert.deepEqual([x.taker, x.oiChg], [2, 5]); return [x.binBuy, x.binChg].map(v => v && +v.toFixed(6)); };
+    assert.deepEqual(await go({}), [0.6, 2]); assert.deepEqual(await go({ late: 315 * DAY }), [null, null]); assert.deepEqual(await go({ late: M15 }), [null, null], 'son kapanan mum eksik');
+    assert.deepEqual(await go(spot().filter((_, i) => i !== 94)), [null, null], 'son dört mumun arasında boşluk'); assert.deepEqual(await go(spot().slice(0, -1)), [0.6, 2], 'süren mum gelmese de'); assert.deepEqual(await go([]), [null, null]);
+    // the limit is right at every moment of a quarter hour: just before its end the four candles began 75 minutes ago, just after its start a missing one is noticed
+    const when = async (t, o) => { on({ ...FLOW, 'binance.vision/api/v3/klines': () => spot(o) }); clock.now = t - 1350; return (await X.moneyFlow('AAA', OWN)).binBuy; }; near(await when(Q + M15 - 1), 0.6); assert.equal(await when(Q, { late: M15 }), null); },
+  'para akışı: aynı kısaltmayla başka bir coin ya da kontratından kopmuş fiyat sayılmaz': async () => {   // AI and INIT, 25 Dec 2026
+    // the contract moves in steps of 2, 2, −2, −2 thousandths; `mix` of these steps and of others that go with them exactly half of the time: a pair with that correlation
+    const walk = f => { const x = []; let s = 0; for (let i = 0; i <= 96; i++) { x.push(100 * Math.exp(s)); s += 0.002 * f(i); } return ago => x[97 - ago]; }, a = i => [1, 1, -1, -1][i % 4], b = i => [1, -1, -1, 1][i % 4];
+    const own = (() => { const p = walk(a); return Array.from({ length: 96 }, (_, i) => ({ t: Q - (96 - i) * M15, c: p(96 - i) })); })();
+    const go = async (price, mine = own) => { on({ ...FLOW, 'binance.vision/api/v3/klines': () => spot({ price: (_, ago) => price(ago) }) }); const x = await X.moneyFlow('AAA', mine); assert.equal(x.taker, 2); return x.binBuy != null && x.binChg != null; }, mix = r => walk(i => r * a(i) + Math.sqrt(1 - r * r) * b(i)), far = k => { const p = walk(a); return ago => p(ago) * k; };
+    assert.deepEqual([await go(walk(a)), await go(mix(0.55)), await go(mix(0.45)), await go(mix(0)), await go(mix(-1))], [true, true, false, false, false], 'birlikte hareket');
+    const trend = f => walk(i => 1.5 + f(i)); assert.deepEqual([await go(trend(a), Array.from({ length: 96 }, (_, i) => ({ t: Q - (96 - i) * M15, c: trend(a)(96 - i) }))), await go(trend(b), Array.from({ length: 96 }, (_, i) => ({ t: Q - (96 - i) * M15, c: trend(a)(96 - i) })))], [true, false], 'ikisi de yükselen iki ayrı coin');
+    assert.deepEqual([await go(far(1.029)), await go(far(1.032)), await go(far(0.972)), await go(far(0.969)), await go(far(0.86))], [true, false, true, false, false], 'fiyat farkı');
+    assert.deepEqual([await go(walk(a), own.slice(-49)), await go(walk(a), own.slice(-48)), await go(walk(a), null), await go(() => 100, own.map(c => ({ ...c, c: 100 })))], [true, false, false, false], 'yarım günden az ortak mum, grafiksiz, hiç oynamayan fiyat'); },
   'para akışı: gelmeyen, boş ya da işlemsiz veri "bilinmiyor"dur, 0 değil': async () => {
-    const none = { taker: null, oiChg: null, lsRatio: null, funding: null, binBuy: null }, get = async o => { on({ ...FLOW, ...o }); const { coin, binChg, ...x } = await X.moneyFlow('AAA'); return x; }, all = f => Object.fromEntries(Object.keys(FLOW).map(k => [k, f]));
+    const none = { taker: null, oiChg: null, funding: null, binBuy: null, binChg: null }, get = async o => { on({ ...FLOW, ...o }); const { coin, ...x } = await X.moneyFlow('AAA', OWN); return x; }, all = f => Object.fromEntries(Object.keys(FLOW).map(k => [k, f]));
     assert.deepEqual(await get(all(() => ({ status: 500 }))), none); assert.deepEqual(await get(all(() => [])), none); assert.deepEqual(await get(all(() => new TypeError('fetch failed'))), none);
-    const zero = await get({ 'rubik/stat/taker-volume?': () => [['1', '0', '0']], 'open-interest-volume': () => [['1', '0'], ['0', '0']], 'public/funding-rate?': () => [{}], 'binance.vision/api/v3/klines': () => Array(5).fill([0, '1', 0, 0, '1', '0', 0, 0, 0, '0']) }); assert.deepEqual([zero.taker, zero.oiChg, zero.funding, zero.binBuy], [null, null, null, null]);
-    assert.equal((await get({ 'rubik/stat/taker-volume?': () => [['1', '0', '50']] })).taker, 50); assert.equal((await get({ 'rubik/stat/taker-volume?': () => ({ status: 500 }) })).lsRatio, 1.7); },
+    const zero = await get({ 'rubik/stat/taker-volume?': () => rows5(6, () => [0, 0]), 'open-interest-volume': () => rows5(14, () => [0, 0]), 'public/funding-rate?': () => [{}], 'binance.vision/api/v3/klines': () => spot({ vol: 0, buy: 0 }) }); assert.deepEqual([zero.taker, zero.oiChg, zero.funding, zero.binBuy], [null, null, null, null]); near(zero.binChg, 2);
+    assert.equal((await get({ 'rubik/stat/taker-volume?': () => rows5(1, () => [0, 50]) })).taker, 50); assert.equal((await get({ 'rubik/stat/taker-volume?': () => ({ status: 500 }) })).funding, -0.0003); },
   'para akışı: sayılar yuvarlanmaz, sınırın azıcık üstü sınırın üstüdür': async () => {   // 0.303% more open interest was cut to 0.30 and lost its vote (limit 0.3); the past-data test counted it
-    on({ ...FLOW, 'rubik/stat/taker-volume?': () => [['1', '10000', '10804']], 'open-interest-volume': () => Array.from({ length: 14 }, (_, i) => [String(14 - i), String(i === 0 ? 100303 : 100000), '1']),
-      'binance.vision/api/v3/klines': () => Array.from({ length: 5 }, (_, i) => [0, '100000', 0, 0, i === 3 ? '100004' : '100000', '10000', 0, 0, 0, '5503']) });
-    const x = await X.moneyFlow('AAA'); assert.ok(x.taker > 1.08 && x.oiChg > 0.3 && x.binBuy > 0.55 && x.binChg > 0, JSON.stringify(x)); },
+    on({ ...FLOW, 'rubik/stat/taker-volume?': () => rows5(1, () => [10000, 10804]), 'open-interest-volume': () => rows5(14, i => [i === 0 ? 100303 : 100000, 1]), 'binance.vision/api/v3/klines': () => spot({ vol: 10000, buy: 5503, chg: 0.004 }) });
+    const x = await X.moneyFlow('AAA', OWN); assert.ok(x.taker > 1.08 && x.oiChg > 0.3 && x.binBuy > 0.55 && x.binChg > 0, JSON.stringify(x)); },
   'balina: 10.000 $ ve üstü işlemler, m = satan taraf': async () => {
     const t = (p, q, m, T = 1) => ({ p: String(p), q: String(q), m, T }); on({ aggTrades: () => [t(100, 100, false), t(100, 99.99, false), t(100, 300, true)] }); assert.deepEqual(await X.whaleFlow('AAA', T0), { buy: 10000, sell: 30000, n: 2, share: 0.8, net: -0.5 }); on({ aggTrades: () => [t(100, 400, false), t(100, 599, true)] }); assert.equal((await X.whaleFlow('AAA', T0)).net, -0.1992, 'net yuvarlandı: −0,2 sınırını geçmiş görünür'); on({ aggTrades: () => [t(100, 100, false), t(100, 99.99, false), t(100, 300, true)] }); await X.whaleFlow('AAA', T0); assert.equal(+asked[0].u.searchParams.get('startTime'), T0 - 30 * MIN);
     on({ aggTrades: (u, n) => (n === 1 ? Array(1000).fill(t(1, 1, false, 77)) : [t(100, 200, false)]) }); assert.equal((await X.whaleFlow('AAA', T0)).net, 1); assert.equal(+asked[1].u.searchParams.get('startTime'), 78); on({ aggTrades: () => [] }); assert.equal((await X.whaleFlow('AAA', T0)).net, null); },
@@ -115,9 +142,13 @@ const tests = {
   'haberler: aynı başlık bir kez, yeniden eskiye, gelmeyen kaynak sayılır': async () => {
     on(feeds(item('Bitcoin &amp; friends', { t: T0 - HOUR }) + item('Same title'), item('SAME TITLE') + item('Newest', { t: T0 + MIN, desc: '<p>Hello&#39;s <b>x</b></p>' }) + item(''), { status: 500 })); const r = await X.fetchNews();
     assert.deepEqual(r.items.map(a => a.title), ['Newest', 'Same title', 'Bitcoin & friends']); assert.equal(r.failed, 1); assert.equal(r.items[0].desc, "Hello's x"); assert.equal(r.items[2].t, T0 - HOUR - 30 * 1000 + 30 * 1000); assert.equal(r.items[1].src, 'CoinDesk'); },
+  'haberler: tarihi okunamayan ya da gelecekten gelen başlık haber sayılmaz': async () => {   // it would stay "fresh" for as long as it stands in the feed
+    const bare = (title, date) => `<item><title>${title}</title><link>https://x</link>${date}<description></description></item>`;
+    on(feeds(bare('No date', '') + bare('Bad date', '<pubDate>dün akşam</pubDate>') + item('Good', { t: T0 - HOUR }), item('In 59 minutes', { t: T0 + 59 * MIN }) + item('In 61 minutes', { t: T0 + 61 * MIN }) + item('Next year', { t: T0 + 365 * DAY }), ''));
+    assert.deepEqual((await X.fetchNews()).items.map(a => a.title), ['In 59 minutes', 'Good']); },
   'haberler: özel işaretler, satır sonları, etiketli başlık': async () => {   // Decrypt writes every apostrophe as &#39;
     const raw = (title, desc = '') => `<item id="1"><title type="html">${title}</title><link>https://x</link><pubDate>${new Date(T0).toUTCString()}</pubDate><description>${desc}</description></item>`;
-    on(feeds(raw('Don&#39;t &#34;panic&#34;: BTC &lt; $90K &amp;&nbsp;ETH &gt; $3K'), raw('Bitcoin&#8217;s\n\t  next &#x2019;move&#x27; &unknown; x', 'a'.repeat(400)), '')); const r = await X.fetchNews();
+    on(feeds(raw('Don&#39;t &#34;panic&#34;: BTC &lt; $90K &amp;&nbsp;ETH &gt; $3K'), raw('Bitcoin&#8217;s\r\n\t \u00a0 next &#x2019;move&#x27; &unknown; x', 'a'.repeat(400)), '')); const r = await X.fetchNews();
     assert.deepEqual(r.items.map(a => a.title).sort(), ['Bitcoin\u2019s next \u2019move\' &unknown; x', 'Don\'t "panic": BTC < $90K & ETH > $3K']); assert.equal(r.items.find(a => a.desc).desc.length, 280); assert.equal(r.failed, 0); },
   'haber puanı: canlıda yanlış puanlanmış başlıklar': () => {
     const good = ["Bitcoin's forced selling is over, says analyst who called the crash", 'SEC staff says certain DeFi lending activities don\'t require registration', 'Mercado Bitcoin Reopens Crypto Withdrawals Six Weeks After Hack', 'SEC approves spot Solana ETF', 'Bitcoin recovering from overnight plunge as buyers return'];

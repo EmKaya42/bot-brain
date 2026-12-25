@@ -37,11 +37,11 @@ export function kurallar({ M, C, lib, bad, replay, sell }) {
     const g = M.served[coin] || {}; let s = 0;
     if (g.taker) { const six = g.taker.slice(0, 6), x = sum(six, r => +r[2]) / sum(six, r => +r[1]); s += d * (x > 1.08 ? 1 : x < 0.92 ? -1 : 0); }
     if (g.oi && g.spot) {
-      const up = (+g.oi[0][1] / +g.oi[12][1] - 1) * 100, k = g.spot.slice(0, 4), move = +k[3][4] / +k[0][1] - 1;
+      const up = (+g.oi[0][1] / +g.oi[12][1] - 1) * 100, k = g.spot.slice(-5, -1), move = +k[3][4] / +k[0][1] - 1;
       if (up > 0.3) s += d * Math.sign(move);
     }
     if (g.fund != null) s += d * (g.fund > 0.0005 ? -1 : g.fund < -0.0005 ? 1 : 0);
-    if (g.spot) { const k = g.spot.slice(0, 4), x = sum(k, r => +r[9]) / sum(k, r => +r[5]); s += d * (x > 0.55 ? 1 : x < 0.45 ? -1 : 0); }
+    if (g.spot) { const k = g.spot.slice(-5, -1), x = sum(k, r => +r[9]) / sum(k, r => +r[5]); s += d * (x > 0.55 ? 1 : x < 0.45 ? -1 : 0); }
     return s;
   }
 

@@ -44,7 +44,7 @@ function save(M, dir, seed) {
     // buyers and sellers: the exchange's newest row is the running one, so a check on the quarter hour sees the rows t … t − 25 min; here they stand as the two quarters before it
     const sum = (from, n) => Array.from({ length: n }, (_, i) => M.taker5(c, from + (i + 1) * 5 * MIN)).reduce((a, x) => ({ sell: a.sell + x.sell, buy: a.buy + x.buy }));
     put(c, 'flow', { taker: hours.map(t => ({ t: t - HOUR, ...sum(t - HOUR, 12) })), tk15: Array.from({ length: DAYS * 96 + 8 }, (_, i) => T0 + (i - 8) * M15).map(t => ({ t, ...sum(t, 3) })), oi: hours.map(t => ({ t, oi: 1e7 * (1 + 0.02 * U('o', c, h(t))) })),
-      bin: CORE.includes(c) ? Array.from({ length: DAYS * 96 + 8 }, (_, i) => T0 + (i - 8) * M15).map(t => ({ t, v: 1000, b: 1000 * (0.35 + 0.3 * U('b', c, t)), o: q.o[at(t)], c: q.c[at(t)] })) : [] });
+      bin: ['ok', 'old'].includes(M.pair(c)) ? Array.from({ length: DAYS * 96 + 8 }, (_, i) => T0 + (i - 8) * M15).map(t => ({ t: t - (M.pair(c) === 'old' ? 400 * DAY : 0), v: 1000, b: 1000 * (0.35 + 0.3 * U('b', c, t)), o: q.o[at(t)], c: q.c[at(t)] })) : [] });
     put(c, 'funding', Array.from({ length: DAYS * 3 + 4 }, (_, i) => T0 + (i - 3) * 8 * HOUR).map(t => ({ t, f: M.funding(c, t) })));
   }
 }

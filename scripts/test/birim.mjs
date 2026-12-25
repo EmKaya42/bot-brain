@@ -11,7 +11,7 @@ const lib = resolve(process.env.LIB || join(import.meta.dirname, '../../lib')), 
 const T0 = Date.UTC(2026, 11, 20, 10, 0); fakeTime(T0); globalThis.fetch = async u => { throw new Error('no network in this test: ' + u); };
 const { CONFIG: C } = await part('config.js'), { ema, rsi, macd, atr, readChart } = await part('indicators.js'), { swings, structure, trendLines, keyLevels, swingStop } = await part('levels.js');
 const { confluence, planTrade, newPosition, stepPosition } = await part('strategy.js'), { learnFromClose, learnedGate, freshLearn, summary } = await part('learn.js');
-const { basketStep, basketTarget, universe, basketUpnl } = await part('basket.js'), { freshLab, labStep, LAB } = await part('lab.js'), { writesLeft } = await part('engine.js');
+const { basketStep, basketTarget, universe, basketUpnl } = await part('basket.js'), { freshLab, labCoins, labStep, LAB } = await part('lab.js'), { writesLeft } = await part('engine.js');
 
 const near = (a, b, what = '', tol = 1e-9) => assert.ok(Math.abs(a - b) <= tol * Math.max(1, Math.abs(b)), `${what} ${a}, olması gereken ${b}`);
 const MAIN = { ...C.STRAT, ...C.MAIN_S };
@@ -36,7 +36,7 @@ const acts = (p, c, a = 1, S = MAIN) => stepPosition(p, c, a, S).map(x => [x.typ
 const at = (dir, x) => (dir === 'SHORT' ? 100 - x : 100 + x);
 
 // ---- lab: one candidate, and which books take it
-const NORMAL = LAB.filter(v => v.kind !== 'dc').map(v => v.id), row = o => ({ coin: 'AAA', dir: 'SHORT', agree: 4, flow: 2, binPart: 0, q: 6, news: 0, price: 100, vol: 1e8, vrank: 5, plan: { ok: true, stopDist: 2, atrS: 1 }, whale: o?.dir === 'LONG' ? 0.5 : -0.5, ...o });
+const NORMAL = LAB.filter(v => v.kind !== 'dc').map(v => v.id), row = o => ({ coin: 'AAA', dir: 'SHORT', agree: 4, flow: 2, q: 6, news: 0, price: 100, vol: 1e8, vrank: 5, plan: { ok: true, stopDist: 2, atrS: 1 }, whale: o?.dir === 'LONG' ? 0.5 : -0.5, ...o });
 const lstep = (lab, o = {}) => { labStep(lab, { now: clock.now, prices: { AAA: 100, BBB: 100 }, matrix: [], k5: () => null, rows: [], fng: 50, newsOf: () => 0, breadth: { LONG: 0.3, SHORT: 0.3 }, btcEr: 0.5, ...o }); return lab; };
 const holds = lab => NORMAL.filter(id => lab.books[id].positions.length), refused = (lab, r, o) => { lstep(lab, { ...o, rows: [row(r)] }); return NORMAL.filter(id => !lab.books[id].positions.some(p => p.coin === (r?.coin || 'AAA'))); };
 const no = (list, r, o, set) => { clock.now = o?.now || T0; const lab = freshLab(clock.now); set?.(lab); assert.deepEqual(refused(lab, r, o), typeof list === 'function' ? NORMAL.filter(list) : list, JSON.stringify([r, o])); return lab; };
@@ -348,7 +348,10 @@ const tests = {
   // ==== lab: who takes a candidate
   'laboratuvar: iyi bir sinyali her defter alır': () => { no([], {}); no(['short5'], { dir: 'LONG' }); no(NORMAL, { plan: { ok: false } }); },
   'laboratuvar: haber': () => { no([], { news: 1.99 }); no(id => id !== 'nonews', { news: 2 }); no([], { news: -5 }); no(id => id !== 'nonews', { dir: 'LONG', news: -2 }); no(['short5'], { dir: 'LONG', news: -1.99 }); },
-  'laboratuvar: para akışı': () => { no(['flow1'], { flow: 0 }); no([], { flow: 1 }); no(['flow1', 'binInv'], { flow: 0, binPart: 1 }); no(['binInv'], { flow: 1, binPart: 1 }); no([], { flow: 2, binPart: 1 }); no(NORMAL.filter(x => x !== 'binInv'), { flow: -1, binPart: -1 }); no(NORMAL, { flow: -2, binPart: 0 }); },
+  'laboratuvar: para akışı': () => { no(['flow1'], { flow: 0 }); no([], { flow: 1 }); no(NORMAL, { flow: -1 }); },
+  'laboratuvar: kapatılan defter kayıttan silinir, coinlerinin grafiği artık istenmez': () => {
+    const lab = no([], {}); lab.books.kapandi = structuredClone(lab.books.ctrl); lab.books.kapandi.positions[0].coin = 'YALNIZ'; assert.deepEqual(labCoins(lab), ['AAA', 'YALNIZ']); const was = lab.books.ctrl.positions[0].id;
+    lstep(lab); assert.deepEqual(Object.keys(lab.books), LAB.map(v => v.id)); assert.deepEqual(labCoins(lab), ['AAA']); assert.equal(lab.books.ctrl.positions[0].id, was); },
   'laboratuvar: gece yarısı': () => { const d = Date.UTC(2026, 11, 21); no(['h0'], {}, { now: d }); no(['h0'], {}, { now: d + HOUR - 1 }); no([], {}, { now: d + HOUR }); no([], {}, { now: d - 1 }); },
   'laboratuvar: korku dersi (contra)': () => { no(['flow1', 'contra'].sort((a, b) => NORMAL.indexOf(a) - NORMAL.indexOf(b)), { flow: 0 }, { fng: 15 }); no(['flow1'], { flow: 0 }, { fng: 16 }); no([], { flow: 1 }, { fng: 5 }); no(['contra', 'flow1', 'short5'], { flow: 0, dir: 'LONG' }, { fng: 85 }); no(['flow1', 'short5'], { flow: 0, dir: 'LONG' }, { fng: 84 }); no(['flow1'], { flow: 0 }, { fng: 90 }); },
   'laboratuvar: en hacimli 30': () => { no([], { vrank: 29 }); no(['top30'], { vrank: 30 }); },

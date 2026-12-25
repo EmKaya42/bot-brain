@@ -44,19 +44,19 @@ function flowAt(coin, dir, T, o = {}) {
   const F = flowData[coin]; flowParts = null; if (!F) return null;
   const d = dir === 'LONG' ? 1 : -1; let s = 0, n = 0; const P = (flowParts = { tk: 0, bn: 0, oi: 0, fr: 0 });
   const half = o.m !== 60 && F.tk15, i = half ? lastBefore(F.tk15, T, 9e5) : lastBefore(F.taker, T, 3.6e6);
-  if (i >= (half ? 1 : 0)) {
+  if (i >= (half ? 1 : 0) && T - (half ? F.tk15 : F.taker)[i].t < (half ? 45 : 180) * 6e4) {   // rows that stopped are unknown, here and below, as in the live bot
     const x = half ? { buy: F.tk15[i].buy + F.tk15[i - 1].buy, sell: F.tk15[i].sell + F.tk15[i - 1].sell } : F.taker[i], r = x.buy / (x.sell || 1);
     if (o.skip !== 'tk') P.tk = d * (r > 1.08 ? 1 : r < 0.92 ? -1 : 0); s += P.tk; n++;
   }
   const j = lastBefore(F.bin, T, 9e5);
   let binChg = null;
-  if (j >= 3) {
+  if (j >= 3 && T - F.bin[j - 3].t < 75 * 6e4) {   // a pair that stopped trading (DEGO, FTM, MATIC …) no longer says anything
     const k = F.bin.slice(j - 3, j + 1), vol = k.reduce((a, x) => a + x.v, 0), buy = k.reduce((a, x) => a + x.b, 0), bb = buy / (vol || 1);
-    if (o.skip !== 'bn') P.bn = d * (bb > 0.55 ? 1 : bb < 0.45 ? -1 : 0); s += P.bn; n++;
+    if (o.skip !== 'bn') P.bn = (o.inv === 'bn' ? -d : d) * (bb > 0.55 ? 1 : bb < 0.45 ? -1 : 0); s += P.bn; n++;
     binChg = (k[3].c - k[0].o) / k[0].o * 100;
   }
   const q = lastBefore(F.oi, T, 0);
-  if (q >= 1 && binChg != null && o.skip !== 'oi') { const chg = (F.oi[q].oi - F.oi[q - 1].oi) / F.oi[q - 1].oi * 100; if (Math.abs(chg) > 0.3 && chg > 0) { P.oi = d * Math.sign(binChg); s += P.oi; } }
+  if (q >= 1 && T - F.oi[q].t < 2 * 36e5 && binChg != null && o.skip !== 'oi') { const chg = (F.oi[q].oi - F.oi[q - 1].oi) / F.oi[q - 1].oi * 100; if (Math.abs(chg) > 0.3 && chg > 0) { P.oi = d * Math.sign(binChg); s += P.oi; } }
   const fr = fundAt(coin, T);
   if (fr != null && o.skip !== 'fr') { P.fr = d * (fr > 0.0005 ? -1 : fr < -0.0005 ? 1 : 0); s += P.fr; }
   return n ? s : null;
@@ -920,7 +920,7 @@ function run(S, { from, to }) {
     for (const [k, o] of [['tp2', { tpR: 2 }], ['tp25', { tpR: 2.5 }], ['tp4', { tpR: 4 }], ['tp0', { tpR: 99 }], ['pf0', { partialFrac: 0 }], ['pf3', { partialFrac: 1 / 3 }], ['tr1', { trailAtr: 1 }], ['tr2', { trailAtr: 2 }], ['tr25', { trailAtr: 2.5 }]]) V[`${pre}s20gs${k}`] = { ...V[`${pre}s20gs`], ...o };
     // Research 79: the money-flow rule with the live bot's 30-minute window (m30, since then the same as Pqs20gs), with the last full hour (m60; in the folder r79
     // this was called s20gs), each part left out (x…), and the bot without the rule and its data (nf)
-    if (pre === 'Pq') { const f = V.Pqs20gs.flow; for (const m of [30, 60]) V[`Pqs20gsm${m}`] = { ...V.Pqs20gs, flow: { ...f, m } }; for (const k of ['tk', 'bn', 'oi', 'fr']) V[`Pqs20gsx${k}`] = { ...V.Pqs20gs, flow: { ...f, m: 30, skip: k } }; }
+    if (pre === 'Pq') { const f = V.Pqs20gs.flow; for (const m of [30, 60]) V[`Pqs20gsm${m}`] = { ...V.Pqs20gs, flow: { ...f, m } }; for (const k of ['tk', 'bn', 'oi', 'fr']) V[`Pqs20gsx${k}`] = { ...V.Pqs20gs, flow: { ...f, m: 30, skip: k } }; V.Pqs20gsbi = { ...V.Pqs20gs, flow: { ...f, inv: 'bn' } }; }   // bi: Research 84, the Binance spot buy share counts against the trade
     if (pre === 'Nq') V.Pqs20gsnf = V.Nqs20gs;
     // Research 80 (audit): extra cost each way in basis points · a limit order is only filled when the price goes 3 bp through it · neighbours of the live settings
     for (const c of [5, 10, 20]) V[`${pre}s20gsc${c}`] = { ...V[`${pre}s20gs`], xc: c / 1e4 };
