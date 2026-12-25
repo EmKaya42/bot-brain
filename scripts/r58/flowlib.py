@@ -1,6 +1,6 @@
 # Research 58: taker flow (who buys at market) as a cross-sectional signal; helpers shared by the test scripts
 from lib55 import *
-Z=dict(np.load('taker.npz')); sy={s:i for i,s in enumerate(Z['sym'])}; OFF=(p.t0-int(Z['t0']))//86400000
+Z=dict(np.load(os.environ.get('TAKER','taker.npz'))); sy={s:i for i,s in enumerate(Z['sym'])}; OFF=(p.t0-int(Z['t0']))//86400000
 TB=np.zeros((p.D,p.N)); QV=np.zeros((p.D,p.N))
 for i,n in enumerate(nm):
     if n in sy: j=sy[n]; L=min(p.D,Z['tb'].shape[0]-OFF); TB[:L,i]=Z['tb'][OFF:OFF+L,j]; QV[:L,i]=Z['qv'][OFF:OFF+L,j]

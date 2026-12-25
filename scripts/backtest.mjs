@@ -21,6 +21,20 @@ const MAXO = +process.env.MAXOPEN || C.LAB_MAX_OPEN;   // 5, the lab's base (the
 const MAKER = 0.0002; // OKX regular maker fee
 const data = {};
 for (const coin of COINS) for (const tf of Object.keys(TFMS)) data[coin + tf] = JSON.parse(fs.readFileSync(`${dir}/${coin}_${FILE[tf]}.json`));
+// SHIFT=<minutes> (Research 91): the 1H and 4H candles are built anew from the 5-minute ones and start that much later than usual (240: built anew, not moved).
+// 5 or 10 (GRID): the 15-minute candles and the minutes of the checks move too (money flow stays as it is, so it is 5 or 10 minutes older then)
+const GRID = ((+process.env.SHIFT || 0) % 15) * 6e4;
+if (+process.env.SHIFT) for (const coin of COINS) for (const tf of GRID ? ['15m', '1H', '4H'] : ['1H', '4H']) {
+  const len = TFMS[tf], off = (process.env.SHIFT * 6e4) % len, out = [], k5 = data[coin + '5m']; let b = null;
+  for (const c of k5) {
+    const t = Math.floor((c.t - off) / len) * len + off;
+    if (b?.t !== t) out.push(b = { t, o: c.o, h: c.h, l: c.l, c: c.c, v: c.v });
+    else { b.h = Math.max(b.h, c.h); b.l = Math.min(b.l, c.l); b.c = c.c; b.v += c.v; }
+  }
+  if (out[0]?.t < k5[0]?.t) out.shift();   // the first one is not whole
+  while (out.length && out[out.length - 1].t + len > k5[k5.length - 1].t + 3e5) out.pop();
+  data[coin + tf] = out;
+}
 // WALK=1m: exits on 1-minute candles (<COIN>_1m.json), as the live bot walks them, instead of 5-minute ones · BARS: candles read per chart (live: 149 closed ones)
 const WALK = process.env.WALK === '1m' ? '1m' : '5m', WMS = WALK === '1m' ? 6e4 : 3e5, BARS = +process.env.BARS || 150;
 if (WALK === '1m') for (const coin of COINS) data[coin + '1m'] = JSON.parse(fs.readFileSync(`${dir}/${coin}_1m.json`));
@@ -408,7 +422,7 @@ function run(S, { from, to }) {
   };
   const late = (S.late || 0) * 6e4;   // Research 78: the same decisions so many minutes after the candles closed, at the prices of that moment (live: about 1, until 25 Dec 2026 10)
   const step = (S.step || 15) * 6e4;  // Research 87: minutes between two checks
-  for (let T0 = Math.ceil(from / step) * step; T0 + late <= to; T0 += step) {
+  for (let T0 = Math.ceil((from - GRID) / step) * step + GRID; T0 + late <= to; T0 += step) {
     const T = T0 + late; globalThis.NOW = T;   // the simulated clock: scripts/test/saat.mjs checks that nothing is read before it could be known
     // 1. walk the 5m (WALK) candles since the last check
     for (const p of [...open]) {
@@ -462,7 +476,7 @@ function run(S, { from, to }) {
     }
     const equity = balance + [...open, ...dcOpen].reduce((a, p) => { const r = rows.find(x => x.coin === p.coin); if (!r) return a; return a + (p.dir === 'LONG' ? 1 : -1) * (r.price - p.entry) * p.qty; }, 0);
     peak = Math.max(peak, equity); maxDD = Math.max(maxDD, (peak - equity) / peak * 100);
-    if (T0 % 3.6e6 === 0) eqs.push([T0, +equity.toFixed(2)]);
+    if ((T0 - GRID) % 3.6e6 === 0) eqs.push([T0, +equity.toFixed(2)]);
     // daily loss limit (UTC day): no new entries once the day's loss reaches S.dayLoss of the day's starting equity
     const dk = Math.floor(T / 864e5);
     if (dk !== dayKey) { dayKey = dk; dayStart = equity; dayHit = false; }

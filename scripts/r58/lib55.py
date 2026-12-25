@@ -3,7 +3,8 @@ import sys,os; sys.path.insert(0,os.path.join(os.path.dirname(os.path.abspath(__
 SCR=os.environ.get('SCRATCH','/tmp/claude-0/s/472949100093/scratchpad'); os.makedirs(SCR+'/r55',exist_ok=True); os.chdir(SCR+'/r55')   # the data paths below are relative to this folder
 from combo54 import *
 from okx54 import ls3, score
-p=drop_tradfi(P('panel_dec.npz')); nm=[str(x) for x in p.names]; X=np.array([n in ('NATGAS','COPPER') for n in nm]); p.ok[:,X]=False; p.uni={}
+# OFF4: the day starts that many times 4 hours after 00:00 UTC (Research 90)
+p=drop_tradfi(P('panel_dec.npz',off=int(os.environ.get('OFF4',0)))); nm=[str(x) for x in p.names]; X=np.array([n in ('NATGAS','COPPER') for n in nm]); p.ok[:,X]=False; p.uni={}
 IDX={n:i for i,n in enumerate(nm)}; BTC,ETH=IDX['BTC'],IDX['ETH']
 first=np.array([np.flatnonzero(p.any[:,j])[0] if p.any[:,j].any() else 10**6 for j in range(p.N)])
 age=p.age.astype(float).copy(); age[:,first<10]+=1000                     # listed before the archive starts: old

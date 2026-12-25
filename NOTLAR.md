@@ -1744,6 +1744,9 @@ Bir betik `lib/` içindeki her satırı tek tek küçük bir hatayla değiştiri
 | `stocks/shares.js` | 145 | 63 → 32 (tam sınırda olanlar, yuvarlama, birbirine %0,2'den yakın çiftler) |
 | `stocks/analysis.js` | 319 | 82 → 46 (tam sınırda olanlar, ekrandaki yazılar, kullanılmayan varsayılan gün sayıları) |
 | `stocks/data.js` | 225 | 66 (okundu, gerçek eksikler testle kapatıldı: elle konan 27 bozmanın 26'sı yakalanıyor, kalanı 1 milisaniyelik saat farkı) |
+| `derivs.js` | 793 | 157 (tam sınırda olanlar, ekrandaki yuvarlama, süre sınırları, eşdeğerler) |
+
+**Son dosya da bitti (25 Ara, 21:28 UTC): `lib/` içindeki her dosya bu denemeden geçti.** Türev sayfasında (yalnız ekran, bot bu sayılarla işlem açmıyor) hesap hatası çıkmadı ama şunlara hiçbir test bakmıyordu: New York'un yaz ve kış saatinde vade sonu, yalnız alıcısı ya da yalnız satıcısı olan opsiyon, gülümseme eğrisi, kullanım fiyatı adımları, gün sayıları, vadelilerin sırası. En öğretici olanı: "tablodaki her satır ±%20 içinde" diyen döngü, tablo boş kalınca da geçiyordu; artık önce hangi satırların olması gerektiği soruluyor (ders 12). Bir de düzeltme: yıllık fonlama "günde 3 ödeme" diye sabit yazılıydı, artık ödeme aralığı borsanın cevabından okunuyor (bugün beş coinde de 8 saat, borsa zaman zaman kısaltıyor). Test 5,3 saniyeden 0,9'a indi.
 
 **Eski ya da başka bir coine ait veri (25 Ara, 05:40–10:00 UTC).** Motoru okurken sorulan soru: dışarıdan gelen her sayı gerçekten *şimdi*ye ve *bu coine* mi ait? Gerçek veride bütün coinlerde bakıldı.
 - *Bulunan hata:* bot bir coinin Binance'teki alıcı payına ve son bir saatlik gidişine de bakar. DATA, LIT ve PROS'un Binance'te işlemi durmuş, ama Binance bu çiftlerin 315, 683 ve 618 gün önceki son mumlarını hâlâ gönderiyor; bot bunları güncel sanıyordu (LIT'in "Binance alış %54"ü 13 Ara'dan beri hiç değişmemişti). AI ise Binance'te başka bir coin. Etkisi küçük: 18 Ara'da bir LIT sinyali bu yüzden geri çevrildi, 17 Ara LIT (+10,67 $) ve 23 Ara AI (−1R) eski kurallarla böyle bir veriyle açıldı; 23 Ara'dan beri bu coinlerde işlem yok.
@@ -1910,3 +1913,31 @@ Tahminlerim: 5 dakika için −1 … +1 puan (tutmadı, −1,7), 30 dakika için
 - Veri: işlem sayıları Binance vadeli arşivinin 4 saatlik mumlarından (23729 aylık, 19712 günlük dosya; 923 coin); aynı dosyalardan çıkan hacim 58'inkiyle birebir aynı. Bekleyen emirler `bookDepth` arşivinden (2023'ten beri 30 saniyede bir), 185.908 coin-gün: her günün dosyasının yalnız ilk 8 KB'ı istendi (günün ilk ~20 dakikası), yaklaşık 90 GB yerine 1,5 GB, 7,5 dakika. Hesap bilinen cevaplı uydurma veride sınandı; 20 dakika ileri bakan üst sınır da −0,68, yani geç kalma sorunu değil.
 - Tahminlerim: 88 için +0,1 (tuttu), 89 için +0,2 (tutmadı, −0,7).
 - Arşivde sepet için bakılmamış tür olarak tek tek işlemler (özeti, yani alıcı ağırlığı, zaten sepette) ve birkaç coinin opsiyon özeti kaldı. Kod: `scripts/r88/`.
+
+## Araştırma 90–91: geçmiş kazanç seçtiğim saate mi bağlı? (25 Ara, 18:55–21:17 UTC) → hayır; hiçbir şey değişmedi, beklenti kaldı
+**Soru.** Bütün geçmiş testleri tek bir saat düzeniyle yapıldı: sepet 00:00 UTC'de kuruluyor, sinyaller tam saatte başlayan 1 ve 4 saatlik mumlarla ve :00/:15/:30/:45 kontrolleriyle çalışıyor. Kuralları da o düzende seçtim. Saat biraz kayınca kazanç kayboluyorsa geçmiş kazancın bir kısmı o düzene uydurulmuş demektir. Tahmin ve kural her üç ölçümde de sonuçtan önce yazıldı: bugünkü düzen, seçeneklerin ortalamasını belirgin geçiyorsa (sepette Sharpe 0,3, sinyallerde 1 puan) beklenti o oranda indirilecekti. En iyi saati seçmek baştan yasaktı.
+
+**90, sepet günün başka saatinde kurulsaydı** (923 Binance coini, 2020 – 22 Ara 2026; evren, puan, akış, fonlama o saatle yeniden hesaplandı):
+
+| UTC | 00 (canlı) | 04 | 08 | 12 | 16 | 20 |
+|---|---|---|---|---|---|---|
+| Sharpe, 2023'ten beri | 1,72 | 1,54 | 1,61 | 1,43 | 1,49 | 1,63 |
+| Sharpe, bütün geçmiş | 1,91 | 1,82 | 1,94 | 1,89 | 1,85 | 1,95 |
+
+55 günlük pencerelerin ortalaması her saatte +%3,0 (hesabın yüzdesi). Saatler arası ilişki 0,96–0,98. Aynı 55 günde en iyi ve en kötü saat arasında ortanca 1,6, en çok 5,8 puan fark var: tek bir dönemin sonucunda saatin şansı bu kadar. Sepeti 6 parçaya bölüp her parçayı ayrı saatte kurmak da kazandırmıyor (sınav Sharpe 1,59, şart 1,82; 43 dönemde −0,1, t −1,3), 2 parça da (−0,0). Tek saat kalıyor. Yan sonuç: kesinti yüzünden birkaç saat geç kurulan bir sepet neredeyse hiçbir şey kaybettirmez.
+
+**91, sinyaller başka mum sınırlarıyla** (Binance'ten gelen 42 dönem, araştırma büyüklüğü; mumlar 5 dakikalıklardan yeniden kuruldu, kaydırmasız kurma eskisiyle birebir aynı sonucu verdi):
+
+| 1 ve 4 saatlik mumlar kaç dakika geç başlıyor | 0 (canlı) | 45 | 90 | 135 | 180 | 225 |
+|---|---|---|---|---|---|---|
+| dönem ortalaması, puan | +3,2 | +2,7 | +3,2 | +2,0 | +3,2 | +3,6 |
+| kârda (42 dönemde) | 23 | 26 | 23 | 24 | 23 | 24 |
+
+| kontroller ve bütün mumlar kaç dakika geç | 0 (canlı) | 5 | 10 |
+|---|---|---|---|
+| para akışı kuralı olmadan (temiz karşılaştırma) | +2,3 | +2,2 | +2,2 |
+| canlının kurallarıyla (akış verisi 5–10 dakika eskiyor) | +3,2 | +2,6 | +2,6 |
+
+Sekiz düzenin sekizi de artı, ortalaması +2,9; işlem sayısı, düşüş ve işlem başına kazanç da neredeyse aynı. Yani sinyallerin kazancı mumların nerede başladığına bağlı değil. Bu, 80'deki "yüzlerce deneme içinden seçildi" kuşkusuna karşı doğrudan bir kanıt; kuşkuyu bitirmez, çünkü deneme sayısı kuralların kendisi için de geçerli. Dönem sonuçları düzenden düzene ortanca ~3 puan oynuyor (ilişki 0,77–0,93): aynı kural, aynı piyasa, yalnız saat farklı. Tek bir dönemin +3'ü ya da −3'ü bu yüzden hiçbir şey kanıtlamaz.
+
+Tahminlerim: sepette saatler 1,2–1,9 (tuttu), sinyallerde kaydırılmışların ortalaması +2,2 (çıkan +2,9, beklediğimden iyi), 5 ve 10 dakikada +1,8 (çıkan +2,2). Kod: `scripts/r90/`, `backtest.mjs`'de `SHIFT=<dakika>`, özet `scripts/r91/shift.py`.

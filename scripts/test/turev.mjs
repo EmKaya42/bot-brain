@@ -30,10 +30,11 @@ function chart(sym, range) {
   W.px[sym] = c; return { chart: { result: [{ meta: { regularMarketPrice: c.at(-1), regularMarketTime: (T0 - 15 * 60e3) / 1000, longName: sym + ' adı <&>', currency: 'USD' }, timestamp: ts, indicators: { quote: [q] }, events: {} }] } };
 }
 const EXPS = [utc(2026, 12, 24), utc(2026, 12, 26), utc(2026, 12, 28), utc(2027, 1, 15), utc(2027, 3, 19)].map(t => t / 1000), STEP = 5, IV = (k, S) => 0.18 + 0.9 * Math.abs(k / S - 1);
+const made = {};   // the prices of a chain are worked out once (40,000 sums each); every answer is a copy of its own
 function chainOf(sym, date) {
-  const S = price(sym), T = (date * 1000 + 21 * HOUR - T0) / (365 * DAY), side = type => { const out = []; for (let k = Math.round(S / STEP) * STEP - 150; k <= S + 150; k += STEP) {
+  const S = price(sym), T = (date * 1000 + 21 * HOUR - T0) / (365 * DAY), side = type => structuredClone(made[`${sym} ${date} ${type}`] ??= list(type)), list = type => { const out = []; for (let k = Math.round(S / STEP) * STEP - 150; k <= S + 150; k += STEP) {
     const iv = IV(k, S), p = Math.max(0.01, T > 0 ? value(type, S, k, T, 0.0361, iv) : 0.01), i = out.length;
-    out.push({ contractSymbol: sym + type + k, strike: k, lastPrice: +p.toFixed(2), bid: i % 7 === 3 ? 0 : +(p * 0.98).toFixed(4), ask: i % 7 === 3 ? 0 : +(p * 1.02).toFixed(4), volume: i % 5 === 0 ? undefined : 100 * i, openInterest: i === 11 ? undefined : i === 3 ? 10 : sym === 'AAPL' ? 1 : type === 'C' && i > 5 && i < 13 ? 90 * i : 110 * i,
+    out.push({ contractSymbol: sym + type + k, strike: k, lastPrice: +p.toFixed(2), bid: [3, 5].includes(i % 7) ? 0 : +(p * 0.98).toFixed(4), ask: [3, 6].includes(i % 7) ? 0 : +(p * 1.02).toFixed(4), volume: i % 5 === 0 ? undefined : 100 * i, openInterest: i === 11 ? undefined : i === 3 ? 10 : sym === 'AAPL' ? 1 : type === 'C' && i > 5 && i < 13 ? 90 * i : 110 * i,
       impliedVolatility: i === 15 ? 0.00001 : i === 16 ? 5.5 : iv, inTheMoney: type === 'C' ? k < S : k > S }); } return out; };
   return { optionChain: { result: [{ quote: { regularMarketPrice: S, regularMarketTime: T0 / 1000 - 900, regularMarketChangePercent: -0.84, longName: sym + ' fonu' }, expirationDates: EXPS, options: [{ expirationDate: date, calls: side('C'), puts: side('P') }] }] } };
 }
@@ -52,7 +53,7 @@ globalThis.fetch = async (url, o = {}) => {
   if (u.host === 'fc.yahoo.com') return res('', 404, ['A3=x1; path=/', 'B=y2; secure']);
   if (p === '/v1/test/getcrumb') { assert.equal(o.headers.Cookie, 'A3=x1; B=y2'); return res(W.crumb); }
   if (p.startsWith('/v7/finance/options/')) {
-    assert.equal(q.get('crumb'), W.crumb); if (W.bad > 0) { W.bad--; return res({}, 401); }
+    assert.equal(q.get('crumb'), W.crumb); assert.equal(o.headers.Cookie, 'A3=x1; B=y2'); if (W.bad > 0) { W.bad--; return res({}, 401); }
     return res(chainOf(decodeURIComponent(p.split('/').pop()), +(q.get('date') || EXPS[0])));
   }
   if (p.startsWith('/v8/finance/chart/')) return res(chart(decodeURIComponent(p.split('/').pop()), q.get('range')));
@@ -60,10 +61,10 @@ globalThis.fetch = async (url, o = {}) => {
   if (p.endsWith('/public/opt-summary')) return ok(okxOptions(c).map(x => ({ instId: x.id, markVol: String(x.iv), fwdPx: String(x.fwd), deltaBS: '0.5', gammaBS: '0.0001', thetaBS: '-20', vegaBS: '30' })));
   if (p.endsWith('/public/open-interest') && q.get('instType') === 'OPTION') return ok(okxOptions(c).filter(x => x.oi % 3).map(x => ({ instId: x.id, oiCcy: String(x.oi) })));
   if (p.endsWith('/market/tickers') && q.get('instType') === 'OPTION') return ok(okxOptions(c).filter(x => x.oi % 3).map(x => ({ instId: x.id, volCcy24h: '1.5' })));
-  if (p.endsWith('/market/tickers')) return ok([...['BTC', 'ETH'].flatMap(k => OEX.map((ex, i) => ({ instId: `${k}-USD-${ymd(ex)}`, last: String(SPOT[k] * (1 + 0.002 * (i + 1))), volCcy24h: '12' }))), { instId: 'BTC-USDT-261225', last: '1', volCcy24h: '1' }]);
+  if (p.endsWith('/market/tickers')) return ok([...['BTC', 'ETH'].flatMap(k => OEX.map((ex, i) => ({ instId: `${k}-USD-${ymd(ex)}`, last: String(SPOT[k] * (1 + 0.002 * (i + 1))), volCcy24h: '12' }))).reverse(), { instId: 'BTC-USDT-261225', last: '1', volCcy24h: '1' }]);
   if (p.endsWith('/market/index-tickers')) return ok([{ idxPx: String(SPOT[c]) }]);
   if (p.endsWith('/market/ticker')) return ok([{ last: String(SPOT[c] * 1.0004), sodUtc0: String(SPOT[c] * 0.98), volCcy24h: '1000' }]);
-  if (p.endsWith('/public/funding-rate')) return ok([{ fundingRate: '0.0001', fundingTime: String(T0 + HOUR) }]);
+  if (p.endsWith('/public/funding-rate')) return ok([{ fundingRate: '0.0001', fundingTime: String(T0 + HOUR), ...(c === 'ETH' ? {} : { nextFundingTime: String(T0 + (c === 'SOL' ? 5 : 9) * HOUR) }) }]);
   if (p.endsWith('/public/open-interest')) return ok([{ oiUsd: '2500000' }]);
   throw new Error('bilinmeyen adres ' + url);
 };
@@ -84,7 +85,7 @@ await run('türev verisi', {
     const d = await D.usOptions('SPY'), S = PRICE.SPY; save('us', d);
     assert.equal(d.exp, EXPS[2], 'iki günden uzak ilk vade'); near(d.days, (EXPS[2] * 1000 + 21 * HOUR - T0) / DAY, 0.06, 'gün: New York kapanışına kadar');
     assert.equal(d.price, S); assert.equal(d.chg, -0.0084); near(d.rate, 0.0361, 1e-9); assert.equal(d.sym, 'SPY'); assert.equal(d.time, T0 - 900e3);
-    const mid = o => o.bid > 0 ? (o.bid + o.ask) / 2 : o.lastPrice, full = chainOf('SPY', EXPS[2]).optionChain.result[0].options[0], raw = l => l.map(x => ({ k: x.strike, oi: x.openInterest || 0, v: x.volume || 0, x })), C = raw(full.calls), P = raw(full.puts);
+    const mid = o => o.bid > 0 && o.ask > 0 ? (o.bid + o.ask) / 2 : o.lastPrice, full = chainOf('SPY', EXPS[2]).optionChain.result[0].options[0], raw = l => l.map(x => ({ k: x.strike, oi: x.openInterest || 0, v: x.volume || 0, x })), C = raw(full.calls), P = raw(full.puts);
     assert.equal(d.callOi, sum(C, x => x.oi)); assert.equal(d.putOi, sum(P, x => x.oi)); assert.equal(d.callVol, sum(C, x => x.v)); near(d.pcrOi, d.putOi / d.callOi, 1e-4); near(d.pcrVol, d.putVol / d.callVol, 1e-4);
     const best = C.map(x => x.k).reduce((a, k) => pain(C, P, k) < pain(C, P, a) ? k : a); assert.equal(d.maxPain, best);
     assert.equal(d.atmK, 610); const c = d.calls.find(x => x.k === 610), p = d.puts.find(x => x.k === 610); near(d.straddle, c.mid + p.mid, 1e-3); near(d.move, d.straddle / S, 1e-4); near(d.atmIv, IV(610, S), 1e-4);
@@ -92,14 +93,25 @@ await run('türev verisi', {
     let bad = 0; for (const x of d.calls) { const o = full.calls.find(y => y.strike === x.k); near(x.mid, mid(o), 1e-3 + 1e-4 * x.mid, 'orta fiyat'); assert.equal(x.itm, x.k < S); if (o.strike === full.calls[15].strike || o.strike === full.calls[16].strike) { bad++; assert.equal(x.iv, null, 'anlamsız oynaklık'); assert.equal(x.delta, null); continue; } near(x.delta, (value('C', S + 1, x.k, d.days / 365, d.rate, x.iv) - value('C', S - 1, x.k, d.days / 365, d.rate, x.iv)) / 2, 0.01, 'delta'); }
     const odd = [...C.map(x => ['C', x]), ...P.map(x => ['P', x])].filter(([, x]) => x.v >= 500 && x.v > x.oi).map(([t, x]) => [t, x.k, x.v * mid(x.x) * 100]).sort((a, b) => b[2] - a[2]);
     assert.ok(odd.length > 4 && odd.length < 8); assert.deepEqual(d.unusual.map(x => [x.type, x.k]), odd.map(x => x.slice(0, 2)), 'olağandışı: hacim açık pozisyondan büyük'); d.unusual.forEach((x, i) => near(x.prem / odd[i][2], 1, 1e-3, 'prim'));
-    assert.equal(bad, 2);
-    for (const x of d.smile) { assert.equal(x.c == null, x.k < S * 0.98, 'gülümseme: call'); assert.equal(x.p == null, x.k > S * 1.02, 'gülümseme: put'); }
+    assert.equal(bad, 2); assert.equal(d.name, 'SPY fonu');
+    const width = (ex, h) => Math.max(0.06, 2.5 * IV(610, S) * Math.sqrt((ex * 1000 + h * HOUR - T0) / (365 * DAY)));
+    for (const [e, h] of [[2, 21], [3, 21], [4, 20]]) {   // 16:00 in New York is 21:00 UTC in winter, 20:00 from 14 March on
+      const x = await D.usOptions('SPY', EXPS[e]), g = D.bs('C', S, 610, (EXPS[e] * 1000 + h * HOUR - T0) / (365 * DAY), d.rate, IV(610, S)); near(x.calls.find(y => y.k === 610).gamma / g.gamma, 1, 1e-4, 'vade sonu saati');
+      assert.deepEqual(x.smile.map(y => y.k), C.map(y => y.k).filter(k => Math.abs(k / S - 1) <= width(EXPS[e], h)), 'gülümsemenin genişliği'); assert.ok(x.smile.length > 10);
+      for (const y of x.smile) { const no = [15, 16].some(i => full.calls[i].strike === y.k); assert.equal(y.c == null, no || y.k < S * 0.98, 'gülümseme: call'); assert.equal(y.p == null, no || y.k > S * 1.02, 'gülümseme: put'); for (const v of [y.c, y.p]) if (v != null) near(v, IV(y.k, S), 1e-4); }
+    }
     assert.deepEqual(d.exps, EXPS);
   },
   'ABD opsiyonları: istenen vade, bilinmeyen ad, yakın vadeden başkası yoksa ilki': async () => {
     const d = await D.usOptions('AAPL', String(EXPS[3])); assert.equal(d.exp, EXPS[3]); assert.equal(d.sym, 'AAPL'); assert.equal(d.unusual.length, 8); assert.deepEqual(d.unusual.map(x => x.prem), d.unusual.map(x => x.prem).sort((a, b) => b - a)); assert.equal((await D.usOptions('AAPL', EXPS[0])).exp, EXPS[0]);
     assert.equal((await D.usOptions('XYZ')).sym, 'SPY'); assert.equal((await D.usOptions('SPY', '123')).exp, EXPS[2]);
     const far = EXPS.splice(2); assert.equal((await D.usOptions('SPY')).exp, EXPS[0]); EXPS.push(...far);
+    for (const [days, e] of [[2.5, 2], [1.9, 3]]) { clock.now = EXPS[2] * 1000 - days * DAY; assert.equal((await D.usOptions('SPY')).exp, EXPS[e], `${days} gün kala`); } clock.now = T0;
+  },
+  'ABD faizi saatte bir okunur, okunamazsa %4': async () => {
+    const asked = () => W.calls.filter(x => x.includes('%5EIRX')).length, rate = async () => { W.calls = []; return (await D.usOptions('SPY')).rate; };
+    clock.now = T0 + 10 * DAY; near(await rate(), 0.0361, 1e-9); assert.equal(asked(), 1); clock.now += 59 * 60e3; near(await rate(), 0.0361, 1e-9); assert.equal(asked(), 0); clock.now += 2 * 60e3; await rate(); assert.equal(asked(), 1);
+    clock.now += 61 * 60e3; W.down.add('%5EIRX'); assert.equal(await rate(), 0.04); W.down.clear(); clock.now += 61 * 60e3; near(await rate(), 0.0361, 1e-9); clock.now = T0;
   },
   'Yahoo oturumu reddederse bir kez yenilenir, sonra hata': async () => {
     await D.usOptions('SPY'); W.bad = 1; W.calls = []; await D.usOptions('SPY'); assert.equal(W.calls.filter(x => x.includes('getcrumb')).length, 1);
@@ -113,9 +125,12 @@ await run('türev verisi', {
     near(d.callOi, sum(rows.filter(x => x.t === 'C'), oi), 0.1); near(d.putOi, sum(rows.filter(x => x.t === 'P'), oi), 0.1); near(d.pcrOi, d.putOi / d.callOi, 1e-3);
     const ch = rows.filter(x => x.ex === ex).map(x => ({ ...x, oi: oi(x) })), C = ch.filter(x => x.t === 'C'), P = ch.filter(x => x.t === 'P'); assert.equal(d.maxPain, C.map(x => x.k).reduce((a, k) => pain(C, P, k) < pain(C, P, a) ? k : a));
     assert.equal(d.atmK, 45000); const usd = (t, k) => value(t, S * 1.004, k, (ex - T0) / DAY / 365, 0, oiv(k, S, ex)); near(d.straddle, usd('C', 45000) + usd('P', 45000), 0.5); near(d.move, d.straddle / S, 1e-4);
+    near(d.atmIv, oiv(45000, S, ex), 1e-4); assert.deepEqual(d.smile.map(x => x.k), C.map(x => x.k).filter(k => Math.abs(k / S - 1) <= 0.3)); assert.ok(d.smile.length > 20); for (const x of d.smile) for (const v of [x.c, x.p]) near(v, oiv(x.k, S, ex), 1e-4, 'gülümseme');
+    for (const [l, r] of [[d.calls, C], [d.puts, P]]) assert.deepEqual(l.map(x => x.k), r.map(x => x.k).filter(k => Math.abs(k / S - 1) <= 0.2), 'tablo: ±%20'); for (const x of d.calls) { near(x.mark, usd('C', x.k), 0.002 * x.mark + 0.5, 'call'); assert.equal(x.itm, x.k < S); }
     for (const x of d.puts) { near(x.mark, usd('P', x.k), 0.002 * x.mark + 0.5, 'put'); assert.equal(x.itm, x.k > S); const o = oi(P.find(y => y.k === x.k)); assert.equal(x.oi, o ? P.find(y => y.k === x.k).oi : 0); assert.equal(x.vol, o ? 1.5 : 0, 'hiç işlem görmeyen opsiyon: 0'); assert.ok(Math.abs(x.k / S - 1) <= 0.2); }
     assert.deepEqual(d.term.map(x => x.d), OEX.map(ymd)); OEX.forEach((e, i) => { near(d.term[i].iv, oiv(45000, S, e), 1e-4); near(d.term[i].days, (e - T0) / DAY, 0.06); });
     const e = await D.cryptoOptions('ETH', ymd(OEX[2])); assert.equal(e.sym, 'ETH'); assert.equal(e.exp, ymd(OEX[2])); assert.equal((await D.cryptoOptions('DOGE')).sym, 'BTC');
+    clock.now = ex - 1.5 * DAY; assert.equal((await D.cryptoOptions('BTC')).exp, ymd(OEX[2]), 'bir buçuk gün kalan vade seçilmez'); clock.now = T0;
   },
   'BIST opsiyonları (teorik): vadeler ay sonu iş günü, put-call eşitliği': async () => {
     const d = await D.bistOptions('THYAO.IS', '1'), S = d.price; save('bist', d); assert.equal(S, PRICE['THYAO.IS']); assert.ok(d.theo);
@@ -124,26 +139,28 @@ await run('türev verisi', {
     near(d.hv20, hv(20), 1e-4); near(d.hv60, hv(60), 1e-4); near(d.hv250, hv(249), 2e-3); near(d.sig, Math.max(hv(20), hv(60)), 1e-4); near(d.fwd, S * Math.exp(0.36 * T), 0.02); near(d.move, d.sig * Math.sqrt(T), 1e-4);
     assert.equal(d.rows.length, 17); for (const r of d.rows) { near(r.c - r.p, S - r.k * Math.exp(-0.36 * T), 0.02, 'put-call'); near(r.c, value('C', S, r.k, T, 0.36, d.sig), 0.02, 'call'); near(r.cd - r.pd, 1, 1e-3); }
     near(d.chg, c.at(-1) / c.at(-2) - 1, 1e-5); assert.equal(d.spark.length, 90);
-    for (const s of ['SASA.IS', 'SISE.IS', 'XU030.IS']) { const x = await D.bistOptions(s, '9'); assert.equal(x.expIdx, 3); assert.ok(x.rows.every(r => r.k > 0 && r.c > 0 && r.p >= 0), s); }
+    near(d.days, T * 365, 0.06); PRICE['TUPRS.IS'] = 640;
+    for (const [s, step] of [['SASA.IS', 0.1], ['SISE.IS', 0.5], ['THYAO.IS', 2], ['TUPRS.IS', 10], ['XU030.IS', 250]]) { const x = await D.bistOptions(s, '9'); assert.equal(x.expIdx, 3); assert.ok(x.rows.every(r => r.k > 0 && r.c > 0 && r.p >= 0), s); x.rows.slice(1).forEach((r, i) => near(r.k - x.rows[i].k, step, 1e-9, `${s} adımı`)); near(x.rows[8].k, x.price, step / 2 + 1e-9, 'ortadaki satır'); }
     PRICE['ISCTR.IS'] = 0.55; assert.deepEqual((await D.bistOptions('ISCTR.IS')).rows.map(r => r.k), Array.from({ length: 14 }, (_, i) => +(0.1 * (i + 1)).toFixed(1)), 'sıfırın altında kullanım fiyatı yok');
-    clock.now = utc(2026, 12, 29, 9); assert.equal((await D.bistOptions('THYAO.IS')).exps[0], utc(2027, 1, 29, 15), 'üç günden yakın vade atlanır'); clock.now = T0;
+    clock.now = utc(2026, 12, 29, 9); assert.equal((await D.bistOptions('THYAO.IS')).exps[0], utc(2027, 1, 29, 15), 'üç günden yakın vade atlanır'); clock.now = utc(2027, 7, 1); assert.equal((await D.bistOptions('THYAO.IS')).exps[0], utc(2027, 7, 30, 15), 'cumartesi biten ay: cuma'); clock.now = T0;
   },
   'varantlar (teorik): kaldıraç, başa baş, dönüşüm oranı': async () => {
-    const d = await D.bistWarrants('THYAO.IS'), S = d.price; save('varant', d); assert.equal(d.ratio, 0.1); assert.equal((await D.bistWarrants('XU030.IS')).ratio, 0.001); assert.equal((await D.bistWarrants('SASA.IS')).ratio, 1);
+    const d = await D.bistWarrants('THYAO.IS'), S = d.price; save('varant', d); assert.ok(d.theo, 'sayfa teorik diye yazar'); assert.equal(d.ratio, 0.1); assert.equal((await D.bistWarrants('XU030.IS')).ratio, 0.001); assert.equal((await D.bistWarrants('SASA.IS')).ratio, 1);
     // three expiries × (5 calls + 4 puts), without those cheaper than one kuruş
     const E = [utc(2026, 12, 31, 15), utc(2027, 2, 26, 15), utc(2027, 5, 31, 15)], all = E.flatMap(ex => [...[0.95, 1, 1.05, 1.1, 1.2].map(m => ['C', m]), ...[1.05, 1, 0.95, 0.9].map(m => ['P', m])].map(([t, m]) => ({ t, ex, k: +(S * m).toPrecision(3) })));
     const real = all.filter(x => value(x.t, S, x.k, (x.ex - T0) / (365 * DAY), 0.36, d.sig) * 0.1 >= 0.01); assert.ok(real.length < 27); assert.deepEqual(d.list.map(w => [w.type, w.ex, w.k]), real.map(x => [x.t, x.ex, x.k]));
     for (const w of d.list) {
-      const T = (w.ex - T0) / (365 * DAY), at = (s, dt = 0) => value(w.type, S * s, w.k, T + dt, 0.36, d.sig), v = at(1); near(w.price, v * 0.1, 0.002, 'fiyat'); near(w.gearing, S / v, 0.01 * S / v);
+      const T = (w.ex - T0) / (365 * DAY), at = (s, dt = 0) => value(w.type, S * s, w.k, T + dt, 0.36, d.sig), v = at(1); assert.equal(w.days, Math.round(T * 365)); near(w.price, v * 0.1, 0.002, 'fiyat'); near(w.gearing, S / v, 0.01 * S / v);
       near(w.lev, Math.abs(at(1.001) - at(0.999)) / 0.002 / v, 0.003 * w.lev, 'kaldıraç: dayanak %1 oynarsa'); near(w.be, w.type === 'C' ? w.k + v : w.k - v, 0.05); near(w.beMove, w.be / S - 1, 1e-3); near(w.thetaPct, (at(1, -1e-4) - at(1, 1e-4)) / 2e-4 / 365 / v, 0.01 * Math.abs(w.thetaPct) + 2e-4, 'günlük erime');
       assert.equal(w.moneyness, Math.abs(w.k / S - 1) < 0.01 ? 'ATM' : (w.type === 'C') === (w.k < S) ? 'ITM' : 'OTM');
     }
   },
   'vadeliler: günlük/haftalık değişim, baz, fonlama, gram altın': async () => {
     const d = await D.futures(); save('vadeli', d); const es = d.global.find(x => x.sym === 'ES=F'), c = W.px['ES=F']; near(es.d1, c.at(-1) / c.at(-2) - 1, 1e-5); near(es.w1, c.at(-1) / c.at(-6) - 1, 1e-5); near(es.basis, 6151.25 / 6120 - 1, 1e-6); assert.equal(d.global.find(x => x.sym === 'GC=F').basis, null); assert.equal(d.global.length, 15);
-    const b = d.perps.find(x => x.c === 'BTC'); near(b.fundingApr, 0.0001 * 3 * 365, 1e-9); near(b.prem, 0.0004, 1e-7); near(b.d1, 1.0004 / 0.98 - 1, 1e-5); near(b.vol, 1000 * SPOT.BTC * 1.0004, 1);
-    assert.equal(d.cryptoDated.length, 8, 'sadece BTC-USD ve ETH-USD tarihli'); for (const x of d.cryptoDated) { const i = OEX.map(ymd).indexOf(x.id.split('-')[2]), days = (OEX[i] - T0) / DAY; near(x.basis, 0.002 * (i + 1), 1e-6); if (days > 1) near(x.apr, 0.002 * (i + 1) * 365 / days, 1e-3); else assert.equal(x.apr, null); }
-    const v = (code, i) => d.viop.filter(x => x.code === code)[i], T = i => (d.viop.filter(x => x.code === 'XU030')[i].ex - T0) / (365 * DAY); near(v('XU030', 1).fut, 13250.5 * Math.exp(0.36 * T(1)), 1); near(v('USDTRY', 2).fut, 47.2 * Math.exp((0.36 - 0.0361) * T(2)), 0.01); near(v('EURTRY', 0).fut, 55.4 * Math.exp(0.34 * T(0)), 0.01); near(v('XAUTRYG', 0).spot, 4310.5 / 31.1034768 * 47.2, 0.05);
+    const b = d.perps.find(x => x.c === 'BTC'); near(b.fundingApr, 0.0001 * 3 * 365, 1e-9); near(d.perps.find(x => x.c === 'SOL').fundingApr, 0.0001 * 6 * 365, 1e-9, 'dört saatte bir ödeyen'); near(d.perps.find(x => x.c === 'ETH').fundingApr, 0.0001 * 3 * 365, 1e-9, 'süre bilinmiyorsa 8 saat'); near(b.prem, 0.0004, 1e-7); near(b.d1, 1.0004 / 0.98 - 1, 1e-5); near(b.vol, 1000 * SPOT.BTC * 1.0004, 1);
+    assert.deepEqual(d.cryptoDated.map(x => x.id), ['BTC', 'ETH'].flatMap(k => OEX.map(ex => `${k}-USD-${ymd(ex)}`)), 'sadece BTC-USD ve ETH-USD tarihli, vade sırasıyla'); for (const x of d.cryptoDated) { near(x.vol, 12 * x.last, 1e-6); const i = OEX.map(ymd).indexOf(x.id.split('-')[2]), days = (OEX[i] - T0) / DAY; near(x.basis, 0.002 * (i + 1), 1e-6); near(x.days, days, 0.06); if (days > 1) near(x.apr, 0.002 * (i + 1) * 365 / days, 1e-3); else assert.equal(x.apr, null); }
+    const v = (code, i) => d.viop.filter(x => x.code === code)[i], T = i => (d.viop.filter(x => x.code === 'XU030')[i].ex - T0) / (365 * DAY); near(v('XU030', 1).fut, 13250.5 * Math.exp(0.36 * T(1)), 1); near(v('USDTRY', 2).fut, 47.2 * Math.exp((0.36 - 0.0361) * T(2)), 0.01); near(v('EURTRY', 0).fut, 55.4 * Math.exp(0.34 * T(0)), 0.01); near(v('XAUTRYG', 0).spot, 4310.5 / 31.1034768 * 47.2, 0.05); near(v('XAUTRYG', 1).fut, v('XAUTRYG', 1).spot * Math.exp((0.36 - 0.0361) * T(1)), 0.1);
+    for (const x of d.viop) { near(x.prem, x.fut / x.spot - 1, 1e-4); assert.equal(x.days, Math.round((x.ex - T0) / DAY)); }
     assert.equal(d.viop.length, 12); assert.equal(d.rateTr, 0.36);
   },
   'bir kaynak susarsa öbürleri kalır, boş alan boş görünür': async () => {
