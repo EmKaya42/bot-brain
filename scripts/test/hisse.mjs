@@ -47,21 +47,22 @@ const factor = (s, t, when = 'ex') => X[s].splits.filter(e => e[when] <= t).redu
 const quote = (s, t = seenAt(s)) => raw(s, t) / factor(s, t, 'live');                 // the live price as Yahoo shows it
 const closeDay = (id, d) => { for (const x of Object.values(X)) if (x.id === id && x.day.has(d)) { x.c.splice(x.day.get(d), 1); x.day = new Map(x.c.map((k, i) => [k.d, i])); } };
 const printed = (x, now) => { const { i } = at(x, now), [, o, z] = OPEN(x.id, now); return x.day.has(mid(now)) && now >= mid(now) + o * HOUR && now < mid(now) + z * HOUR ? now - 15 * 6e4 : x.c[i].d + OPEN(x.id, x.c[i].d)[2] * HOUR; };
-const fail = { charts: new Set(), once: new Set(), mute: [], long: null, keep: [] }, silent = id => fail.mute.includes(id);      // keep: { until, list } gaps that last for hours or days, long: one of them, nine days · once: only the first request fails · mute: markets (or 'news') whose requests are never answered
+const fail = { charts: new Set(), once: new Set(), mute: [], long: null, keep: [] }, silent = id => fail.mute.includes(id) || fail.brief === id;      // keep: { until, list } gaps that last for hours or days, long: one of them, nine days · once: only the first request fails · brief: the market whose index gets an answer cut short · mute: markets (or 'news') whose requests are never answered
 const pause = { from: T0 + 100 * DAY, to: T0 + 112 * DAY };      // no checks at all for twelve days (Wednesday to Sunday)
-function chartOf(s) {
+function chartOf(s, few = 300) {        // few: an answer cut short
   const x = X[s], now = clock.now, { i } = at(x, now), hist = factor(s, now, 'hist'), ts = [], q = { open: [], high: [], low: [], close: [], volume: [] };
   // a split already traded but not yet in the history: the candles since the ex-date are on the new scale, the older ones are not
   const scale = d => { const e = x.splits.filter(e => e.ex <= now && e.hist > now); return hist * e.reduce((a, y) => a * (d >= mid(y.ex) ? y.ratio : 1), 1); };
   const open = now >= mid(now) + OPEN(x.id, now)[1] * HOUR && x.day.has(mid(now));
-  for (let j = Math.max(0, i - 300); j <= i; j++) {
+  for (let j = Math.max(0, i - few); j <= i; j++) {
     const k = x.c[j], live = j === i && open && now < k.d + OPEN(x.id, now)[2] * HOUR, c = live ? raw(s) : k.c, m = scale(k.d), fix = x.fix?.[k.d] || 1;
     ts.push((k.d + OPEN(x.id, k.d)[0] * HOUR) / 1000); q.open.push(k.o / m); q.close.push(c / m * fix); q.high.push(Math.max(k.o, c) * (1 + k.w) / m); q.low.push(Math.min(k.o, c) * (1 - k.w) / m); q.volume.push(k.v * m);
   }
-  const time = printed(x, now);
+  let time = printed(x, now);
   const dividends = Object.fromEntries(x.divs.filter(d => d.t <= now).map(d => [d.t / 1000, { date: d.t / 1000, amount: d.amount / x.splits.filter(e => e.hist <= now && e.ex > d.t).reduce((a, e) => a * e.ratio, 1) }]));
   const splits = Object.fromEntries(x.splits.filter(e => e.ex <= now && e.hist < Infinity || e.hist <= now).map(e => [e.ex / 1000, { date: e.ex / 1000, numerator: e.ratio * 100, denominator: 100 }]));
-  const stray = x.stray && now < x.stray.to && now >= x.stray.t, price = stray ? quote(s) * x.stray.by : quote(s);
+  const stray = x.stray && now < x.stray.to && now >= x.stray.t, yesterday = stray && x.stray.by === 'dün', price = yesterday ? q.close.at(open ? -2 : -1) : stray ? quote(s) * x.stray.by : quote(s);
+  if (yesterday && open) { time = x.c[i - 1].d + OPEN(x.id, x.c[i - 1].d)[2] * HOUR; for (const l of [ts, ...Object.values(q)]) l.pop(); }      // not traded yet today, or an old copy
   if (stray && x.stray.both) q.close[q.close.length - 1] = price;
   return { chart: { result: [{ meta: { regularMarketPrice: price, regularMarketTime: time / 1000, gmtoffset: x.id === 'bist' ? 10800 : summer(mid(now)) ? -14400 : -18000, chartPreviousClose: 1, longName: s + ' A.Ş.', currency: 'X' }, timestamp: ts, indicators: { quote: [q] }, events: { dividends, splits } }] } };
 }
@@ -86,7 +87,7 @@ function newsOf(q) {
   const s = asks.get(q), day = new Date(clock.now).toISOString().slice(0, 10);
   if (!s) return feed([[`Borsa İstanbul ${day} günü yükselişle başladı`, 2, 'Gazete'], [`Stocks tumble on ${day}, recession fears`, 3, 'Paper'], [`${q}: uzun uzun anlatılan sıradan bir haber`, 30, 'Gazete'], [`${q}: dört gün önceki haber`, 96, 'Gazete']]);
   const name = NAMES[base(s)]?.[0] || base(s), kind = clock.now < (bads.get(s) || 0) ? (milds.has(s) ? -1.5 : -2) : 0.96; served.set(s, kind === -2); served.set(s + ' t', clock.now); served.set(s + ' s', kind);
-  return feed([['Bambaşka bir şirket iflas etti, bankruptcy and fraud', 1, 'Gazete'], ...(kind === -2 ? [[`${name} hakkında soruşturma`, 1, 'Gazete'], [`${name} yöneticisi gözaltında`, 2, 'Gazete']] : kind < 0 ? [[`${name} için para cezası`, 1, 'Gazete'], [`${name} faces a lawsuit`, 2, 'Paper']] : [[`${name} yeni bir ürün tanıttı, uzun haber`, 5, 'Gazete'], [`${name} kârı arttı`, 7, 'Gazete']]), [`${name} iflas etti diye eski haber`, 80, 'Gazete']]);
+  return feed([['Bambaşka bir şirket iflas etti, bankruptcy and fraud', 1, 'Gazete'], ...(kind === -2 ? [[`${name} hakkında soruşturma`, 1, 'Gazete'], [`Dolar yükselince ${name} çöktü`, 2, 'Gazete']] : kind < 0 ? [[`${name} için para cezası`, 1, 'Gazete'], [`${name} faces a lawsuit`, 2, 'Paper']] : [[`${name} yeni bir ürün tanıttı, uzun haber`, 5, 'Gazete'], [`${name} kârı arttı`, 7, 'Gazete']]), [`${name} iflas etti diye eski haber`, 80, 'Gazete']]);
 }
 // ---- the rule, a second time. Decisions use finished days only; trades from five minutes after the open to five minutes before the close
 const official = (id, t) => { const [, o, z] = OPEN(id, t), m = (t - mid(t)) / 6e4; return wd(t) % 6 !== 0 && m >= o * 60 + 5 && m < z * 60 - 5; };
@@ -122,7 +123,8 @@ globalThis.fetch = async (url, init) => {
   const u = new URL(url); calls++;
   if (u.host.endsWith('yahoo.com') ? fail.mute.includes(X[decodeURIComponent(u.pathname.split('/').pop())]?.id) : fail.mute.includes('news')) { seen.mute = (seen.mute || 0) + 1; return new Promise((_, no) => { init.signal.hang(); init.signal.addEventListener('abort', () => no(init.signal.reason)); }); }
   const res = (b, status = 200, text = false) => ({ ok: status < 400, status, json: async () => b, text: async () => (text ? b : JSON.stringify(b)) });
-  if (u.pathname.includes('/finance/chart/')) { const s = decodeURIComponent(u.pathname.split('/').pop()); if (fail.once.delete(s)) { seen.again = (seen.again || 0) + 1; return res({}, 500); } return fail.charts.has(s) || clock.now >= X[s].gone ? res({}, 500) : (read.set(s, clock.now), res(chartOf(s))); }
+  if (u.pathname.includes('/finance/chart/')) { const s = decodeURIComponent(u.pathname.split('/').pop()); if (fail.once.delete(s)) { seen.again = (seen.again || 0) + 1; return res({}, 500); } if (fail.brief && s === MARKETS[fail.brief].index || fail.charts.has(s) && s.charCodeAt(1) % 2) { seen.brief = (seen.brief || 0) + 1; return res(chartOf(s, 150)); }
+    return fail.charts.has(s) || clock.now >= X[s].gone ? res({}, 500) : (read.set(s, clock.now), res(chartOf(s))); }
   if (u.pathname.includes('fundamentals-timeseries')) { const f = figures(decodeURIComponent(u.pathname.split('/').pop())); return f ? res(f) : res({}, 500); }
   if (u.host === 'news.google.com') return res(newsOf(u.searchParams.get('q').replace(/ when:2d$/, '')), 200, true);
   if (u.host === 'feeds.finance.yahoo.com') return res(feed([['Apple and Microsoft rally again', 4, 'Yahoo']]), 200, true);
@@ -163,7 +165,17 @@ function inspect(S) {
   for (const [id, M] of Object.entries(MARKETS)) {
     const st = S.markets[id], b = book[id], now = clock.now;
     if (!!st.lastError !== silent(id)) bad('hata', `${id} ${st.lastError}`);
-    for (const x of st.audit?.now || []) if (!(expected && expected.test(x))) bad('panelin kendi denetimi', `${id}: ${x}`);
+    const says = st.audit?.now || []; for (const x of says) if (!(expected && expected.test(x))) bad('panelin kendi denetimi', `${id}: ${x}`);
+    // a held stock without a price for more than two days and five checks has to be reported, with the right number of days. Surely without one: no chart;
+    // perhaps: anything else this test did to it (some splits can be read at once)
+    const noChart = s => fail.charts.has(s) || now >= X[s].gone, run = st.lastRun;
+    if (!st.lastError) for (const h of b.held.values()) {
+      if (noChart(h.s)) h.sure = (h.sure || 0) + 1; else { h.sure = 0; h.last = run; } if (upsetNow(h.s, now)) h.miss = (h.miss || 0) + 1; else { h.miss = 0; h.seen = run; }
+      if (!st.positions.some(p => p.s === h.s)) continue; const ago = [h.last || h.t, h.seen || h.t].map(t => run - t), must = h.sure > 5 && ago[0] > 2 * DAY, may = h.miss > 5 && ago[1] > 2 * DAY, said = says.find(x => x.startsWith(base(h.s) + ': ') && x.endsWith('gündür fiyatı alınamıyor'));
+      if (must) seen.warned = (seen.warned || 0) + 1;
+      if (said ? !may || !ago.some(a => said === `${base(h.s)}: ${Math.round(a / DAY)} gündür fiyatı alınamıyor`) : must) bad('fiyatı olmayan hisse haber verilmedi ya da yanlış haber verildi', `${h.s} ${said} ${JSON.stringify([h.sure, h.miss, ...ago.map(a => +(a / DAY).toFixed(2))])}`);
+    }
+    if (st.lastRebal && st.nextRebal !== st.lastRebal + PERIOD[id]) bad('sonraki seçimin günü yanlış', `${id} ${st.nextRebal}`);
     const fresh = st.closed.slice(0, st.closed.length - b.closed).reverse(); b.closed = st.closed.length;
     gains = {};
     if (!st.lastError) {
@@ -174,9 +186,10 @@ function inspect(S) {
       // or at the check before) cannot be used, or more than a twentieth of the list is missing, does it wait: three days at the most
       const usable = s => !upsetNow(s, now), t = st.lastRun, before = [...b.held.values()].map(h => h.s), due = b.last == null || t - b.last >= PERIOD[id], isOpen = openAt(id, t), missing = M.universe.filter(s => fail.charts.has(s) || t >= X[s].gone);
       const holes = new Set([...missing, ...[...before, ...want].filter(s => !usable(s))]), touched = [...holes].some(s => before.includes(s) || want.includes(s) || b.want?.includes(s)), complete = !holes.size || (holes.size <= M.universe.length / 20 && !touched); b.want = want;
+      { const n = +(says.map(x => /^(\d+) hissenin fiyatı alınamadı$/.exec(x)).find(Boolean)?.[1] || 0), least = [...holes].filter(noChart).length; if (n ? n > holes.size || n < least : least > 2) bad('çok hissenin fiyatı yok, haber verilmedi ya da yanlış haber verildi', `${id} ${n} / ${least}–${holes.size}`); }
       if (st.open !== isOpen) bad('borsanın açık olup olmadığı yanlış', `${id} ${st.open}`);
       if (due && official(id, t) && !isOpen) seen.holiday = (seen.holiday || 0) + 1;
-      if (isOpen && due && !complete) { b.wait ??= t; for (const k of [want.some(s => holes.has(s) && !before.includes(s)) && 'odd', touched && missing.length === holes.size && !missing.some(s => before.includes(s)) && holes.size <= M.universe.length / 20 && 'absent', holes.size === Math.floor(M.universe.length / 20) + 1 && !touched && 'three']) if (k) seen[k] = (seen[k] || 0) + 1; }
+      if (isOpen && due && !complete) { b.wait ??= t; for (const k of [want.some(s => holes.has(s) && !before.includes(s)) && 'odd', touched && missing.length === holes.size && !missing.some(s => before.includes(s)) && holes.size <= M.universe.length / 20 && 'absent', holes.size === Math.floor(M.universe.length / 20) + 1 && !touched && 'three', holes.size <= M.universe.length / 20 && ![...holes].some(s => want.includes(s)) && 'leaving']) if (k) seen[k] = (seen[k] || 0) + 1; }
       const select = isOpen && due && (complete || t - b.wait >= 3 * DAY);
       if ((st.lastRebal === t) !== select) bad(select ? 'seçim yapılmadı' : 'seçim zamanından önce yapıldı', `${id} eksik ${[...holes].map(base)}`);
       if (select) {
@@ -257,14 +270,17 @@ function upset(S, t) {
   const day = mid(t), n = Math.round((day - mid(T0)) / DAY);
   for (const [id, M] of Object.entries(MARKETS)) {
     const st = S?.markets[id]; if (!st?.positions.length) continue;
-    // the evening before a selection is due, in turn: a holiday, and only the usual gaps · three charts of stocks that nobody needs are missing, then two ·
-    // a stock about to be bought shows an impossible price for some hours (or, whichever it is, for five days) · its chart is missing twice. For once in the US: nine days without a fifth of the charts
+    // the evening before a selection is due, in turn: a holiday, and at the first check after it no chart of a held stock that is about to be sold · three charts of stocks that nobody needs are missing, then two ·
+    // a stock about to be bought shows the price of the day before, the next time an impossible one, for some hours (or, whichever it is, for five days) · its chart is missing twice. For once in the US: nine days without a fifth of the charts
     const b = book[id], first = firstCheck(id, st.nextRebal, day + DAY), dueNext = first < nextDay(id, day) + DAY, turn = id === 'us' && !fail.long ? 'week' : TURNS[(b.n + seed * 3 + (id === 'us' ? 0 : 1)) % 5], wants = M.universe.filter(s => st.plan.includes(base(s))), has = s => st.positions.some(p => p.s === s), fresh = wants.find(s => !has(s) && !X[s].gone);
     if (id === 'us' && !fail.long && dueNext && n > 20) { fail.long = { until: st.nextRebal + 9 * DAY, list: M.universe.filter((s, i) => i % 5 === 0 || s === [...st.positions].sort((a, b) => a.qty * a.mark - b.qty * b.mark)[0].s) }; fail.keep.push(fail.long); }
     if (dueNext && b.turn !== st.nextRebal) {
-      if (turn === 'holiday') closeDay(id, mid(first));
+      if (turn === 'holiday') {
+        closeDay(id, mid(first)); const leave = M.universe.find(s => has(s) && !wants.includes(s) && !X[s].gone), next = firstCheck(id, first, mid(first));
+        if (leave && next < Infinity && !(next > pause.from && next < pause.to)) { loud.add(next); fail.keep.push({ from: next - 60e3, until: next + 60e3, list: [leave] }); if (n < days - 9) turned.leaving = (turned.leaving || 0) + 1; }
+      }
       if (turn === 'few') { const idle = M.universe.filter(s => !has(s) && !wants.includes(s) && !X[s].gone).slice(0, Math.floor(M.universe.length / 20) + 1 - M.universe.filter(s => X[s].gone).length); fail.keep.push({ until: first + 0.9 * HOUR, list: idle }, { until: first + DAY, list: idle.slice(1) }); }
-      if (turn === 'odd' && fresh) X[fresh].stray = { t: first - 60e3, to: first + 4 * HOUR, by: R() < 0.5 ? 0.3 : 4, both: false };
+      if (turn === 'odd' && fresh) { const r = R(); b.odd = b.odd === 'dün' ? r < 0.5 ? 0.3 : 4 : 'dün'; X[fresh].stray = { t: first - 60e3, to: first + 4 * HOUR, by: b.odd, both: false }; }
       if (turn === 'odder') b.odder = { from: first - 60e3, until: first + 5 * DAY, by: R() < 0.5 ? 0.3 : 4 };
       if (turn === 'absent' && fresh) fail.keep.push({ from: first - 60e3, until: first + DAY, list: [fresh] });
       b.turn = st.nextRebal; loud.add(first); if (n < days - 9 && (fresh || !['odd', 'absent', 'odder'].includes(turn)) && !(turn === 'odder' && first < pause.to && first + 5 * DAY > pause.from)) turned[turn] = (turned[turn] || 0) + 1; if (turn === 'holiday') continue;
@@ -301,7 +317,7 @@ for (let day = mid(T0); day < T0 + days * DAY; day += DAY) {
     expected = /^(?!)/; const parts = [...(Object.values(MARKETS).some(M => M.universe.filter(s => upsetNow(s)).length > 2) ? ['fiyatı alınamadı'] : []), ...(fail.long ? ['gündür fiyatı alınamıyor'] : []), ...Object.keys(X).filter(s => upsetNow(s)).map(s => s.replace('.IS', '') + ': \\d+ gündür fiyatı alınamıyor')];
     if (day >= mid(pause.to) && day < mid(pause.to) + 5 * DAY) parts.push('hisse seçimi \\d+ gün gecikti');
     if (parts.length) expected = new RegExp(parts.join('|'));
-    fail.mute = i % 9 === 4 && !loud.has(clock.now) ? [['bist'], ['us'], ['bist', 'us'], ['news']][Math.floor(i / 9) % 4] : []; const start = clock.now;
+    fail.mute = i % 9 === 4 && !loud.has(clock.now) ? [['bist'], ['us'], ['bist', 'us'], ['news']][Math.floor(i / 9) % 4] : []; fail.brief = i % 9 === 8 && !loud.has(clock.now) ? ['bist', 'us'][Math.floor(i / 9) % 2] : null; const start = clock.now;
     for (const M of Object.values(MARKETS)) for (const s of [...M.universe, M.index]) if ((i * 7 + s.length + s.charCodeAt(0) * 3 + s.charCodeAt(1)) % 41 === 0) fail.once.add(s);      // no answer to the first request, the second one gets it
     const S = await runStocks({ source: 'test' }), sec = (clock.now - start) / 1000; if (!S) { bad('kontrol çalışmadı'); continue; } longest = Math.max(longest, sec); if (sec > 230) bad('kontrol sunucunun süresine sığmıyor', `${Math.round(sec)} sn, cevap vermeyen ${fail.mute}`);
     inspect(S); last = S; i++; if (i === 1) save('ilk', S);
@@ -312,9 +328,9 @@ for (let day = mid(T0); day < T0 + days * DAY; day += DAY) {
 }
 if (publicStocks) assert.ok(save.mid, 'örnekte haber yüzünden atlanan hisse yok'); save('son', last); rmSync(FILE, { force: true });
 const logs = Object.values(last.markets).flatMap(m => m.log.map(l => l.type)), n = t => logs.filter(x => x === t).length;
-console.log(`hisse: ${checks} kontrol, ${days} gün · ${seen.chosen} seçim, ${seen.bought} alış, ${seen.sold || 0} satış · bölünme ${plan.length} (${kinds.map(k => `${k} ${plan.filter(p => p[2] === k).length}`).join(', ')}) · temettü ${dividends.n} · veri beklenen kontrol ${waited} · eksik veriyle yapılan seçim ${seen.late || 0} · borsadan çıkan ${seen.gone || 0} · cevapsız istek ${seen.mute}, en uzun kontrol ${Math.round(longest)} sn · seçim öncesi ${JSON.stringify(turned).replace(/"/g, '')}, yaşanan ${['holiday', 'three', 'few', 'odd', 'absent', 'late', 'next', 'dear', 'mild', 'veto'].map(k => `${k} ${seen[k] || 0}`).join(', ')} · sermaye ${Object.values(last.markets).map(m => `${m.id} ${m.equity}`).join(', ')} · ${((realNow() - began) / 1000).toFixed(1)} sn`);
+console.log(`hisse: ${checks} kontrol, ${days} gün · ${seen.chosen} seçim, ${seen.bought} alış, ${seen.sold || 0} satış · bölünme ${plan.length} (${kinds.map(k => `${k} ${plan.filter(p => p[2] === k).length}`).join(', ')}) · temettü ${dividends.n} · veri beklenen kontrol ${waited} · eksik veriyle yapılan seçim ${seen.late || 0} · borsadan çıkan ${seen.gone || 0} · cevapsız istek ${seen.mute}, en uzun kontrol ${Math.round(longest)} sn · seçim öncesi ${JSON.stringify(turned).replace(/"/g, '')}, yaşanan ${['holiday', 'three', 'leaving', 'warned', 'brief', 'few', 'odd', 'absent', 'late', 'next', 'dear', 'mild', 'veto'].map(k => `${k} ${seen[k] || 0}`).join(', ')} · sermaye ${Object.values(last.markets).map(m => `${m.id} ${m.equity}`).join(', ')} · ${((realNow() - began) / 1000).toFixed(1)} sn`);
 for (const [k, l] of Object.entries(faults)) console.log(`  HATA ${l.n}× ${k}\n        ${l.slice(0, V ? 8 : 2).join('\n        ')}`);
 assert.equal(Object.keys(faults).length, 0, 'hisse testi geçmedi');
-const proof = { week: 'late', holiday: 'holiday', few: 'three', odd: 'odd', absent: 'absent', odder: 'next' }, unseen = Object.keys(turned).filter(k => !(seen[proof[k]] >= turned[k])); assert.deepEqual(unseen, [], 'seçim öncesi kurulan durum hiç yaşanmadı ' + JSON.stringify([turned, seen]));
-if (days >= 130) for (const [k, n] of Object.entries({ bölünme: [plan.length, 6], temettü: [dividends.n, 5], bekleyen: [waited, 1], satış: [seen.sold, 4], gone: [seen.gone, 2], late: [seen.late, 1], dear: [seen.dear, 1], mild: [seen.mild, 1], veto: [seen.veto, 1], charts: [seen.charts, 1000], plans: [seen.plans, 500], figures: [seen.figures, 1000], ...Object.fromEntries(['breakout', 'pullback', 'uptrend', 'downtrend', 'accumulation', 'range'].map(k => [k, [seen[k], 20]])) })) assert.ok(n[0] >= n[1], `test yeterince olay denemedi: ${k} ${n[0]}, en az ${n[1]} olmalı`);
+const proof = { week: 'late', holiday: 'holiday', few: 'three', leaving: 'leaving', odd: 'odd', absent: 'absent', odder: 'next' }, unseen = Object.keys(turned).filter(k => !(seen[proof[k]] >= turned[k])); assert.deepEqual(unseen, [], 'seçim öncesi kurulan durum hiç yaşanmadı ' + JSON.stringify([turned, seen]));
+if (days >= 130) for (const [k, n] of Object.entries({ bölünme: [plan.length, 6], temettü: [dividends.n, 5], bekleyen: [waited, 1], satış: [seen.sold, 4], gone: [seen.gone, 2], late: [seen.late, 1], dear: [seen.dear, 1], mild: [seen.mild, 1], veto: [seen.veto, 1], charts: [seen.charts, 1000], yarım: [seen.brief, 30], uyarı: [seen.warned, 5], plans: [seen.plans, 500], figures: [seen.figures, 1000], ...Object.fromEntries(['breakout', 'pullback', 'uptrend', 'downtrend', 'accumulation', 'range'].map(k => [k, [seen[k], 20]])) })) assert.ok(n[0] >= n[1], `test yeterince olay denemedi: ${k} ${n[0]}, en az ${n[1]} olmalı`);
 console.log('hisse: tamam');

@@ -407,7 +407,8 @@ function run(S, { from, to }) {
     return last.length === 2 && last.every(t => t.R <= -0.8) ? R0 / 2 : R0;
   };
   const late = (S.late || 0) * 6e4;   // Research 78: the same decisions so many minutes after the candles closed, at the prices of that moment (live: about 1, until 25 Dec 2026 10)
-  for (let T0 = from; T0 + late <= to; T0 += TFMS['15m']) {
+  const step = (S.step || 15) * 6e4;  // Research 87: minutes between two checks
+  for (let T0 = Math.ceil(from / step) * step; T0 + late <= to; T0 += step) {
     const T = T0 + late; globalThis.NOW = T;   // the simulated clock: scripts/test/saat.mjs checks that nothing is read before it could be known
     // 1. walk the 5m (WALK) candles since the last check
     for (const p of [...open]) {
@@ -936,6 +937,7 @@ function run(S, { from, to }) {
     for (const [k, h] of [['r0', false], ['r3', [3, 3]], ['r4', [4, 3]]]) V[`${pre}s20gs${k}`] = { ...V[`${pre}s20gs`], riskHalf: h };   // Research 64: the half-risk rule after two full stops
     // Research 78: every check m minutes late · the live bot's own selection · the exit settings again, since the half at +1R is booked where it belongs
     for (const m of [5, 10, 14]) V[`${pre}s20gsL${m}`] = { ...V[`${pre}s20gs`], late: m };
+    for (const m of [5, 30, 60]) V[`${pre}s20gsT${m}`] = { ...V[`${pre}s20gs`], step: m };   // Research 87
     for (const [k, o] of [['S', { score: true }], ['M', { max: 12 }], ['SM', { score: true, max: 12 }]]) V[`${pre}s20gs${k}`] = { ...V[`${pre}s20gs`], sel: o };
     for (const [k, o] of [['tp2', { tpR: 2 }], ['tp25', { tpR: 2.5 }], ['tp4', { tpR: 4 }], ['tp0', { tpR: 99 }], ['pf0', { partialFrac: 0 }], ['pf3', { partialFrac: 1 / 3 }], ['tr1', { trailAtr: 1 }], ['tr2', { trailAtr: 2 }], ['tr25', { trailAtr: 2.5 }]]) V[`${pre}s20gs${k}`] = { ...V[`${pre}s20gs`], ...o };
     // Research 79: the money-flow rule with the live bot's 30-minute window (m30, since then the same as Pqs20gs), with the last full hour (m60; in the folder r79

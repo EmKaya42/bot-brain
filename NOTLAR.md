@@ -1740,6 +1740,7 @@ Bir betik `lib/` içindeki her satırı tek tek küçük bir hatayla değiştiri
 | `engine.js` | 932 | 669 → 64 (tam sınırda olanlar, ekrandaki yuvarlama, eşdeğerler) |
 | `lab.js` | 847 | 75 (tam sınırda olanlar, ekrandaki yuvarlama, eşdeğerler; ilk 495'te önceki testlerle 90'dı, şimdi 25) |
 | `optbook.js` | 611 | 72 → 68 (tam sınırda olanlar, ekrandaki yuvarlama, eşdeğerler) |
+| `stocks/engine.js` | 563 | 218 (hepsi okundu: yazılar, yuvarlama, tam sınırda olanlar; 9 gerçek eksik kapatıldı, sonra yeniden sayılmadı) |
 
 **Eski ya da başka bir coine ait veri (25 Ara, 05:40–10:00 UTC).** Motoru okurken sorulan soru: dışarıdan gelen her sayı gerçekten *şimdi*ye ve *bu coine* mi ait? Gerçek veride bütün coinlerde bakıldı.
 - *Bulunan hata:* bot bir coinin Binance'teki alıcı payına ve son bir saatlik gidişine de bakar. DATA, LIT ve PROS'un Binance'te işlemi durmuş, ama Binance bu çiftlerin 315, 683 ve 618 gün önceki son mumlarını hâlâ gönderiyor; bot bunları güncel sanıyordu (LIT'in "Binance alış %54"ü 13 Ara'dan beri hiç değişmemişti). AI ise Binance'te başka bir coin. Etkisi küçük: 18 Ara'da bir LIT sinyali bu yüzden geri çevrildi, 17 Ara LIT (+10,67 $) ve 23 Ara AI (−1R) eski kurallarla böyle bir veriyle açıldı; 23 Ara'dan beri bu coinlerde işlem yok.
@@ -1778,6 +1779,13 @@ Kurallar `lib/news.js` içinde tek blokta, sırayla. `haber` testinde 105 gerçe
 - **Yayın bir kez durdu (12:06 UTC):** "yeni hesap" sahnesi Vercel'de kaldı, burada geçiyordu. Bir önceki sahne cevap vermeyen borsayı deniyor ve geriye bekleyen zamanlayıcılar bırakıyor. Uydurma saat, gerçek bir dosya okunurken bu zamanlayıcılara atlıyordu; dosya yazmanın ya da okumanın ne kadar sürdüğü sonucu değiştiriyordu. Yazması hızlı, okuması yavaş bir diskle hata burada birebir çıktı (3 sahne kırmızı). Artık testte dosyalar anında okunup yazılıyor, her sahne temiz saatle başlıyor; bilerek yorulan makinede de 39 iş geçiyor. Botu etkilemiyordu; site bu sırada eski sürümle çalıştı.
 - Yayından önce canlı kaydın kopyasında gerçek fiyatlarla iki kontrol: hatasız, 288 coin, 776/776 grafik güncel, 57 ve 27 saniye.
 - **Opsiyon defterleri (12:01–12:21 UTC):** 611 bozmanın 539'u yakalandı, kaçan 72 satır okundu; hesabı değiştiren yok. Tek eksik: opsiyon ekranının depolamayı ne sıklıkta okuduğu hiçbir testte yoktu (5 dakikalık süre yanlışlıkla sıfırlansa ayda 10.000 okuma hakkı boşa giderdi). Artık `depo` testinde.
+
+**Hisse defterleri, satır satır (25 Ara, 17:16–18:30 UTC).** `lib/stocks/engine.js` tek tek bozuldu, görülmeyen satırlar okundu. Canlıda yaşanmamış, ama kapatılan açıklar:
+- *Yarım gelen grafik:* Yahoo bir hissenin geçmişini kısa gönderirse (200 işlem gününden az) hisse seçimde sessizce yok sayılıyordu; endeksin geçmişi kısa gelirse bütün kazançlar "bilinmiyor" olur, seçim anlamsız çıkardı. Artık yarım cevap = cevap yok: bir kez daha sorulur, seçim en çok 3 gün bekler, endekste kontrol atlanır. (Bugün 90 grafiğin hepsi en az 501 günlük.)
+- *Bugünün olmayan fiyat:* işlemi durdurulmuş hisse ya da eski kopya dünkü fiyatı gösterir; bot onu dünkü fiyattan alıp satabilirdi. Artık seçimde son işlemi bugün olmayan hisse "fiyatı yok" sayılıyor.
+- *Test artık şunları da deniyor:* seçim günü satılacak hissenin grafiği yok; dünkü fiyat; yarım grafik (hisse ve endeks); botun "X gündür fiyatı alınamıyor" ve "N hissenin fiyatı alınamadı" uyarılarını gerçekten vermesi (önce yalnız izin veriliyordu, istenmiyordu); sonraki seçimin günü; şirket haberinin şirket haberi olarak puanlanması. 11 bozmanın 11'i yakalanıyor.
+- *Kayıt:* hisse kontrolünün sunucunun hafızasındaki kopyadan değil en yeni kayıttan başlaması ve bir sunucuda aynı anda iki kontrol yapılmaması. İkisi bozulunca hiçbir test fark etmiyordu (ana botta ve opsiyonlarda ediyordu); artık `depo` testi ikisini de yakalıyor.
+- **Benim yanlışım, yayından önce yakalandı:** hisse kaydındaki bir sayacı (`miss`) "kimse kullanmıyor" diye sildim; yalnız hisse klasörüne bakmıştım, oysa öz denetim (`lib/denetim.js`) kullanıyor. Testler de yeşil kaldı, çünkü uyarının verilmesini istemiyorlardı. Alan geri kondu (ders 7).
 
 ## Araştırma 85: canlı botun kendi günleri, testle yeniden (25 Ara) → test gerçekten bu botu anlatıyor; canlının okuduğu bir sayı düzeltildi
 **Soru.** Bütün beklenti (+%4 / 55 gün) geçmiş testine dayanıyor. Test ile canlı bot bugüne kadar yalnız uydurma piyasada yan yana çalışmıştı (78). Botun yeni kurallarla açtığı 8 SHORT'u (23 Ara 14:40 – 25 Ara) test de açar mıydı? Tahmin ve kural sonuçtan önce yazıldı: en az 6'sı aynı, en çok 4 fazla giriş, sonuç farkı 0,15R'den küçük.
@@ -1858,3 +1866,29 @@ Ana bota geçecek kuralı laboratuvar seçiyor. Defterler ana bottan farklı dav
 **Kaydırmanın yan etkisi, yayından önce bulundu.** Sepet, tuttuğu coinlerin fonlama ödemelerini günün ilk kontrolünde topluyor ve sonraki toplamayı o andan başlatıyor. Bütün coinler (288'in 288'i, bugün bakıldı) gece yarısı da ödeme yapıyor. Kontrol 00:10'da değil 00:01'de gelince o ödeme borsanın listesine daha girmemiş olabilir ve bir daha hiç yazılmazdı. Artık gece yarısının ödemesi listede yoksa sepet bir sonraki kontrolü bekliyor (en çok 06:00'ya kadar; coinlerin onda birine kadar eksik önemsiz). Eski kodla yeni test kırmızı; iki yıllık gerçek veride (721 gün, 23.656 işlem) eski ve yeni kodun günlük hesabı bire bir aynı.
 
 **Yapılan.** `vercel.json`: `*/15` yerine 6, 21, 36 ve 51. dakikalar; 612 saniyelik gecikmeyle kontrol kapanıştan ~70 saniye sonra gelir. `saglik.mjs` kontroller kapanıştan 8 dakikadan geç gelmeye başlarsa haber verir (gecikme değişmiş demektir: günlükteki "… late" sayısına bakıp dakikaları kaydır). `signals-live.mjs` gecikmeyi canlı kayıttan okuyup testi aynı dakikada oynatıyor. Uzun benzetimlerin kontrolleri de artık kapanıştan 73 saniye sonra (önce 7 dakikaydı): 5 benzetim, 0 hata.
+
+**Canlı sonuç (17:24 UTC'de yayında).** Kontrol beklediğim :01, :16, :31, :46'da değil, :04, :19, :34, :49'da geliyor: mumlar kapandıktan 4 dakika 12 saniye sonra (önce 10 dakikaydı). Vercel'in ücretsiz planı her zamanlamaya sabit bir dakika sayısı ekliyor ve bu sayı ifade değişince değişiyor: `*/15` için 10, yeni dakikalar için 13, hisse kontrolü için 0 (14–25 Ara'daki 14 kayıtlı hisse kontrolünün hepsi :40:11 ya da :40:12'de). 17:49:12 ve 18:04:12 kontrolleri aynı gecikmeyle (792 saniye) ve hatasız geçti. Yayın bekleyen çağrıyı düşürdü, yeni saat ancak bir sonraki dilimden başladı: arada 39 dakika kontrol olmadı. Açık işlem korumasız değildi (bot sonraki kontrolde aradaki dakikaları tek tek oynatır), yalnız yeni işlem açılamazdı.
+
+**Önceden yazılan şartın harfine uyulmadı.** "İlk dört kontrol beklenen dakikada gelmezse eski saate dön" yazmıştım. Eski saate dönmek en iyi ihtimalle 10 dakikalık bekleyişi geri getirir; 4 dakika ondan iyi ve geçmişte 5 dakikanın bile ölçülebilir bir bedeli yok (+1,0 bp, t 0,3). 1 dakikaya inmek için ifadeyle oynamak da her seferinde yeni bir kura demek. Onun için bu saat kalıyor; `saglik.mjs` kontroller 8 dakikadan geç gelirse haber verir.
+
+**Fonlama ödemesi ne zaman listede? (18:00 UTC'de ölçüldü)** O saatte ödeme yapan iki coinde (BTW, INIT) ödeme borsanın listesine 5,9 ve 4,1 saniyede girdi, "son ödenen oran" 1,9 ve 2,2 saniyede yenilendi. Gece yarısından 4 dakika sonraki kontrolde liste hazır olur; sepetin bekleme kuralı sigorta olarak duruyor.
+
+## Araştırma 87: piyasaya daha sık bakmak (25 Ara) → kazandırmıyor, 15 dakika kalır
+**Soru** (yine "Vercel yerine benim PC'yi kullan" önerisinden). PC'nin yapabildiği, ücretsiz sunucunun yapamadığı tek şey daha sık bakmak. Kurallar aynı kalıp bot 15 yerine 5 dakikada bir baksaydı daha çok kazanır mıydı? Kural ve tahmin sonuçtan önce yazıldı.
+
+Sinyal tarafı, araştırma büyüklüğünde, 49 dönem (43 + 2020'nin 6'sı):
+
+| kaç dakikada bir | ortalama | ortanca | kârda | 15 dakikadan farkı | t | daha iyi | düşüş | işlem |
+|---|---|---|---|---|---|---|---|---|
+| 5 | +2,1 | +1,2 | 27 | −1,7 | −2,1 | 19/49 | 10,2 | 420 |
+| **15 (canlı)** | **+3,8** | +1,3 | 28 | – | – | – | 9,8 | 375 |
+| 30 | +1,9 | −0,6 | 24 | −1,9 | −3,1 | 17/49 | 9,9 | 333 |
+| 60 | +3,2 | +2,1 | 29 | −0,6 | −0,8 | 20/49 | 8,3 | 276 |
+
+5 dakikada bir bakan bot %12 daha çok işlem açıyor ve daha az kazanıyor: ek işlemler, 15 dakikalık mum kapanınca kaybolan anlık uyuşmalar. Kurallar 15 dakikalık adımda seçildiği için 15'in lehine biraz yanlılık var, ama daha sık bakmanın kazandıracağına dair hiçbir işaret yok. Yani botu hızlı bir PC'ye ya da ücretli plana taşımak için kazanç yönünden bir neden yok. (`backtest.mjs`: `s20gsT5`, `T30`, `T60`.)
+
+İki gruba bakınca: temiz 33 dönemde fark −0,5 (t −0,5), uzun geçmiş ve eski 16 dönemde −4,3 (t −3,1); hiçbirinde artı değil.
+
+Tahminlerim: 5 dakika için −1 … +1 puan (tutmadı, −1,7), 30 dakika için −0,5 ± 1 (tutmadı, −1,9), 60 dakika için −1 ± 1 (tuttu, −0,6). "Daha seyrek bakınca düzenli olarak kötüleşir" de doğru değil: 15'ten sonra en iyisi 60, en kötüsü 30. Aralardaki farkların çoğu gürültü; ders, bu ayarı kurcalamamak.
+
+**Yükseliş sinyalinin tersine oynamak (kaba hesap, kural değil).** "Kapanan son 8 LONG'un 8'i stop" görülünce akla geldi; az işlemden kural çıkarmamak için (ders 1) önce geçmişe bakıldı. 5.690 geçmiş LONG işlemi ücretten önce ortalama −0,035R (günlere göre t −2,4; 36 dönemin 25'i eksi), ücret 0,029R: tersine oynayan işlem başına +0,006R kazanırdı, yani hiçbir şey. Kurulmadı. LONG'un kapalı kalmasını ise destekliyor: ücretle birlikte 36 dönemin 28'i zararda.
