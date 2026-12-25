@@ -7,7 +7,7 @@ import { clock, fakeTime, DAY, HOUR, MIN } from './piyasa.mjs';
 import { instance, Storage } from './depolama.mjs';
 
 const T0 = Date.UTC(2026, 11, 20, 10, 10); fakeTime(T0);
-let S; globalThis.fetch = (u, i) => S.fetch(u, i);
+let S; globalThis.fetch = (u, i) => (S.owns(String(u)) ? S.fetch(u, i) : Promise.reject(new Error('yalnız depolama var')));
 const quiet = []; console.warn = m => quiet.push(m); console.error = m => quiet.push(String(m?.message || m));
 const server = async () => { const m = await instance('store.js'); return { from: m.stateSource, load: () => m.loadState({ writer: true }), read: () => m.loadState(), save: async (d, lasting = true) => { const r = await m.saveState(d, { lasting, persist: lasting }); return typeof r === 'object' ? r : { ok: true, lasting: r, doc: d }; } }; };
 const fresh = (n = 0) => ({ balance: 1000 + n, n, positions: [], basket: { net: 0, pos: {} }, lab: { books: {} }, log: [], lastTick: clock.now });
@@ -52,6 +52,9 @@ const tests = {
     S = new Storage(); clock.now = T0; const O = await instance('optstore.js'), o = n => ({ books: { ic15: { eq: 1000 + n, open: [] } }, n, lastRun: clock.now }), P = 'botbrain/opt-v1.json'; await O.loadOpt({ writer: true }); await O.saveOpt(o(1)); let g = S.ops.get;
     clock.now += 35 * MIN - 1; const Q = await instance('optstore.js'), d = await Q.loadOpt({ writer: true }); assert.deepEqual([d.n, S.ops.get - g], [1, 0]); clock.now += 1; assert.equal((await (await instance('optstore.js')).loadOpt({ writer: true })).n, 1); assert.equal(S.ops.get - g, 1);
     S.files.delete(P); S.before = () => S.write(P, JSON.stringify({ ...o(50), wid: 'başka', persistedAt: clock.now })); d.n = 2; d.lastRun = clock.now; const r = await Q.saveOpt(d); assert.deepEqual([r.ok, r.lasting, r.doc.n, S.doc(P).n], [false, false, 50, 50]); },
+  'opsiyon ekranı: sunucunun kendi kopyası 5 dakika yeter, kalıcı kopya boşuna okunmaz': async () => {
+    S = new Storage(); clock.now = T0; const W = await instance('optstore.js'); await W.loadOpt({ writer: true }); const t = clock.now; await W.saveOpt({ books: {}, log: [], lastRun: t }); S.kv.clear();   // t: a little after T0, a new record is looked for three times
+    const { optView } = await instance('optbook.js'), g = S.ops.get, view = async ms => { clock.now += ms; assert.equal((await optView()).lastRun, t); return S.ops.get - g; }; assert.deepEqual([await view(0), await view(5 * MIN - 1), await view(1), await view(MIN)], [1, 1, 2, 2]); assert.equal(clock.now, t + 6 * MIN); },
   'opsiyon ve hisse kayıtları: haftada bir yedek, sırayla iki dosya': async () => {
     for (const [file, load, save, name, doc] of [['optstore.js', 'loadOpt', 'saveOpt', 'opt', n => ({ books: { ic15: { eq: 1000, open: [] } }, n, lastRun: clock.now })], ['stocks/store.js', 'loadStocks', 'saveStocks', 'stocks', n => ({ markets: { us: { cash: 5, positions: [] } }, n, lastRun: clock.now })]]) {
       S = new Storage(); clock.now = T0; const M = await instance(file); assert.equal(await M[load]({ writer: true }), null); let d = doc(0), weeks = new Set();
