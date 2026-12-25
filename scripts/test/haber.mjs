@@ -50,7 +50,15 @@ await run('haber', {
     all(1.5, 'Bank adopts bitcoin', 'Firm adopts a new crypto policy', 'City adopts the blockchain'); all(0, 'City adopts bike lanes', 'Firm adopts a very new crypto policy', 'gains tax', 'gain tax', 'less gains', 'less gain');
     all(-1, 'It gives up gains', 'It pares most of its early gains', 'Coin erased all of the weekly gains', 'It wipes out gains');
     // what became of the dollar, of shares or of bonds: the last one named in the last five words of the clause, or right behind the word
-    all(-0.5, 'Dollar surges', 'The dollar index still surges', 'A surge in the dollar', 'Yields jumped', 'Rally in treasury yields', 'Surge in US bond yields', 'Surge in yields'); all(0, 'Nvidia surges', 'Stocks and oil surge', 'A surge in the S&P 500', 'Gains for US stocks', 'Bitcoin, stocks surge', 'Rally in bond prices', 'Rally in bonds');
+    all(-0.5, 'Dollar surges', 'The dollar index still surges', 'A surge in the dollar', 'Yields jumped', 'Rally in treasury yields', 'Surge in US bond yields', 'Surge in yields'); all(0, 'Nvidia surges', 'Stocks and oil surge', 'A surge in the S&P 500', 'Gains for US stocks', 'Rally in bond prices', 'Rally in bonds');
+    // so with a fall; a hack stays a hack whoever is named before it; a crypto word joined to the other asset means both
+    all(0.5, 'Dollar falls', 'Yields drop', 'A slide in the dollar'); all(0, 'Oil slides', 'Stocks plunge', 'Nvidia shares hit new lows', 'Gold down 5%', 'Bitcoin steady, oil slides', 'Bitcoin steady as gold and silver tumble'); all(-3, 'Nvidia hack', 'Stocks and oil exploit'); all(-2, 'Gold falls and bitcoin plunges', 'Stocks fraud');
+    all(-1, 'Bitcoin and stocks slide', 'Crypto, US tech stocks slide', 'Ether & gold both sharply drop', 'Oil slides, bitcoin slips'); all(1.5, 'Bitcoin, stocks surge', 'XRP and gold surge'); all(0, 'Bitcoin and three more big stocks slide', 'Bitcoin, stocks then all day long slide');
+    // flows into funds, flows that turn round
+    all(1.5, 'Ether ETFs took in $90 million', 'Spot ETF drew $1.2 billion', 'Crypto funds attracted $5M', 'ETPs pull in $3bn', 'ETFs draw $5M in new inflows'); all(0, 'Firm took in $90 million', 'ETFs drew 90 million people', 'ETFs took in $90');
+    all(0, 'ETFs snap five-day outflow streak', 'Funds end six weeks of outflows', 'Reversing outflows', "It broke last week's long run of outflows", 'ETFs snap 12-day inflow streak', 'It halts the outflows', 'It halted a run of outflows', 'It halted inflows'); all(-1.5, 'ETFs end week with outflows', 'Funds reverse to outflows', 'It ended a very long and sad week of outflows'); all(1.5, 'ETFs end week with inflows');
+    // stolen money found, frozen or given back; a freeze of withdrawals is something else
+    all(0, 'Tether freezes $3M in stolen USDT', 'Police seize about $5 million of stolen crypto', 'Thief returns the hacked coins', 'Firm recovers looted funds'); all(-5, 'Exchange freezes withdrawals after $30M stolen'); all(-3, 'Funds stolen again'); all(-4, 'Police freeze $5M in fraud');
     all(1.5, 'Stocks fall, bitcoin surges', 'Oil and then as before the market surges', 'A surge in bitcoin', 'Dollar: token surge', 'Nvidia waits while this surges'); all(1.5, 'Stocks one two three four five surge'); all(1, 'Dollar and ether surge'); all(0, 'Stocks one two three four surge');
     all(-0.5, 'Stronger dollar', "The dollar's sharp new rise", 'Dollar strength'); all(-0.5, 'Dollar gains');                               // counted once
     // the end of something bad; a hack stays a hack
@@ -78,14 +86,139 @@ await run('haber', {
   'kripto: başlığın anlamı': () => meaning(t => analyzeArticle({ title: t }).score, {
     good: ['Bitcoin’s forced selling is over, says analyst who called the crash from $126,000', 'Bitcoin ETFs draw $571M in first weekly inflows in seven weeks', 'SEC staff says certain DeFi lending activities don’t require registration',
       'The SEC Just Blessed DeFi Lending—Without Writing a Rule', 'Brazil’s Mercado Bitcoin Reopens Crypto Withdrawals Six Weeks After Hack', 'Live updates: Bitcoin trading near $45,000, recovering from overnight plunge',
-      'Bitcoin snaps 9-week losing streak with nearly 3% gain', 'Zcash, Bitcoin Surge As Anthropic Highlights Post-Quantum Cryptography Efforts', "Bitcoin's scariest signal is here and it has a bullish history", 'SEC approves spot Solana ETF', 'Regulators near approval of a Solana ETF'],
+      'Bitcoin snaps 9-week losing streak with nearly 3% gain', 'Zcash, Bitcoin Surge As Anthropic Highlights Post-Quantum Cryptography Efforts', "Bitcoin's scariest signal is here and it has a bullish history", 'SEC approves spot Solana ETF', 'Regulators near approval of a Solana ETF',
+      'Bitcoin ETFs draw $282M on Christmas Eve, reversing weekly outflows', 'Bitcoin jumps above $50,000 as oil slides and tech stocks bounce', 'Bitcoin rebounds above $45K as Asian stocks slide on US chip bill'],
     bad: ["Bitcoin slips below $45,000 as the dollar 'wrecking-ball' rally continues. China adds to bad news", 'Bitcoin sinks below $43K as investors pull $780M from ETFs', 'Crypto exchange Paribu halts withdrawals after hot wallet incident',
       'TAC bridge suffers 3rd security breach of 2026 as token plunges 88%', "Live updates: Bitcoin slumps back to $43,000 as dollar's surge picks up steam", 'Live updates: Bitcoin set to re-test lows as stocks and dollar surge',
-      'Bitcoin Is Now Down 64% From Its Peak: What Happens Next?', 'XRP falls 19% in a month as sellers keep the upper hand on Binance', 'Bitcoin gives back all of its gains'],
+      'Bitcoin Is Now Down 64% From Its Peak: What Happens Next?', 'XRP falls 19% in a month as sellers keep the upper hand on Binance', 'Bitcoin gives back all of its gains',
+      'Live updates: Bitcoin slips below $45,000 as stocks continue to struggle', 'Bitcoin slips below $46k after $900M in weekly ETF outflows', 'Bitcoin falls below $45K as tech sell-off spreads to Asia'],
     nothing: ["Nobody is leaving bitcoin futures even at bear market depths. Here's why that matters", 'Bitcoin pares gains after rallying to $49K on Anthropic quantum review', 'CoinDesk sale talk surfaces 3 years after Bullish takeover',
       'Bullish, Equiniti plan to make traditional stocks convertible into digital shares around the clock', 'Texas adopts new power grid fees for Bitcoin miners, AI data centers', 'Dutch Senate passes tax reform, keeps crypto subject to unrealized gains tax',
-      'Circle issued new airdrop rules', 'Live updates: Bitcoin reclaims $45,000 as dollar eases and tech stocks rally', 'Drift’s recovery plan goes to a vote', 'Here’s what happened in crypto today'],
+      'Circle issued new airdrop rules', 'Live updates: Bitcoin reclaims $45,000 as dollar eases and tech stocks rally', 'Drift’s recovery plan goes to a vote', 'Here’s what happened in crypto today',
+      'Singapore police, Tether recover $3.8M in stolen crypto in 6 hours', 'Bitcoin stalls near $45,500 as Asian chip stocks slide on new China curbs', 'Kremlin-backed A7 took in $10.4 billion of Tether\'s USDT to pay for Russian imports'],
   }),
+  // Real headlines (Google News and the live feeds, all read on 25 Dec 2026) with the points they should get, grouped by the rule they are about
+  'kripto: gerçek başlıkların puanı': () => {
+    const wrong = [], rows = `
+      -- what has ended counts neither as bad nor as good
+      0 | Bitcoin ETFs Break Six-Week Outflow Streak with $571 Million
+      0 | Bitcoin Holds Near $64,800 as ETF Outflow Streak Ends
+      0 | Bitcoin Price Snaps a Record-Tying 9-Week Losing Streak
+      0 | Bitcoin ETFs' 9-day, $3 billion inflow streak comes to an end as $149 million exits the funds
+      0 | SEC drops lawsuit against Winklevoss twins’ crypto firm
+      0 | SEC to drop Ripple case
+      0 | SEC Drops Zcash Probe: Rare Clarity for Privacy Coins, ZEC Crypto To $1,000?
+      0 | SEC drops enforcement action against Paxos
+      0 | SEC Drops Charges Against UChicago Trustee’s Crypto Trading Firm
+      0 | SEC drops claims against two Ripple Labs executives
+      0 | Pakistan Ends 7-Year Bitcoin & Crypto Ban for Banks
+      0 | NIGERIA: Ban on Digital Currency Transactions Lifted
+      0 | Hargreaves Lansdown lists crypto ETNs a year after ban lifts
+      0 | Quidax Celebrates as Central Bank of Nigeria Reverses Crypto Transaction Ban, Introduces Free Deposits and Withdrawals
+      0 | How Tornado Cash Usage Has Changed Since Sanctions Were Lifted
+      0 | Binance lifts crypto withdrawal freeze as '$6.3bn theft recovery complete'
+      1.5 | Key facts: Bitcoin falls, rebounds; ETF inflows end outflow streak
+      1.5 | US Spot Bitcoin ETFs End 7-Session Outflow Streak With $7.9 Million Net Inflow
+      1.5 | Bitcoin ETFs Pull In $570M, Ending Six-Week Outflow Streak
+      1 | Crypto Markets Today: Ether leads rebound as bitcoin ETF outflow run ends
+      -1 | Ethereum Falls Below $1,500 as ETF Outflows End: Levels to Watch
+      -1 | Bitcoin halts three-day win streak, slips to $60k amid hit to risk sentiment
+      -1 | Starknet’s STRK falls 38% in a week as Layer 1 rally reverses
+      -- but "extends" is not "ends", and what comes after "with", "in" or "after" has not ended
+      -1 | Bitcoin Breaks Below $60,000, Extends Losing Streak to Seven Weeks as $580 Million Flees ETFs in a Single Day
+      -1.5 | Bitcoin ETFs Lose $293M on Monday, Extending Outflow Streak to Three Sessions
+      -1.5 | BlackRock’s Bitcoin ETF IBIT Extends Net Outflow Streak to 9 Sessions, Exceeding $2 Billion
+      -1.5 | Bitcoin ETFs end the year with $2B in outflows
+      -2 | Crypto exchange closes after ban
+      -3 | Token drops after new lawsuit
+      -- a case that is thrown out or settled
+      0 | US judge dismisses SEC fraud lawsuit against Hex crypto founder
+      0 | Crypto exchange Binance wins dismissal of U.S. lawsuit over digital token sales
+      0 | Binance, Zhao win dismissal of lawsuit by victims of 64 attacks
+      0 | Coinbase says SEC agrees to toss lawsuit, signaling end of crypto battle
+      0 | Nvidia Agrees To $290 Million Crypto Mining Revenue Lawsuit Settlement
+      0 | Logan Paul cleared from cryptocurrency class action lawsuit after judge grants motion to dismiss
+      -2 | Judge denies bid to dismiss lawsuit against Tether
+      -2 | Appeals court revives lawsuit against Uniswap that a judge dismissed
+      -- stolen money found, frozen or given back; not a new freeze, nor a bounty after a new theft
+      0 | Singapore police, Tether recover $3.8M in stolen crypto in 6 hours
+      0 | Binance recovers 90 percent of stolen assets from hack
+      0 | Binance Recovers $27.8M of $6.3B North Korea Heist
+      0 | Binance Restores 90% of Stolen Crypto, Promises Withdrawals Soon
+      0 | Stolen crypto recovered in Cobb County fraud scheme
+      0 | U.S. seizes $1.2 billion in cryptocurrency stolen from Binance
+      0 | Bebop freezes 99% of stolen crypto, but recovery remains uncertain
+      0 | Ohio BCI Returns More Than $15,000 to Victim of Crypto ATM Scam
+      0 | Singapore Police Recover 96% of $4M Crypto Theft in 6 Hours
+      -3 | Hylo offers 10% bounty to recover funds after $9.86M Solana exploit
+      -3 | Binance rushes to recover customer money after $6.3bn heist
+      -5 | Binance freezes $4.2b after suspected record $8.9b crypto hack
+      -- the exchange is open again; withdrawals from a fund are something else
+      1 | Crypto Exchange Paribu Restores Withdrawals After $13.6M Hack
+      1 | Binance to Resume Customer Withdrawals in Phases After Hack
+      1 | Brazil's Largest Crypto Exchange Resumes Withdrawals After $49 Million Hack
+      -1.5 | Crypto ETFs Record $193.5 Million in Outflows as Bitcoin Funds Resume Withdrawals
+      -- the opposite move behind "after" is the past
+      1 | Ethereum Price Rebounds 6% Towards $1,450 After Weekend Sell-Off
+      1 | Bitcoin Price Rebounds to $60K After Crash Near $55K, Leaving Billions in Liquidations
+      1 | Bitcoin Price Jumps 10% After $600 Million Crypto Liquidation Wave
+      -1 | Bitcoin slips below $47,000 after snapping a 9-week losing streak
+      -1 | Bitcoin falls following a three-day rally
+      -2.5 | Bitcoin slips below $46k after $900M in weekly ETF outflows
+      -2 | Ether rises after bridge hack
+      -- a rise that fails is none
+      -1.5 | Ethereum Price Rebound Hits a Wall as Spot ETF Outflows Surge
+      0 | Bitcoin Recovery Looks Tough Without Sustained ETF Inflows -- Market Talk
+      0 | Ether's 15% Rebound Loses Steam After US Markets Open
+      0 | Bitcoin ETF Inflows Stall After $1.7 Billion Burst: Will Demand Return?
+      -1.5 | Crypto ETFs face uncertain 2027 recovery after billions in US outflows
+      -1.5 | BTCUSD: Bitcoin Sinks Below $44,000. Crypto Recovery Falters Amid Broad Selling
+      -- a question or a forecast is half a piece of news, but only in its own part of the headline
+      1.5 | Bitcoin Reclaims $50,000 in Long-Awaited Santa Rally: Is $56,000 Next?
+      0.75 | Bitcoin Price Analysis: Can BTC Extend Its Rally and Conquer $50K Next?
+      1.5 | Bitcoin Price Prediction: BTC Could Rally to $60K as ETF Inflows Turn Positive
+      1.25 | Bitcoin Price Prediction: Is the Christmas Rally the Beginning of a Recovery?
+      0.75 | Bitcoin Price Prediction: Wedge Breakout Puts $60,000 in Sight
+      0.5 | Ether rebound expected in January, says bank
+      -1 | Why is crypto market crashing?
+      -1.5 | Bitcoin Is Now Down 64% From Its Peak: What Happens Next?
+      -1 | US producer prices fall less than expected as Bitcoin slides to $44K
+      -- a real approval, not the hope for one
+      4 | XRP News: SEC Finally Approves First XRP Spot ETF in the U.S.
+      4 | Hong Kong Approves Solana ETF Ahead of United States
+      2 | SEC Approves Bitwise XRP ETF, Immediately Delays Ruling
+      2 | Bitcoin briefly spiked 10% after a false report said the SEC approved BlackRock's spot bitcoin ETF
+      0 | SEC delays 19th XRP short ETF approval as Bitco...
+      0 | SOL ETF Approvals Delayed Until October by SEC
+      0 | VanEck Files for BNB ETF With SEC; Litecoin ETF Approval Odds Rise to 47%
+      0 | 92 Crypto ETFs Now Await SEC Approval with Solana, XRP Leading Applications
+      0 | Invesco and Galaxy Seek SEC Approval for Spot Solana ETF
+      0 | Which Cryptocurrency ETFs Are Most Likely to Be Approved by the US SEC in 2026?
+      0 | Solana ETF approval unlikely in US soon says Sol Strategies CEO
+      -1 | Solana Price Dips to $125 as Canadian ETF Approval, Institutional Demand Offer Support
+      -- flows: none is none, coins moving onto an exchange are no inflow of money, gold is not crypto
+      0 | Citigroup Expects Crypto ETFs to See Zero Net Inflows in 2027
+      0 | Citi Sees No Significant Crypto ETF Inflows in 2027, Sets Bitcoin 12-Month Target at $72,597
+      0 | Crypto Today: Bitcoin, Ethereum, XRP trade under pressure amid mixed ETF inflows
+      0 | Bitcoin exchange inflows reach two-year high
+      0 | Bitcoin exchange outflows reach two-year high
+      0 | Gold ETFs draw $3B as investors seek safety
+      0 | Record gold ETF inflows
+      -- the distance from a record is no record
+      2 | Bitcoin hits all-time high
+      2 | Tether supply at record high
+      0 | Bitcoin trades 40% below its October 2025 all-time high
+      -1 | XRP slides further from its record high
+      -- short words inside longer ones: rates in accelerates, oil in turmoil, ether in whether, dollar in billion-dollar
+      1 | Bitcoin accelerates gains
+      -1.5 | Bitcoin turmoil deepens slump
+      0 | Stocks ask whether gold gains last
+      1.5 | Billion-dollar bitcoin rally
+      1.5 | Multibillion-dollar surge
+      2 | Bitcoin's bottom is in, says analyst
+      -2 | The crash is in full swing`;
+    for (const r of rows.split('\n').map(x => x.trim()).filter(x => x && !x.startsWith('--'))) { const [, v, t] = r.match(/^(-?[\d.]+) \| (.+)$/), s = lex(t).s; if (Math.abs(s - v) > 1e-9) wrong.push(`${s} (olması gereken ${v}) ${t}`); }
+    assert.deepEqual(wrong, []); },
   'kripto: bir haberdeki olumlu özet olumsuz başlığı kurtarmaz, toplam ±4 ile sınırlı': () => {
     const s = (title, desc) => analyzeArticle({ title, desc }).score;
     assert.equal(s('Exchange hacked', 'token rallies'), -3); assert.equal(s('Exchange hacked', 'investors sued'), -4); assert.equal(s('Token rallies', 'and it soars'), 2.5); assert.equal(s('Market update', 'token soars'), 1);

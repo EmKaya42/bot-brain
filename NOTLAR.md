@@ -1748,3 +1748,12 @@ Bir betik `lib/` içindeki her satırı tek tek küçük bir hatayla değiştiri
 - Uydurma borsada her dört coinden üçünün Binance çifti artık yok, durmuş ya da başka coin; bot ve kuralların ikinci yazımı aynı kararı vermek zorunda.
 
 **Araştırma 84 (25 Ara): Binance alıcı payını ters saymak → KALDI.** Laboratuvardaki binInv defteri 24 Ara'da 30 işlemle elenmişti, ama kuralının yarısını hiç denememişti: motor, normal sayımla puanı eksi olan sinyalleri laboratuvara göndermiyor. Tam kural 43 geçmiş dönemde ölçüldü: ortalama +3,6 ↔ +3,7, 21/43 dönemde iyi, düşüş ve en kötü gün aynı (yazılı şart ve tahmin sonuçtan önceydi). Defter ve kodu kaldırıldı; kapatılan defterin kaydı ilk kontrolde silinir.
+
+**Haber başlıkları, gerçek örneklerle (25 Ara, 09:43–10:10 UTC).** Canlıda bugüne kadar görülen 362 kripto başlığı ve Google Haberler'den 14 konuda toplanan 1.196 başlık puanlarıyla birlikte okundu. Kural kelime sayıyordu, cümle okumuyordu. Bulunan yanlışlar (eski → yeni puan):
+- **Biten şey sürüyor sanılıyordu:** "SEC davayı düşürdü" −3 → 0, "yasak kalktı" −2 → 0, "çıkış serisi bitti" −1,5 → 0, "dava reddedildi" −4 → 0. Bulunan ya da geri verilen çalıntı para −3…−6 → 0; "çalınanı geri almak için ödül" ise yeni hırsızlıktır, −3 kalır.
+- **Kısa kelime uzun kelimenin içinde:** "extends" (uzattı) içindeki "ends" (bitti) yüzünden "düşüş serisini 7. güne uzattı" 0 puandı, şimdi −1. Aynısı accelerates/rates, turmoil/oil, whether/ether kelimelerinde vardı.
+- **Onay umudu onay sayılıyordu:** "SEC onayı erteledi", "onay ihtimali düştü", "92 fon onay bekliyor" +2 → 0. Yalnız SHORT açan bot için zararlı yön budur: +2 girişi engeller, +3,5 açık SHORT'u kapatır.
+- **Başka varlığın düşüşü kriptoya yazılıyordu:** "petrol düşerken bitcoin 50.000'i geçti" 0 → +1 (yükselişlerde bu ayrım zaten vardı). Doların ya da faizin düşüşü hafif iyi haber (+0,5).
+- **Soru, tahmin, sönen yükseliş:** "60.000'e çıkabilir mi" yarım puan; "toparlanma tıkandı" 0; "düşüşten sonra toparlandı" başlığında düşüş geçmiştir; "sıfır giriş bekleniyor" giriş değildir.
+
+Kurallar `lib/news.js` içinde tek blokta, sırayla. `haber` testinde 105 gerçek başlık puanıyla duruyor (eski kurallar 82'sini yanlış puanlıyordu; başlıklar bilerek zor olanlardan seçildi). Puanı değişen başlık: canlıdakilerin 12'si, Google'dakilerin 387'si; değişenlerin hepsi okundu. Paraya etkisi küçük: laboratuvarda haberleri hiç dinlemeyen defter (nonews) 45 işlemde asıl defterle bire bir aynı.
