@@ -65,7 +65,7 @@ globalThis.fetch = async (input, init) => {
 let BASE;
 const core = () => Object.fromEntries(CORE.map(c => [c, coin()]));
 async function scene({ coins = {}, set, now = T0, feed = QUIET, fear = 50, fail = () => false, silent = () => false } = {}) {
-  M = { ...core(), ...coins }; news = feed; fng = fear; asked = []; rate = pace(); down = fail; mute = silent; clock.now = now; quiet.length = 0;
+  M = { ...core(), ...coins }; news = feed; fng = fear; asked = []; rate = pace(); down = fail; mute = silent; clock.fresh(); clock.now = now; quiet.length = 0;
   const st = structuredClone(BASE); st.universe = { t: now, coins: Object.keys(M) }; st.lastTick = now - 15 * MIN; set?.(st); writeFileSync(FILE, JSON.stringify(st));
   const after = await runTick({ source: 'test' }); assert.deepEqual(rate.refused, {}, 'borsanın izin verdiğinden hızlı soruldu');
   took = clock.now - now; assert.ok(took < 260e3, `kontrol ${Math.round(took / 1000)} sn sürdü: sunucu 300. saniyede keser, hiçbir şey kaydedilmez`); return after;

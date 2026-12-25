@@ -1,5 +1,7 @@
 // A made-up exchange for the tests: every price path is generated here, so a test knows exactly what should have happened. No network at all.
 // It answers the same requests as OKX, Binance spot, the news feeds and the fear-and-greed page, only with data up to the test clock's "now".
+import fs from 'node:fs';
+import { syncBuiltinESMExports } from 'node:module';
 import { setImmediate as soon } from 'node:timers';
 
 export const MIN = 60_000, HOUR = 36e5, DAY = 864e5;
@@ -7,10 +9,13 @@ export const clock = { now: 0 };
 // From here on Date.now() is the test clock and timers run on it: when nothing else is left to do, the clock jumps to the next timer. The time limit
 // of a request (AbortSignal.timeout) runs out like a real one while something waits; a made-up server that lets a request hang calls signal.hang().
 // Math.random comes from a fixed seed, too (the libraries use it for their retry pauses): the same code always gives the same result.
+// Files are read and written at once: a real one takes as long as the machine likes, and the test clock would run through every waiting timer meanwhile.
 export function fakeTime(t0) {
   clock.now = t0;
   Date.now = () => Math.round(clock.now);
   Math.random = rng(+(process.env.SEED || 20261224));
+  for (const f of ['readFile', 'writeFile']) fs.promises[f] = async (...a) => fs[f + 'Sync'](...a);
+  syncBuiltinESMExports();
   let timers = [], limits = [], id = 0, due = false;      // limits: in the order they run out
   const first = l => l.reduce((a, b) => (b.at < a.at || (b.at === a.at && b.id < a.id) ? b : a));
   const plan = () => { if (!due && timers.length) { due = true; soon(next); } };
@@ -22,6 +27,7 @@ export function fakeTime(t0) {
     }
     timers = timers.filter(y => y !== t); run(t); plan();
   };
+  clock.fresh = () => { timers = []; limits = []; };     // nobody waits any more: what the scene before this one left behind must not move the clock
   globalThis.setTimeout = (fn, ms = 0, ...a) => { const t = { id: ++id, at: clock.now + ms, fn: () => fn(...a), ref: () => t, unref: () => t }; timers.push(t); plan(); return t; };
   globalThis.clearTimeout = t => { timers = timers.filter(x => x !== t); };
   AbortSignal.timeout = ms => {
@@ -44,7 +50,7 @@ export async function run(title, tests, only = process.argv[2]) {
   const list = [...Object.entries(tests).entries()], R = process.env.ORDER && rng(+process.env.ORDER); if (R) for (let i = list.length - 1; i > 0; i--) { const j = Math.floor(R() * (i + 1)); [list[i], list[j]] = [list[j], list[i]]; }
   for (const [i, [name, fn]] of list) {
     if (i % of !== part - 1 || (only && !name.includes(only))) continue;
-    n++;
+    n++; clock.fresh?.();
     const t0 = performance.now();
     try { await fn(); if (process.env.V) console.log(`  tamam  ${name} · ${Math.round(performance.now() - t0)} ms`); }
     catch (e) { bad++; console.log(`  HATA   ${name}: ${String(e.message).split('\n').filter(Boolean).slice(0, 12).join(' ').slice(0, 400)}${only ? '\n' + e.stack : ''}`); }
