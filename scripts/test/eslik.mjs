@@ -80,4 +80,5 @@ await run('canlı motor ile geçmiş testi aynı işlemleri yapıyor', {
   'koruma sık sık tetiklenir': test(17, { set: { GIVEBACK: { pct: 0.004, h: 12, risk: 0.5 } }, least: 15, guards: 2 }),
   'yer az: en çok 4 pozisyon, kayıp serisinde 2': test(21, { set: { MAX_OPEN: 4, EQ_FILTER: { n: 5, open: 2 } }, least: 12 }),
   'LONG da açıkken': test(2, { set: { NO_LONG: false } }),
+  'üç yer var, eşit puanlarda hacmi büyük olan önce': test(33, { set: { MAX_OPEN: 3, EQ_FILTER: { n: 40, open: 3 } }, least: 8 }),   // the one market here in which the order of equal signals decides
 });

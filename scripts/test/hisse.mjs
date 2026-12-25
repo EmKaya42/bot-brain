@@ -108,7 +108,7 @@ globalThis.fetch = async url => {
 fakeTime(T0);
 { const e = console.error; console.error = m => { if (V) e(String(m).slice(0, 200)); }; }
 const { runStocks } = await import(pathToFileURL(join(lib, 'stocks/engine.js')).href);
-if (!process.env.LIB) { // the rule that tells a split from a corrected close, on its own
+{ // the rule that tells a split from a corrected close, on its own
   const { restated, mend } = await import(pathToFileURL(join(lib, 'stocks/shares.js')).href), days = [1, 2, 3], k = (...c) => c.map((v, i) => ({ t: days[i], o: v, h: v, l: v, c: v, v: 1 }));
   const ref = [[3, 100], [2, 90], [1, 80]];
   for (const [closes, want] of [[[80, 90, 100], 1], [[40, 45, 50], 2], [[800, 900, 1000], 0.1], [[80, 93, 100], 1], [[80, 93, 103], 1], [[40, 45, 51], 2], [[41, 45, 52], null], [[72.73, 81.82, 90.91], 1.1]]) {

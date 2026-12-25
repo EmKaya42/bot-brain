@@ -68,12 +68,25 @@ const tests = {
       for (let i = 1; i < k.length; i++) assert.equal(k[i].t - k[i - 1].t, len, 'boşluk ya da tekrar'); assert.equal(k[k.length - 1].t, Math.floor(T0 / len) * len); if (ago <= 58 * DAY) assert.ok(k[0].t <= since, `${ago / HOUR} saat: ilk mum geç`); }
     on({ 'market/candles': okxBars() }); assert.equal((await X.okxCandlesSince('AAA', T0 - HOUR, ['5m'])).len, 5 * MIN);
     on({ 'market/candles': (u, n) => (n === 2 ? { status: 500 } : okxBars()(u)) }); assert.ok((await X.okxCandlesSince('AAA', T0 - 10 * HOUR)).k.length >= 600); },
+  'kuruşun altındaki fiyat da fiyattır; hiç işlem görmeyen dakika bozuk mum değildir': async () => {
+    const p = '0.0000123', flat = [String(T0), p, p, p, p, '0', '0', '0', '1']; on({ 'market/candles': () => [flat] }); assert.deepEqual(await X.okxCandles('PEPE', '1m'), [{ t: T0, o: 0.0000123, h: 0.0000123, l: 0.0000123, c: 0.0000123, v: 0, done: true }]);
+    on({ 'market/tickers': () => [tick('PEPE-USDT-SWAP', p), tick('LOW-USDT-SWAP', 0.0000119, { bidPx: p, askPx: '0.0000124' }), tick('ONE-USDT-SWAP', 0.0000127, { bidPx: p, askPx: p })] });
+    assert.deepEqual((await X.okxTickers()).prices, { PEPE: 0.0000123, LOW: 0.0000123, ONE: 0.0000123 }); },
+  'kısa ara için az mum istenir': async () => {
+    on({ 'market/candles': okxBars() }); await X.okxCandlesSince('AAA', T0 - 16 * MIN); const n = +asked[0].u.searchParams.get('limit'); assert.ok(asked.length === 1 && n >= 17 && n <= 20, `16 dakika için ${n} mum`); },
   'ödenen fonlama: gerçekleşen oran, sadece sonra olanlar': async () => {
     on({ 'funding-rate-history': () => [{ fundingTime: '300', realizedRate: '0.001', fundingRate: '0.009' }, { fundingTime: '200', realizedRate: '', fundingRate: '-0.002' }, { fundingTime: '150', realizedRate: 'x', fundingRate: '1' }, { fundingTime: '100', realizedRate: '0.5', fundingRate: '0.5' }] });
     assert.deepEqual(await X.okxFundingHistory('AAA', 100), [{ t: 300, r: 0.001 }, { t: 200, r: -0.002 }]); },
   'günlük alış ve satış: eskiden yeniye, ikinci sütun satış': async () => { on({ 'taker-volume-contract': () => [['20', '7', '9'], ['10', '1', '2']] }); assert.deepEqual(await X.okxTakerDays('AAA'), [{ t: 10, s: 1, b: 2 }, { t: 20, s: 7, b: 9 }]); assert.equal(asked[0].u.searchParams.get('period'), '1Dutc'); assert.equal(asked[0].u.searchParams.get('unit'), '2'); },
 
   'para akışı: son 6 satır, 1 saatlik açık pozisyon farkı, kapanmış 4 Binance mumu': async () => { on(FLOW); assert.deepEqual(await X.moneyFlow('AAA'), { coin: 'AAA', taker: 2, oiChg: 5, lsRatio: 1.7, funding: -0.0003, binBuy: 0.6, binChg: 2 }); },
+  'para akışı: satıcı çoksa 1\'in altı; altıncı satır sayılır, yedinci sayılmaz; kısa listede en eski satır; istekler aralıklı': async () => {
+    const rows = [[6, 10, 2], [5, 10, 2], [4, 10, 2], [3, 10, 2], [2, 10, 2], [1, 10, 50], [0, 10, 900]].map(r => r.map(String));
+    on({ ...FLOW, 'rubik/stat/taker-volume?': () => rows, 'open-interest-volume': () => [110, 1, 1, 1, 100].map((v, i) => [String(9 - i), String(v), '1']), 'binance.vision/api/v3/klines': () => Array(5).fill([0, '100', 0, 0, '101', '0.1', 0, 0, 0, '0.06']) });
+    const x = await X.moneyFlow('AAA'); assert.equal(x.taker, 1); assert.ok(Math.abs(x.oiChg - 10) < 1e-9); assert.ok(Math.abs(x.binBuy - 0.6) < 1e-9, 'küçük miktar da işlemdir');
+    const q = asked.filter(a => a.u.host === 'www.okx.com'); assert.equal(q.length, 4); for (let i = 1; i < q.length; i++) assert.ok(q[i].t - q[i - 1].t >= 400, 'OKX: 2 saniyede en çok 5 istek');
+    const b = asked.find(a => a.u.host === 'data-api.binance.vision').u.searchParams; assert.equal(b.get('limit'), '5'); assert.equal(b.get('interval'), '15m'); assert.equal(b.get('symbol'), 'AAAUSDT');
+    on({ ...FLOW, 'rubik/stat/taker-volume?': () => [['1', '40', '10']] }); assert.equal((await X.moneyFlow('AAA')).taker, 0.25); },
   'para akışı: gelmeyen, boş ya da işlemsiz veri "bilinmiyor"dur, 0 değil': async () => {
     const none = { taker: null, oiChg: null, lsRatio: null, funding: null, binBuy: null }, get = async o => { on({ ...FLOW, ...o }); const { coin, binChg, ...x } = await X.moneyFlow('AAA'); return x; }, all = f => Object.fromEntries(Object.keys(FLOW).map(k => [k, f]));
     assert.deepEqual(await get(all(() => ({ status: 500 }))), none); assert.deepEqual(await get(all(() => [])), none); assert.deepEqual(await get(all(() => new TypeError('fetch failed'))), none);
@@ -86,11 +99,20 @@ const tests = {
   'balina: 10.000 $ ve üstü işlemler, m = satan taraf': async () => {
     const t = (p, q, m, T = 1) => ({ p: String(p), q: String(q), m, T }); on({ aggTrades: () => [t(100, 100, false), t(100, 99.99, false), t(100, 300, true)] }); assert.deepEqual(await X.whaleFlow('AAA', T0), { buy: 10000, sell: 30000, n: 2, share: 0.8, net: -0.5 }); on({ aggTrades: () => [t(100, 400, false), t(100, 599, true)] }); assert.equal((await X.whaleFlow('AAA', T0)).net, -0.1992, 'net yuvarlandı: −0,2 sınırını geçmiş görünür'); on({ aggTrades: () => [t(100, 100, false), t(100, 99.99, false), t(100, 300, true)] }); await X.whaleFlow('AAA', T0); assert.equal(+asked[0].u.searchParams.get('startTime'), T0 - 30 * MIN);
     on({ aggTrades: (u, n) => (n === 1 ? Array(1000).fill(t(1, 1, false, 77)) : [t(100, 200, false)]) }); assert.equal((await X.whaleFlow('AAA', T0)).net, 1); assert.equal(+asked[1].u.searchParams.get('startTime'), 78); on({ aggTrades: () => [] }); assert.equal((await X.whaleFlow('AAA', T0)).net, null); },
+  'balina: sayfa sayfa, en çok 3 sayfa, her sayfa sonuncudan sonra başlar': async () => {
+    const page = k => Array.from({ length: 1000 }, (_, i) => ({ p: '100', q: '1', m: false, T: k * 1000 + i })); on({ aggTrades: (u, n) => page(n) }); const w = await X.whaleFlow('AAA', T0);
+    assert.equal(asked.length, 3); assert.equal(asked[0].u.searchParams.get('limit'), '1000'); assert.deepEqual(asked.slice(1).map(a => +a.u.searchParams.get('startTime')), [2000, 3000]); assert.deepEqual([w.n, w.share, w.net], [0, 0, null]);
+    assert.equal(X.whaleText({ net: 0.504, buy: 12400, sell: 4100 }), 'balina +0.5 ($12k alış / $4k satış)'); assert.equal(X.whaleText({ net: -0.25, buy: 0, sell: 1e6 }), 'balina -0.25 ($0k alış / $1000k satış)');
+    assert.equal(X.whaleText({ net: null }), 'balina işlemi yok'); assert.equal(X.whaleText(null), null); },
   'korku ve açgözlülük': async () => { on({ 'alternative.me': () => ({ data: [{ value: '23', value_classification: 'Extreme Fear' }] }) }); assert.deepEqual(await X.fearGreed(), { value: 23, label: 'Extreme Fear' }); },
 
   'haberler: aynı başlık bir kez, yeniden eskiye, gelmeyen kaynak sayılır': async () => {
     on(feeds(item('Bitcoin &amp; friends', { t: T0 - HOUR }) + item('Same title'), item('SAME TITLE') + item('Newest', { t: T0 + MIN, desc: '<p>Hello&#39;s <b>x</b></p>' }) + item(''), { status: 500 })); const r = await X.fetchNews();
     assert.deepEqual(r.items.map(a => a.title), ['Newest', 'Same title', 'Bitcoin & friends']); assert.equal(r.failed, 1); assert.equal(r.items[0].desc, "Hello's x"); assert.equal(r.items[2].t, T0 - HOUR - 30 * 1000 + 30 * 1000); assert.equal(r.items[1].src, 'CoinDesk'); },
+  'haberler: özel işaretler, satır sonları, etiketli başlık': async () => {   // Decrypt writes every apostrophe as &#39;
+    const raw = (title, desc = '') => `<item id="1"><title type="html">${title}</title><link>https://x</link><pubDate>${new Date(T0).toUTCString()}</pubDate><description>${desc}</description></item>`;
+    on(feeds(raw('Don&#39;t &#34;panic&#34;: BTC &lt; $90K &amp;&nbsp;ETH &gt; $3K'), raw('Bitcoin&#8217;s\n\t  next &#x2019;move&#x27; &unknown; x', 'a'.repeat(400)), '')); const r = await X.fetchNews();
+    assert.deepEqual(r.items.map(a => a.title).sort(), ['Bitcoin\u2019s next \u2019move\' &unknown; x', 'Don\'t "panic": BTC < $90K & ETH > $3K']); assert.equal(r.items.find(a => a.desc).desc.length, 280); assert.equal(r.failed, 0); },
   'haber puanı: canlıda yanlış puanlanmış başlıklar': () => {
     const good = ["Bitcoin's forced selling is over, says analyst who called the crash", 'SEC staff says certain DeFi lending activities don\'t require registration', 'Mercado Bitcoin Reopens Crypto Withdrawals Six Weeks After Hack', 'SEC approves spot Solana ETF', 'Bitcoin recovering from overnight plunge as buyers return'];
     const bad = ["Bitcoin slips below $45,000 as the dollar 'wrecking-ball' rally continues", 'Exchange hacked, $40M stolen', 'Ethereum plunges as ETF outflows continue', 'Hackers drain DeFi protocol in new exploit', 'Bitcoin falls 5% as liquidations pass $1B'], zero = ['Nobody is leaving bitcoin futures even at bear market depths', 'Protocol publishes plan to recover stolen funds: airdrop follows', 'Nvidia stock surges to record'];

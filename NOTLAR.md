@@ -1697,3 +1697,13 @@ Giriş masrafı kazancın büyük kısmı olduğu için: önce o anki fiyata lim
 - **Eşit risk (0,45 + 0,65):** sapma ve ortalama daha iyi, 2020–2026 aynı oynaklıkta t 3,6, düşüş 14,4 ↔ 16,9; ama taze yılda düşüş 4,2 ↔ 4,1 ve sepetin kazancı yarıya inince 7,5 ↔ 6,7 → yazılı şart geçmedi, pay aynı kaldı. Bu veriyle yeniden bakılmaz; 2027'nin yeni günleriyle bakılabilir (canlıda iki taraf ayrı ayrı kaydediliyor).
 
 **Site izinleri (24 Ara 22:51 UTC):** Kronos denemesi için açılan huggingface.co ve us.aws.cdn.hf.co, kullanıcının onayıyla ayarlardan çıkarıldı ve geri okundu. 23 Ara'da "kapandı" demiştim, listede duruyordu (ders 20).
+
+## Otomatik bozma denemesi (25 Ara 2026, 00:00 UTC'den sonra)
+Bir betik `lib/` içindeki her satırı tek tek küçük bir hatayla değiştiriyor (0→1, <→≤, +→−, `continue` silinir…), sonra testleri çalıştırıyor. Hiçbir testin fark etmediği değişiklik ya önemsizdir ya da eksik bir testi gösterir. Elle seçtiğim 484 bozma bunların çoğuna hiç uğramamıştı.
+- `sources.js`: 325 değişiklik, testlerin görmediği 82 → 36 (hepsi önemsiz). Yeni durumlar: fiyatı 1 $'ın çok altında coin, hareketsiz dakikalar, alış = satış iken tek kaçık işlem, kısa kesinti, satıcı çoğunlukta, istekler arası bekleme, bozuk haber harfleri.
+- `strategy.js`: canlıda kullanılan satırlarda 231 değişiklik, 54 → yalnız önemsizler. Eksikti: bakılan sürelerin uzunluğu (60 / 120 / 96 mum) ve **çok ucuz ya da çok pahalı coin**. Elle kurulan bütün sahnelerde fiyat 100 $ olduğu için sadece ucuz coinde bozulan bir kural görünmüyordu; aynı 300 sahne artık 2⁻²⁰ ve 2¹⁰ katı fiyatla da aynı kararı vermek zorunda.
+- `eslik` testine "üç yer var, puanlar eşit, hacmi büyük olan önce" durumu eklendi (canlıda ve geçmiş testinde sıra ters çevrilince ikisi de kırmızı).
+- `basket.js`: 470 değişiklik, 165 → 59 önemsiz. Yeni durumlar: puanların tam değeri, eksik günü olan coin, ilk seferde okunamayan coin, fiyatı o an gelmeyen coin, sepetin defteri (yazılar, geçmiş, iki yarının ayrı kazancı).
+- **Bulunan açık:** 10 günlük alıcı penceresinin *ortasındaki* bir gün bütün coinlerde eksik olsaydı sepet o gün pencereden çıkana kadar (14 güne kadar) hiç ayarlanmayacaktı; sadece son günün eksikliği için bir çıkış vardı. Artık 06:00'dan sonra önceki alıcı listesiyle (en çok 3 gün), o da yoksa fiyat gücüyle sürüyor. OKX'te 1.055 günde böyle bir gün olmamış, canlıda yaşanmadı.
+- Testteki uydurma borsa günlük mumların içinde alıcı/satıcıyı da veriyordu, gerçek borsa vermiyor; bu yüzden açık görünmüyordu (ders 15).
+
