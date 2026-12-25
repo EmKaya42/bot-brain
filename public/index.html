@@ -677,12 +677,22 @@ $('mxBody').addEventListener('click', e => {
   const r = document.createElement('tr'); r.className = 'whyrow'; r.innerHTML = `<td colspan="10">${esc(tr.dataset.why || 'bu coin için not yok')}</td>`; tr.after(r);
 });
 $('posList').addEventListener('click', e => { const b = e.target.closest('.chbtn'); if (b) { openChart(b.dataset.id); return; } const c = e.target.closest('.pcard'); if (c) c.classList.toggle('open'); });
+// Since when today's rules trade and what the account was worth then (change both when the main bot's rules change), and what the same number of days brought in the past:
+// [days, bad 5%, middle, good 5%] in % of the account, every start day of 2021–2026 (scripts/r68/mc.py)
+const RULES = {t: Date.UTC(2026, 11, 23, 14, 40), eq: 960.74};   // the day is written out in rulesLine
+const PAST = [[1, -1.4, -.1, 2.1], [2, -1.8, -.1, 3.2], [3, -2.2, -.2, 4.4], [5, -2.7, -.3, 6.2], [7, -3.2, -.3, 7.7], [10, -3.8, -.2, 9.2], [14, -4.4, -.1, 10.4], [21, -5.3, .4, 12.4], [30, -6.5, 1.5, 15.6], [45, -7.2, 2.5, 19], [60, -7.5, 3.4, 20.3], [90, -8, 5.4, 25.9], [120, -8, 8.6, 28.7]];
+function rulesLine(s) {
+  const n = (s.lastTick - RULES.t) / 864e5, i = PAST.findIndex(p => p[0] >= n); if (s.createdAt > RULES.t || n < 0) return '';
+  const a = PAST[i - 1], b = PAST[i], [bad, mid, good] = i > 0 ? [1, 2, 3].map(k => (a[k] + (b[k] - a[k]) * (n - a[0]) / (b[0] - a[0])) / 100 * RULES.eq) : [], r = v => (Math.round(v) < 0 ? '−$' : '+$') + Math.abs(Math.round(v));
+  return `Bugünkü kurallarla (23 Ara'dan beri) <span id="smR"></span>${i > 0 ? `; geçmişte bu kadar günde ortası ${r(mid)}, kötüsü ${r(bad)}, iyisi ${r(good)} oldu` : ''}.`;
+}
 function renderSummary(s) {
   const tot = s.stats.wins + s.stats.losses, open = s.positions, bp = Object.values(s.basket?.pos || {}), long = bp.filter(x => x.q > 0).length;
   const last = [...s.log].reverse().find(l => l.type === 'ENTER' || l.type === 'EXIT');
   $('summary').innerHTML = `<h3>KISA ÖZET</h3>
     Sanal <b>$${s.startBalance.toLocaleString('en-US')}</b> ile başlayan hesap şu an <b id="smE"></b> (<span id="smD"></span>).
     ${s.day && s.day.eq ? 'Bugün <span id="smT"></span>.' : ''}
+    ${rulesLine(s)}
     Sinyallerden <b>${open.length}</b> açık işlem var${open.length ? ', şu anki toplam K/Z <span id="smU"></span>' : ''}.
     ${bp.length ? `Güçlü–zayıf sepetinde <b>${long}</b> coin LONG, <b>${bp.length - long}</b> coin SHORT; sepetin toplam sonucu <span id="smB"></span>.` : ''}
     ${tot ? `Kapanan ${tot} işlemin <b>${s.stats.wins}</b>'i kazandı, <b>${s.stats.losses}</b>'i kaybetti.` : ''}
@@ -693,7 +703,7 @@ function paintEquity(eq, up, bk, live) {
   const d = eq - S.startBalance, day = S.day && S.day.eq ? eq - S.day.eq : null, col = v => v > 0 ? 'var(--green)' : v < 0 ? 'var(--red)' : '', pc = sg(d / S.startBalance * 100) + '%';
   for (const [id, text, v] of [['equity', usd(eq), d], ['rNow', usd(eq), d], ['eqDelta', `${d >= 0 ? '+' : '−'}${usd(Math.abs(d))} · ${pc}${live ? ' · canlı' : ''}`, d], ['kD', day == null ? '—' : signed(day), day]]) { $(id).textContent = text; $(id).style.color = col(v); }
   $('rMult').textContent = pc; $('smE').textContent = '$' + eq.toFixed(2);
-  for (const [id, v] of [['smD', d], ['smT', day], ['smU', up], ['smB', bk]]) { const el = $(id); if (el) { el.textContent = signed(v); el.className = v >= 0 ? 'g' : 'r'; } }
+  for (const [id, v] of [['smD', d], ['smT', day], ['smU', up], ['smB', bk], ['smR', eq - RULES.eq]]) { const el = $(id); if (el) { el.textContent = signed(v); el.className = v >= 0 ? 'g' : 'r'; } }
   document.body.classList.toggle('up', d > 0); document.body.classList.toggle('down', d < 0);
 }
 const liveCoins = s => [...new Set([...s.matrix.map(r => r.coin), ...s.positions.map(p => p.coin), ...Object.keys(s.basket?.pos || {})])];
@@ -798,7 +808,11 @@ function drawCurve() {
   cx.lineTo(X(pts[pts.length - 1][0]), T + h); cx.lineTo(X(pts[0][0]), T + h); cx.closePath(); cx.fillStyle = g; cx.fill();
   cx.beginPath(); pts.forEach((p, i) => i ? cx.lineTo(X(p[0]), Y(p[1])) : cx.moveTo(X(p[0]), Y(p[1])));
   cx.strokeStyle = col; cx.lineWidth = 1.8; cx.stroke();
-  for (const c of S.closed) { cx.fillStyle = c.pnl >= 0 ? '#3ddc97' : '#ff5d5d'; const pt = S.curve.find(p => Math.abs(p[0] - c.closedAt) < 1000) || null; if (pt) { cx.beginPath(); cx.arc(X(pt[0]), Y(pt[1]), 2, 0, 7); cx.fill(); } }
+  if (S.createdAt < RULES.t && t1 > RULES.t && t0 < RULES.t) { const x = X(RULES.t), left = x > L + w / 2;   // where today's rules begin
+    cx.strokeStyle = '#8b7cf6'; cx.lineWidth = 1; cx.setLineDash([3, 3]); cx.beginPath(); cx.moveTo(x, T); cx.lineTo(x, T + h); cx.stroke(); cx.setLineDash([]);
+    cx.fillStyle = '#a99bff'; cx.textAlign = left ? 'right' : 'left'; cx.fillText('yeni kurallar', x + (left ? -5 : 5), T + h - 5); }
+  for (const c of S.closed) { const i = pts.findIndex(p => p[0] >= c.closedAt); if (i < 0 || c.closedAt < t0) continue;   // on the line, also where the older points have been thinned out
+    const b = pts[i], a = pts[i - 1] || b, v = b[0] > a[0] ? a[1] + (b[1] - a[1]) * (c.closedAt - a[0]) / (b[0] - a[0]) : b[1]; cx.fillStyle = c.pnl >= 0 ? '#3ddc97' : '#ff5d5d'; cx.beginPath(); cx.arc(X(c.closedAt), Y(v), 2, 0, 7); cx.fill(); }
   const lp = pts[pts.length - 1]; cx.fillStyle = col; cx.beginPath(); cx.arc(X(lp[0]), Y(lp[1]), 3, 0, 7); cx.fill();
 }
 

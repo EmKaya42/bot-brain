@@ -11,7 +11,7 @@ const lib = resolve(process.env.LIB || join(import.meta.dirname, '../../lib')), 
 const T0 = Date.UTC(2026, 11, 20, 10, 0); fakeTime(T0); globalThis.fetch = async u => { throw new Error('no network in this test: ' + u); };
 const { CONFIG: C } = await part('config.js'), { ema, rsi, macd, atr, readChart } = await part('indicators.js'), { swings, structure, trendLines, keyLevels, swingStop } = await part('levels.js');
 const { confluence, planTrade, newPosition, stepPosition } = await part('strategy.js'), { learnFromClose, learnedGate, freshLearn, summary, entryContext } = await part('learn.js');
-const { basketStep, basketTarget, universe, basketUpnl } = await part('basket.js'), { freshLab, labCoins, labStep, labSummary, LAB } = await part('lab.js'), { writesLeft, lastingNow } = await part('engine.js');
+const { basketStep, basketTarget, universe, basketUpnl } = await part('basket.js'), { freshLab, labCoins, labStep, labSummary, LAB } = await part('lab.js'), { writesLeft, lastingNow, thinCurve } = await part('engine.js');
 
 const near = (a, b, what = '', tol = 1e-9) => assert.ok(Math.abs(a - b) <= tol * Math.max(1, Math.abs(b)), `${what} ${a}, olması gereken ${b}`);
 const MAIN = { ...C.STRAT, ...C.MAIN_S };
@@ -62,6 +62,19 @@ const nextDay = (K, move = () => 1) => { for (const [i, k] of Object.values(K).e
 
 const tests = {
   // ==== charts
+  'sermaye eğrisi: son 3 gün bütün, eskilerin en düşük ve en yüksek noktaları, ilk nokta hep kalır': () => {
+    const now = Date.UTC(2026, 11, 26), six = 6 * HOUR, b = Math.floor((now - 5 * DAY) / six) * six, d = Math.floor((now - 40 * DAY) / DAY) * DAY, t = Math.floor((now - 130 * DAY) / (3 * DAY)) * 3 * DAY;
+    const of = c => thinCurve(c, now).map(([, v]) => v), start = [t - DAY, 1000];
+    assert.deepEqual(of([start, [b, 5], [b + HOUR, 7], [b + 2 * HOUR, 3], [b + 3 * HOUR, 4], [b + six - 1, 6], [b + six, 6.5]]), [1000, 7, 3, 6.5], '6 saat'); assert.deepEqual(of([start, [b, 5], [b + HOUR, 5], [b + 2 * HOUR, 5]]), [1000, 5], 'düz çizgi: bir nokta');
+    assert.deepEqual(of([start, [d, 5], [d + 7 * HOUR, 7], [d + 14 * HOUR, 3], [d + DAY - 1, 4], [d + DAY, 6]]), [1000, 7, 3, 6], 'gün'); assert.deepEqual(of([start, [t, 5], [t + DAY, 7], [t + 2 * DAY, 3], [t + 3 * DAY - 1, 4], [t + 3 * DAY, 6]]), [1000, 7, 3, 6], '3 gün');
+    // three rising points in one span: while the last of them is exactly 3 (30, 120) days old it still counts as younger and all three stay; a millisecond later the middle one goes
+    for (const [age, w] of [[3 * DAY, six], [30 * DAY, DAY], [120 * DAY, 3 * DAY]]) { const x = Math.floor((now - age) / w) * w + w / 2, left = at => thinCurve([[x - 200 * DAY, 1000], [x, 5], [x + 1, 6], [x + 2, 7]], at).map(([, v]) => v); assert.deepEqual(left(x + 2 + age), [1000, 5, 6, 7], `${age / DAY} gün`); assert.deepEqual(left(x + 3 + age), [1000, 5, 7], `${age / DAY} günden eski`); }
+    // 200 days of checks, thinned at every one of them as in the bot: never long, in order, and every finished span still has its lowest and highest point
+    const R = rng(11), all = [], step = 15 * MIN; let c = [], v = 1000; const from = now - 200 * DAY; for (let i = 0; i <= 200 * 96; i++) { v = +(v * (1 + (R() - 0.5) * 0.004)).toFixed(2); const p = [from + i * step, v]; all.push(p); c = thinCurve([...c, p], p[0]); if (c.length > 900) assert.fail(`${c.length} nokta`); }
+    assert.deepEqual(c[0], all[0]); assert.ok(c.every((p, i) => !i || p[0] > c[i - 1][0]), 'sıra'); assert.deepEqual(c.filter(p => now - p[0] <= 3 * DAY), all.filter(p => now - p[0] <= 3 * DAY)); let spans = 0;
+    for (const [w, a, z] of [[six, 3, 30], [DAY, 30, 120], [3 * DAY, 120, 200]]) for (let x = Math.ceil((now - z * DAY) / w) * w; x + w < now - a * DAY; x += w) { const full = all.filter(p => p[0] >= x && p[0] < x + w), kept = c.filter(p => p[0] >= x && p[0] < x + w), lo = full.reduce((m, p) => (p[1] < m[1] ? p : m)), hi = full.reduce((m, p) => (p[1] > m[1] ? p : m)); spans++; assert.deepEqual(kept.filter(p => p !== all[0] && p[0] !== all[0][0]), [lo, hi].sort((p, q) => p[0] - q[0]), `${w / HOUR} saatlik dilim`); }
+    assert.ok(spans > 200, `${spans} dilim`); assert.equal(thinCurve(Array.from({ length: 1300 }, (_, i) => [now - 1300 + i, i]), now).length, 1200); assert.deepEqual(thinCurve([], now), []);
+  },
   'RSI: bilinen örnek (StockCharts, 14 gün)': () => {
     const c = [44.3389, 44.0902, 44.1497, 43.6124, 44.3278, 44.8264, 45.0955, 45.4245, 45.8433, 46.0826, 45.8931, 46.0328, 45.614, 46.282, 46.282, 46.0028, 46.0328, 46.4116, 46.2222, 45.6439, 46.2122, 46.2521, 45.7137, 46.4515, 45.7835, 45.3548, 44.0288, 44.1783, 44.2181, 44.5672, 43.4205, 42.6628, 43.1314];
     const want = [66.32, 66.55, 69.41, 66.36, 57.97, 62.93, 63.26, 56.06, 62.38, 54.71, 50.42, 39.99, 41.46, 41.87, 45.46, 37.3, 33.08, 37.77], r = rsi(c);

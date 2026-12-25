@@ -95,7 +95,7 @@ function fits(e, sel) {
 }
 const finite = (page, what, args) => { for (const a of args) if (typeof a === 'number' && !Number.isFinite(a)) page.report(`${what}: sayı değil (${args.join(', ')})`); };
 function canvas(page) {
-  return new Proxy({}, { set: (t, k, v) => { finite(page, 'çizim ' + String(k), [v]); t[k] = v; return true; }, get: (t, k) => t[k] ?? ((...a) => { finite(page, 'çizim ' + String(k), a); page.drawn++; return k === 'measureText' ? { width: 10 } : { addColorStop() {} }; }) });
+  return new Proxy({}, { set: (t, k, v) => { finite(page, 'çizim ' + String(k), [v]); t[k] = v; return true; }, get: (t, k) => t[k] ?? ((...a) => { finite(page, 'çizim ' + String(k), a); page.drawn++; if (k === 'clearRect') page.drawing = []; page.drawing.push([k, ...a]); return k === 'measureText' ? { width: 10 } : { addColorStop() {} }; }) });
 }
 // the chart library of the main panel (public/vendor), as far as the page uses it
 function charts(page) {
@@ -111,7 +111,7 @@ const BAD = /\b(undefined|null)\b|NaN|Infinity|∞|Invalid Date|\[object /, EXP 
 export class Page {
   // answer(url, options, page) → data | Error | { status, data, headers } | { status, raw } (not JSON) | a promise that may never end; width: 412 = phone, 1400 = desktop
   constructor(file, { now = Date.now(), answer = () => new Error('no answer'), width = 412, hash = '', saved = {}, nav = {} } = {}) {
-    Object.assign(this, { file, now, answer, work: new Set(), trouble: [], timers: [], seq: 0, drawn: 0, asked: [], sockets: [], heard: {}, chart: null, back: [] });
+    Object.assign(this, { file, now, answer, work: new Set(), trouble: [], timers: [], seq: 0, drawn: 0, drawing: [], asked: [], sockets: [], heard: {}, chart: null, back: [] });
     this.store = new Map(Object.entries(saved)); const page = this, where = new Map();      // where: elements found by their id before
     const html = readFileSync(join(PUBLIC, file), 'utf8'); this.doc = new El('#document', this); this.parse(html, this.doc);
     const all = [...this.doc.walk()], one = t => all.find(e => e.tag === t), ids = all.map(e => e.id).filter(Boolean), twice = ids.filter((x, i) => ids.indexOf(x) !== i);

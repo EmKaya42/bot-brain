@@ -101,6 +101,28 @@ T['ana panel: canlı fiyatlar gelince bütün tutarlar birlikte değişir'] = as
   p.sockets[1].readyState = 1; p.sockets[1].onopen(); p.sockets[1].onclose(); await p.click('#checkBtn'); await p.pass(20e3); assert.equal(p.sockets.length, 3, 'aynı anda iki bağlantı');
 };
 
+// The bot's rules changed on 23 December 2026 14:40 UTC at 960.74 $. The panel says what the account earned since then and what the same number of days brought in the past.
+T['ana panel: bugünkü kuralların sonucu ve geçmişteki aralık'] = async () => {
+  const since = Date.UTC(2026, 11, 23, 14, 40), { state } = read('ana_dolu'), line = async (days, o = {}) => {
+    const s = { ...copy(state), createdAt: since - 11 * 864e5, lastTick: since + days * 864e5, ...o }, p = ana(s, s.lastTick + 6e4); await p.pass(1500); clean(p, `${days} gün`);
+    const t = p.text('#summary').match(/Bugünkü kurallarla.*?\.(?= )/)?.[0]; if (t) near(num(p.text('#smR')), s.equity - 960.74, 0.0051, 'sonuç'); return t; };
+  const won = `+$${(state.equity - 960.74).toFixed(2)}`, past = (mid, bad, good) => `Bugünkü kurallarla (23 Ara'dan beri) ${won}; geçmişte bu kadar günde ortası ${mid}, kötüsü ${bad}, iyisi ${good} oldu.`;
+  assert.equal(await line(2.5), past('−$1', '−$19', '+$37')); assert.equal(await line(45), past('+$24', '−$69', '+$183')); assert.equal(await line(75), past('+$42', '−$74', '+$222')); assert.equal(await line(120), past('+$83', '−$77', '+$276'));
+  for (const days of [0.5, 120.01]) assert.equal(await line(days), `Bugünkü kurallarla (23 Ara'dan beri) ${won}.`);
+  assert.equal(await line(-0.1), undefined, 'kurallar başlamadan'); assert.equal(await line(9, { createdAt: since + 1 }), undefined, 'hesap sonradan açılmışsa');
+};
+
+T['ana panel: sermaye grafiğinde kapanan işlemler çizginin üstünde, yeni kuralların başladığı yer işaretli'] = async () => {
+  const since = Date.UTC(2026, 11, 23, 14, 40), H = 3.6e6, { state } = read('ana_dolu'), t0 = since - 40 * H, now = since + 60 * H, shut = (h, pnl) => ({ ...state.closed[0], coin: 'AAA', dir: 'SHORT', pnl, R: pnl, why: 'x', entry: 1, exit: 1, openedAt: t0, closedAt: t0 + h * H });
+  const draw = async o => { const s = { ...copy(state), createdAt: t0, startBalance: 1000, equity: 1000, lastTick: now, curve: [[t0, 1000], [t0 + 20 * H, 1200], [t0 + 30 * H, 900]], closed: [shut(20, 1), shut(5, 1), shut(25, -1), shut(100, -1), shut(-1, 1), shut(101, 1)], ...o }, p = ana(s, now + 6e4); await p.pass(1500); clean(p, 'grafik'); return p.drawing; };
+  const d = await draw(), at = d.filter(x => x[0] === 'arc').map(x => x.slice(1, 3)), line = d.slice(d.findLastIndex(x => x[0] === 'moveTo' && Math.abs(x[1] - 50) < 1e-9)).filter(x => x[0] === 'moveTo' || x[0] === 'lineTo').slice(0, 4).map(x => x.slice(1));
+  const X = h => line[0][0] + (line[3][0] - line[0][0]) * h / 100, Y = v => line[0][1] + (line[1][1] - line[0][1]) * (v - 1000) / 200;
+  assert.equal(at.length, 5, 'dört kapanış ve bugün; ilk noktadan önceki ve son kontrolden sonraki çizilmez'); [[20, 1200], [5, 1050], [25, 1050], [100, 1000], [100, 1000]].forEach(([h, v], i) => { near(at[i][0], X(h), 1e-6, `${h}. saat`); near(at[i][1], Y(v), 1e-6, `${v} $`); });
+  const mark = x => x.findIndex(k => k[0] === 'fillText' && k[1] === 'yeni kurallar'), i = mark(d), stroke = d.slice(0, i).findLast(k => k[0] === 'moveTo'); assert.ok(i > 0, 'işaret yok'); near(stroke[1], X(40), 1e-6, 'işaretin yeri'); assert.ok(d[i][2] > X(40), 'yazı çizginin sağında');
+  assert.ok((m => m[mark(m)][2] < 50 + (X(100) - 50) * 0.8)(await draw({ curve: [[since - 80 * H, 1000], [since + H, 990]], lastTick: since + 20 * H })), 'sağa yakınsa yazı solunda');
+  assert.equal(mark(await draw({ createdAt: since + 1 })), -1); assert.equal(mark(await draw({ curve: [[since + H, 990], [since + 2 * H, 991]] })), -1, 'grafik daha sonra başlıyorsa');
+};
+
 T['ana panel: bugünden eski bir saat, günüyle birlikte yazılır'] = async () => {
   const { now, state } = read('ana_dolu'), s = copy(state), H = 3.6e6, day = t => new Date(t).toLocaleDateString('tr-TR', { day: 'numeric', month: 'short' }), time = t => new Date(t).toLocaleTimeString('tr-TR', { hour12: false }), old = now - 36 * H, older = now - 50 * H, today = now - 60e3;
   s.positions[0].openedAt = old; s.positions[1].openedAt = today; s.learn.lessons = [{ ...s.learn.lessons[0], t: old, text: 'ders' }];
