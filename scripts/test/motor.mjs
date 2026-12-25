@@ -5,6 +5,7 @@
 //   · every rule for entries, size, guard, basket and lab: kurallar.mjs
 //   · limits: SHORT only, at most MAX_OPEN positions, one per coin, risk at the stop, notional, both basket sides
 //   · a coin that leaves the exchange is closed after a day · an outage of 10 hours loses no stop · failing requests and stray prices break nothing
+//   · no check lasts longer than the server allows (300 seconds), not even while the exchange takes requests and never answers them
 //   · two coins of the basket jump by half in a few minutes: the emergency stop
 //   · the bot's own self-check (lib/denetim.js) finds nothing to complain about, except the outage itself
 //   · DEPO=1: the same with the live storage (depolama.mjs): every check on another server instance, and now and then one of the two copies
@@ -73,7 +74,7 @@ function pnlOf(p, r, exitPx, maker) {      // the money of a whole trade from it
 }
 const K = kurallar({ M, C, bad, replay, sell, lib: { ...await part('indicators.js'), ...await part('strategy.js'), ...await part('lab.js') } });
 
-const seenTrades = new Map(), firstSeen = new Map(), labSeen = new Map(); let prev = null, expected = null, sumClosed = 0, nClosed = 0, gone = null, goneAt = 0, goneLab = 0, outage = null, maxOpen = 0, entries = 0, errs = 0;
+const seenTrades = new Map(), firstSeen = new Map(), labSeen = new Map(); let prev = null, expected = null, sumClosed = 0, nClosed = 0, gone = null, goneAt = 0, goneLab = 0, outage = null, maxOpen = 0, entries = 0, errs = 0, longest = 0;
 const why = {};
 function inspect(st) {
   checks++;
@@ -191,8 +192,8 @@ while (i < steps) {
   clock.now = Math.max(clock.now + 1000, T0 + i * 15 * MIN + (i * 7919 % 600) * 1000);
   // the first quarter runs clean; then a coin that is held leaves the exchange, later a 10-hour outage, and requests fail in the last quarter
   if (depo) runTick = await serverFor(i);
-  M.served = {};
-  const st = await runTick({ source: 'test' });
+  M.served = {}; const start = clock.now;
+  const st = await runTick({ source: 'test' }), sec = (clock.now - start) / 1000; longest = Math.max(longest, sec); if (sec > 270) bad('kontrol sunucunun süresine sığmıyor', `${Math.round(sec)} sn`);
   if (!st) { bad('kontrol çalışmadı'); i++; continue; }
   if (depo) writing(st);
   inspect(st); sample(st);
@@ -202,7 +203,7 @@ while (i < steps) {
     gone = st.positions.map(p => p.coin).sort((a, b) => inLab(b) - inLab(a))[0]; goneAt = clock.now; goneLab = inLab(gone); M.delist(gone);
     if (V) console.log(`  ${gone} listeden kalktı (${goneLab} laboratuvar defterinde de açık)`);
   }
-  expected = depo ? /^önceki kontrol/ : null;
+  const last = i > steps * 0.8; expected = depo && last ? /^önceki kontrol|grafi|para akışı/ : depo ? /^önceki kontrol/ : last ? /grafi|para akışı/ : null;
   if (gone && !outage && clock.now - goneAt > 26 * HOUR && st.positions.length > 1) { outage = { open: st.positions.length, at: clock.now }; i += 40; expected = /^önceki kontrol/; if (V) console.log(`  10 saat kesinti, ${outage.open} açık pozisyon`); }
   // two coins of the basket run away: one it is SHORT rises by 60%, one it holds LONG falls by 45%
   const run = RUNS.find(r => !r.done && i >= steps * r.at);
@@ -210,12 +211,12 @@ while (i < steps) {
     const { sign, pct } = run, c = Object.entries(st.basket.pos).filter(([c, x]) => Math.sign(x.q) === sign && c !== gone && c !== 'BTC').sort((a, b) => Math.abs(b[1].q * b[1].m) - Math.abs(a[1].q * a[1].m))[0]?.[0];
     if (c) { M.shock(c, pct, 25); run.done = c; if (V) console.log(`  ${c} ${pct * 100}%`); }
   }
-  if (i > steps * 0.8) M.failShare = 0.03;
+  if (last) { M.failShare = 0.03; M.silent = [null, /market\/candles/, null, null, /rubik|funding-rate\?|binance/, null, null][i % 7]; }
   i++;
 }
 rmSync(FILE, { force: true });
 if (Object.keys(M.pace.refused).length) bad('borsanın izin verdiğinden hızlı soruldu', JSON.stringify(M.pace.refused));
-console.log(`motor: ${checks} kontrol, ${days} gün, ${M.coins.length} coin · ${entries} giriş, ${nClosed} kapanış, en çok ${maxOpen} açık · ${Object.entries(why).map(([k, n]) => `${k} ${n}`).join(', ')} · listeden kalkan ${gone} (${goneLab} defterde) · kesintide ${outage?.open ?? '-'} açık · istek hatası olan kontrol ${errs} · sapan fiyat ${M.strays || 0} · ${((realNow() - began) / 1000).toFixed(1)} sn`);
+console.log(`motor: ${checks} kontrol, ${days} gün, ${M.coins.length} coin · ${entries} giriş, ${nClosed} kapanış, en çok ${maxOpen} açık · ${Object.entries(why).map(([k, n]) => `${k} ${n}`).join(', ')} · listeden kalkan ${gone} (${goneLab} defterde) · kesintide ${outage?.open ?? '-'} açık · istek hatası olan kontrol ${errs} · en uzun kontrol ${Math.round(longest)} sn · cevapsız istek ${M.unanswered || 0} · sapan fiyat ${M.strays || 0} · ${((realNow() - began) / 1000).toFixed(1)} sn`);
 if (depo) {
   const d = store.doc(), kept = prev.ticks / checks;
   console.log(`  depolama: ${servers.length ? 'sunucular değişerek' : ''} · kontrollerin %${(kept * 100).toFixed(0)}'i saklandı · ${store.ops.put} yazma, ${store.ops.get} okuma · hatalar ${Object.entries(notes).map(([k, n]) => `${k} ${n}`).join(', ')} · kopyalar ${JSON.stringify(d.io)}`);

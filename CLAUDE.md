@@ -28,13 +28,13 @@ Claude Code bu dosyayı her oturumun başında kendiliğinden okur. Ayrıntılı
 7. Yeni koruma da zarar verebilir: genel kesintide ve nadir ama normal durumda ne yaptığını dene.
 8. Dış servisin ve kütüphanenin davranışını varsayma, kaynağına bak ya da ölç (kontrollerin %60'ı kayboluyordu, çünkü sunucunun hafızasını koruduğunu sanmıştım). Ücretsiz sınırların hepsini hesapla: yazma da okuma da.
 9. Bir hatayı bulunca aynı kalıbı bütün repoda ara (kripto haberinde düzelttiğim hata hisse haberinde 10 gün daha yaşadı; para akışında düzelttiğim yuvarlama korumanın zirvesinde ve 8 yerde daha duruyordu, 79).
-10. Aynı sayı tek fonksiyondan çıkar, etiket saklanan nedenden gelir. "Canlı" yazısının yaş sınırı, her isteğin süre sınırı, saklanan her listenin son kullanma tarihi olur.
-11. Sınırla karşılaştırmadan önce yuvarlama (%0,303'lük artış "0,30" oldu, oyu kayboldu). Süreyi olayın anından say, yazıldığı andan değil (30 dakikalık bekleme 45 oluyordu) (78).
+10. Aynı sayı tek fonksiyondan çıkar, etiket saklanan nedenden gelir. "Canlı" yazısının yaş sınırı, her isteğin ve bütün kontrolün süre sınırı (sunucu 300. saniyede keser, hiçbir şey kaydedilmez), saklanan her listenin son kullanma tarihi olur.
+11. Sınırla karşılaştırmadan önce yuvarlama (%0,303'lük artış "0,30" oldu, oyu kayboldu). Süreyi olayın anından say; yazıldığı ya da planlandığı andan değil (30 dakikalık bekleme 45 oluyordu, 78; istek sırası borsanın hız sınırını aşıyordu, 25 Ara).
 
 **Test**
 12. Koruma çıkarılınca testin kırmızı olduğunu görmeden test sayma; önce değişmemiş kod geçmeli: kırmızı bir test her hatayı "yakalar" (25 Ara: 232'nin 232'si). Tek tek denenen 484 bozuk değişikliğin 95'ini ilk başta hiçbir test fark etmiyordu.
 13. Sınırın hemen altını ve üstünü elle kurulmuş sahnede dene, birden fazla rastgele piyasa kullan, çok ucuz ve çok pahalı coini de dene, tek kesin beklenti yaz.
-14. Ara sıra kalan test önemsiz değildir: nedenini bulmadan yayınlama.
+14. Ara sıra kalan test önemsiz değildir: nedenini bulmadan yayınlama. Test geçsin diye alarmın sınırını gevşetme.
 15. Testin hiç uğramadığı satırlara bak. Uydurma veri gerçeğe benzesin (bir saat boyunca hiç değişmeyen akış verisi yanlış pencereyi ve yuvarlanan zirveyi gizliyordu, 79) ve gerçeğinden cömert olmasın: istek sınırı, eksik alan, hiç gelmeyen cevap (25 Ara). Kapatılan kuralı koddan sil, sınanmadan durmasın. Yayından önce canlı kayıtların kopyası ve gerçek veriyle prova yap, panelleri telefon boyutunda aç.
 16. Aynı anda çalışan denemelerin klasörleri ayrı olsun.
 17. Doğru cevabı bilmesen de önemsiz bir şeyi değiştir (ad, sıra, fiyatın büyüklüğü, para, tarih): karar değişiyorsa hata var. Eşitliği kimin bozduğunu ve formüldeki sabit küçük sayıları sor (sepeti günlerin %15'inde alfabe seçiyordu, 74).

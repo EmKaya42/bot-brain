@@ -7,6 +7,8 @@
 //     missing, but not for ever; a held stock that leaves the exchange is closed after a week
 //   · the stocks chosen are the ones the rule asks for, worked out here a second time (6-month gain against the index, money flowing in for US
 //     stocks, no bad company news), in equal amounts; company figures and news arrive as they were sent
+//   · while Yahoo takes requests and never answers them (for one market or both), the check ends before the server cuts it off (300 seconds), the silent
+//     market is left as it was and the other one is worked out as usual
 //   · the panel's own self-check (lib/denetim.js) finds nothing to complain about
 // Run: node scripts/test/hisse.mjs [days] [seed] · LIB=<another lib folder> · V=1 prints more · KAYIT=<folder> writes what the panel gets to see
 //      (first, middle and last check) for sayfa.mjs
@@ -33,10 +35,11 @@ for (const [id, M] of Object.entries(MARKETS)) for (const s of [...M.universe, M
   X[s] = { id, c, day: new Map(c.map((k, i) => [k.d, i])), splits: [], divs: [], stray: null };
 }
 const at = (x, t) => { let i = x.day.get(mid(t)); if (i == null) { i = x.c.findLastIndex(k => k.d < t); return { i, f: 1 }; } const [, o, z] = OPEN[x.id], h = (t % DAY) / HOUR; return h < o ? { i: i - 1, f: 1 } : { i, f: Math.min(1, (h - o) / (z - o)) }; };
-const raw = (s, t = clock.now) => { const x = X[s], { i, f } = at(x, Math.min(t, x.gone || t)), k = x.c[i]; return k.o + (k.c - k.o) * f; };      // price of one original share
+const read = new Map(), seenAt = s => read.get(s) ?? clock.now;       // when the engine last read a chart: a check can take minutes, and prices move on
+const raw = (s, t = seenAt(s)) => { const x = X[s], { i, f } = at(x, Math.min(t, x.gone || t)), k = x.c[i]; return k.o + (k.c - k.o) * f; };      // price of one original share
 const factor = (s, t, when = 'ex') => X[s].splits.filter(e => e[when] <= t).reduce((a, e) => a * e.ratio, 1);                 // shares today for one original share
-const quote = (s, t = clock.now) => raw(s, t) / factor(s, t, 'live');                 // the live price as Yahoo shows it
-const fail = { charts: new Set(), all: false, long: null };      // long: { until, list } a gap that lasts for days
+const quote = (s, t = seenAt(s)) => raw(s, t) / factor(s, t, 'live');                 // the live price as Yahoo shows it
+const fail = { charts: new Set(), mute: [], long: null }, silent = id => fail.mute.includes(id);      // long: { until, list } a gap that lasts for days · mute: markets (or 'news') whose requests are never answered
 const pause = { from: T0 + 100 * DAY, to: T0 + 112 * DAY };      // no checks at all for twelve days (Wednesday to Sunday)
 function chartOf(s) {
   const x = X[s], now = clock.now, { i } = at(x, now), hist = factor(s, now, 'hist'), [h0] = OPEN[x.id], ts = [], q = { open: [], high: [], low: [], close: [], volume: [] };
@@ -90,16 +93,17 @@ function wanted(id, now) {
     let a = 0, b = 0; for (let j = n - 19; j <= n; j++) { const k = candle(s, j); a += (2 * k.c - k.h - k.l) / (k.h - k.l) * k.v; b += Math.sign(k.c - candle(s, j - 1).c) * k.v; } return a > 0 || b > 0;
   };
   const odd = s => X[s].stray?.both && now >= X[s].stray.t && now < X[s].stray.to;       // an impossible price in the chart: not to be bought now
-  return M.universe.filter(s => !fail.all && !fail.charts.has(s) && !(now >= X[s].gone) && !odd(s)).map(s => ({ s, rs: gains[s] = gain(s) - index })).sort((a, b) => b.rs - a.rs)
+  return M.universe.filter(s => !fail.charts.has(s) && !(now >= X[s].gone) && !odd(s)).map(s => ({ s, rs: gains[s] = gain(s) - index })).sort((a, b) => b.rs - a.rs)
     .filter(r => (id === 'bist' || inflow(r.s)) && !served.get(r.s)).slice(0, id === 'us' ? 5 : 8).map(r => r.s);
 }
 let calls = 0;
 // a stock whose price cannot be used right now, for a reason this test made
 const upsetNow = (s, now = clock.now) => { const x = X[s]; return fail.charts.has(s) || now >= x.gone || (x.stray && now >= x.stray.t && now < x.stray.to) || x.splits.some(e => now >= Math.min(e.live, e.hist) && now < Math.max(e.live, e.hist) && e.hist < Infinity); };
-globalThis.fetch = async url => {
+globalThis.fetch = async (url, init) => {
   const u = new URL(url); calls++;
+  if (u.host.endsWith('yahoo.com') ? fail.mute.includes(X[decodeURIComponent(u.pathname.split('/').pop())]?.id) : fail.mute.includes('news')) { seen.mute = (seen.mute || 0) + 1; return new Promise((_, no) => { init.signal.hang(); init.signal.addEventListener('abort', () => no(init.signal.reason)); }); }
   const res = (b, status = 200, text = false) => ({ ok: status < 400, status, json: async () => b, text: async () => (text ? b : JSON.stringify(b)) });
-  if (u.pathname.includes('/finance/chart/')) { const s = decodeURIComponent(u.pathname.split('/').pop()); return fail.all || fail.charts.has(s) || clock.now >= X[s].gone ? res({}, 500) : res(chartOf(s)); }
+  if (u.pathname.includes('/finance/chart/')) { const s = decodeURIComponent(u.pathname.split('/').pop()); return fail.charts.has(s) || clock.now >= X[s].gone ? res({}, 500) : (read.set(s, clock.now), res(chartOf(s))); }
   if (u.pathname.includes('fundamentals-timeseries')) { const f = figures(decodeURIComponent(u.pathname.split('/').pop())); return f ? res(f) : res({}, 500); }
   if (u.host === 'news.google.com') return res(newsOf(u.searchParams.get('q').replace(/ when:2d$/, '')), 200, true);
   if (u.host === 'feeds.finance.yahoo.com') return res(feed([['Apple and Microsoft rally again', 4, 'Yahoo']]), 200, true);
@@ -132,7 +136,7 @@ function inspect(S) {
   checks++;
   for (const [id, M] of Object.entries(MARKETS)) {
     const st = S.markets[id], b = book[id], now = clock.now;
-    if (st.lastError && !fail.all) bad('hata', `${id} ${st.lastError}`);
+    if (!!st.lastError !== silent(id)) bad('hata', `${id} ${st.lastError}`);
     for (const x of st.audit?.now || []) if (!(expected && expected.test(x))) bad('panelin kendi denetimi', `${id}: ${x}`);
     const fresh = st.closed.slice(0, st.closed.length - b.closed).reverse(); b.closed = st.closed.length;
     gains = {};
@@ -152,8 +156,8 @@ function inspect(S) {
     for (const w of st.watch) {
       const s = M.universe.find(s => base(s) === w.s), [f, when] = told.get(s) || [];
       if (gains[s] != null && !(Math.abs(w.rs - gains[s]) < 1e-4)) bad('endekse göre kazanç yanlış', `${w.s} ${w.rs} / ${gains[s]}`);
-      if (w.news != null && now - served.get(s + ' t') > 3 * DAY + HOUR) bad('şirket haberinin puanı eski', w.s);
-      if (!w.fin) { if (checks > 12 && !fail.all && figuresOf(s) && (now - T0) % (30 * DAY) > 9 * DAY) bad('bilanço gelmedi', w.s); continue; }
+      if (!st.lastError && w.news != null && now - served.get(s + ' t') > 3 * DAY + HOUR) bad('şirket haberinin puanı eski', w.s);
+      if (!w.fin) { if (checks > 12 && !silent(id) && figuresOf(s) && (now - T0) % (30 * DAY) > 9 * DAY) bad('bilanço gelmedi', w.s); continue; }
       if (figuresOf(s) && figuresOf(s) !== f && (now - T0) % (30 * DAY) > 9 * DAY && !(now > pause.from && now < pause.to + 9 * DAY)) bad('bilanço yenilenmedi', `${w.s} ${((now - when) / DAY).toFixed(1)} gün`);
       seen.figures = (seen.figures || 0) + 1;
       for (const [k, v] of Object.entries(f ? f.want : { [`cevap yokken bilanço`]: 1 })) { const x = v != null && MONEY.has(k) ? v * 1e9 : v; if (x === null || typeof x === 'string' ? w.fin[k] !== x : !(Math.abs(w.fin[k] - x) < 1e-9 * Math.abs(x))) bad('bilanço yanlış', `${w.s} ${k} ${w.fin[k]} / ${x}`); }
@@ -170,7 +174,7 @@ function inspect(S) {
       b.rebal = st.lastRebal; b.due = st.nextRebal; seen.chosen = (seen.chosen || 0) + 1;
     }
     // dividends whose ex-date has passed since the last check, for shares held before it
-    for (const [k, h] of b.held) for (const d of X[h.s].divs) if (d.t > h.t && d.t <= now && !b.done.has(k + d.t) && !fail.all && !fail.charts.has(h.s)) {
+    for (const [k, h] of b.held) for (const d of X[h.s].divs) if (d.t > h.t && d.t <= now && !b.done.has(k + d.t) && !silent(id) && !fail.charts.has(h.s)) {
       b.done.add(k + d.t); const got = h.q * factor(h.s, d.t) * d.amount * (1 - TAX[id]); b.cash += got; dividends.n++; dividends.sum += got;
     }
     for (const c of fresh) { const k = c.s + c.t0, h = b.held.get(k); if (!h) { bad('bilinmeyen satış', k); continue; } b.cash += h.q * raw(c.s) * (1 - M.fee); b.held.delete(k); seen.sold = (seen.sold || 0) + 1;
@@ -186,7 +190,7 @@ function inspect(S) {
     const real = b.cash + [...b.held.values()].reduce((a, h) => a + h.q * raw(h.s), 0), tol = M.start * 1e-3;
     // while Yahoo is half-way through recording a split, or shows a stray price, the last good price counts: allow the move since then
     for (const h of b.held.values()) if (now - X[h.s].gone > 13 * DAY) bad('borsadan çıkan hisse hâlâ defterde', h.s);
-    const soft = [...b.held.values()].some(h => fail.all || fail.charts.has(h.s) || X[h.s].gone || X[h.s].stray && now < X[h.s].stray.to + DAY && now >= X[h.s].stray.t || X[h.s].splits.some(e => now >= Math.min(e.live, e.hist) && now < Math.max(e.live, e.hist) + DAY));
+    const soft = [...b.held.values()].some(h => silent(id) || fail.charts.has(h.s) || X[h.s].gone || X[h.s].stray && now < X[h.s].stray.to + DAY && now >= X[h.s].stray.t || X[h.s].splits.some(e => now >= Math.min(e.live, e.hist) && now < Math.max(e.live, e.hist) + DAY));
     if (Math.abs(st.equity - real) > (soft ? real * 0.03 : tol)) bad('sermaye gerçek hisse sayısıyla tutmuyor', `${id} ${st.equity} / ${real.toFixed(2)}`);
     if (Math.abs(st.cash - b.cash) > M.start * 2e-5 + 0.02 * (seen.sold || 0) * 0.1 + 0.02) bad('nakit tutmuyor', `${id} ${st.cash.toFixed(4)} / ${b.cash.toFixed(4)}`);
     if (st.positions.length > ROTATION[id].top) bad('çok fazla hisse', id);
@@ -219,7 +223,7 @@ function upset(S, t) {
 }
 const { publicStocks } = process.env.KAYIT ? await import(pathToFileURL(join(lib, 'stocks/engine.js')).href) : {};
 const save = (name, S) => { if (publicStocks) writeFileSync(join(process.env.KAYIT, `borsa_${name}.json`), JSON.stringify({ now: clock.now, state: publicStocks(S) })); };
-let i = 0, waited = 0;
+let i = 0, waited = 0, longest = 0;
 for (let day = mid(T0); day < T0 + days * DAY; day += DAY) {
   const n0 = Math.round((day - mid(T0)) / DAY);
   if (wd(day) % 6 === 0 || (day >= mid(pause.from) && day < mid(pause.to))) continue;
@@ -233,7 +237,8 @@ for (let day = mid(T0); day < T0 + days * DAY; day += DAY) {
     if (clock.now < fail.long?.until) for (const s of fail.long.list) fail.charts.add(s);
     expected = /^(?!)/; const parts = [...(Object.values(MARKETS).some(M => M.universe.filter(s => upsetNow(s)).length > 2) ? ['fiyatı alınamadı'] : []), ...(fail.long ? ['gündür fiyatı alınamıyor'] : []), ...Object.keys(X).filter(s => upsetNow(s)).map(s => s.replace('.IS', '') + ': \\d+ gündür fiyatı alınamıyor')];
     if (parts.length) expected = new RegExp(parts.join('|'));
-    const S = await runStocks({ source: 'test' }); if (!S) { bad('kontrol çalışmadı'); continue; }
+    fail.mute = i % 9 === 4 ? [['bist'], ['us'], ['bist', 'us'], ['news']][Math.floor(i / 9) % 4] : []; const start = clock.now;
+    const S = await runStocks({ source: 'test' }), sec = (clock.now - start) / 1000; if (!S) { bad('kontrol çalışmadı'); continue; } longest = Math.max(longest, sec); if (sec > 230) bad('kontrol sunucunun süresine sığmıyor', `${Math.round(sec)} sn, cevap vermeyen ${fail.mute}`);
     inspect(S); last = S; i++; if (i === 1) save('ilk', S); if (n0 >= days / 2 && !save.mid) { save.mid = 1; save('orta', S); }
     if (Object.values(S.markets).some(m => m.waitFrom)) waited++;
   }
@@ -241,7 +246,7 @@ for (let day = mid(T0); day < T0 + days * DAY; day += DAY) {
 }
 save('son', last); rmSync(FILE, { force: true });
 const logs = Object.values(last.markets).flatMap(m => m.log.map(l => l.type)), n = t => logs.filter(x => x === t).length;
-console.log(`hisse: ${checks} kontrol, ${days} gün · ${seen.chosen} seçim, ${seen.bought} alış, ${seen.sold || 0} satış · bölünme ${plan.length} (${kinds.map(k => `${k} ${plan.filter(p => p[2] === k).length}`).join(', ')}) · temettü ${dividends.n} · veri beklenen kontrol ${waited} · eksik veriyle yapılan seçim ${seen.late || 0} · borsadan çıkan ${seen.gone || 0} · sermaye ${Object.values(last.markets).map(m => `${m.id} ${m.equity}`).join(', ')} · ${((realNow() - began) / 1000).toFixed(1)} sn`);
+console.log(`hisse: ${checks} kontrol, ${days} gün · ${seen.chosen} seçim, ${seen.bought} alış, ${seen.sold || 0} satış · bölünme ${plan.length} (${kinds.map(k => `${k} ${plan.filter(p => p[2] === k).length}`).join(', ')}) · temettü ${dividends.n} · veri beklenen kontrol ${waited} · eksik veriyle yapılan seçim ${seen.late || 0} · borsadan çıkan ${seen.gone || 0} · cevapsız istek ${seen.mute}, en uzun kontrol ${Math.round(longest)} sn · sermaye ${Object.values(last.markets).map(m => `${m.id} ${m.equity}`).join(', ')} · ${((realNow() - began) / 1000).toFixed(1)} sn`);
 for (const [k, l] of Object.entries(faults)) console.log(`  HATA ${l.n}× ${k}\n        ${l.slice(0, V ? 8 : 2).join('\n        ')}`);
 assert.equal(Object.keys(faults).length, 0, 'hisse testi geçmedi');
 if (days >= 130) assert.ok(plan.length >= 6 && dividends.n >= 5 && waited > 0 && seen.sold > 3 && seen.late && seen.gone === 2 && seen.plans > 500 && seen.veto > 1 && seen.checked === seen.chosen && seen.amounts === seen.bought && seen.figures > 1000, 'test yeterince olay denemedi ' + JSON.stringify(seen));

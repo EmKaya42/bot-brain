@@ -20,7 +20,7 @@ const near = (a, b, what = '', tol = 1e-9) => assert.ok(Math.abs(a - b) <= tol *
 // chg, m1 / m5: t => [high, low] for the minute and 5-minute candles since a position was opened }
 const LEN = { '1m': MIN, '5m': 5 * MIN, '15m': 15 * MIN, '1H': HOUR, '4H': 4 * HOUR }, SPOT = { '5m': 0, '15m': 1, '1H': 2, '4H': 3 };
 const QUIET = [[T0 - HOUR, 'A quiet day']];
-let M = {}, news = QUIET, fng = 50, asked = [], rate = pace(), down = () => false;
+let M = {}, news = QUIET, fng = 50, asked = [], rate = pace(), down = () => false, mute = () => false, took = 0;
 const coin = o => ({ price: 100, vol: 5e6, votes: 'NNNN', taker: 1, oi: 0, funding: 0, bin: 0.5, chg: 0, ...o });
 const S = o => coin({ votes: 'SSSS', ...o }), L = o => coin({ votes: 'LLLL', ...o });
 function bars(x, bar, limit, after) {
@@ -35,10 +35,11 @@ function bars(x, bar, limit, after) {
   return out;
 }
 const okx = data => new Response(JSON.stringify({ code: '0', data }));
-globalThis.fetch = async input => {
+globalThis.fetch = async (input, init) => {
   const u = new URL(String(input)), q = u.searchParams, x = M[(q.get('ccy') || q.get('instId') || q.get('symbol') || '').replace(/-USDT-SWAP$|USDT$/, '')], p = u.pathname; asked.push(u);
   if (rate.over(p.replace('/api/v5', ''))) return new Response(JSON.stringify({ code: '50011', msg: 'Too Many Requests', data: [] }), { status: 429 });
   if (down(u)) return new Response('', { status: 503 });
+  if (mute(u)) return new Promise((_, no) => { init.signal.hang(); init.signal.addEventListener('abort', () => no(init.signal.reason)); });   // never answers
   if (u.host.includes('coindesk')) return new Response(news.map(([t, title]) => `<item><title>${title}</title><pubDate>${new Date(t).toUTCString()}</pubDate></item>`).join(''));
   if (/cointelegraph|decrypt/.test(u.host)) return new Response('');
   if (u.host.includes('alternative.me')) return new Response(JSON.stringify({ data: [{ value: String(fng), value_classification: 'Neutral' }] }));
@@ -57,10 +58,11 @@ globalThis.fetch = async input => {
 // ---- a scene: the account after one quiet check, changed by `set`, then one check at `now`
 let BASE;
 const core = () => Object.fromEntries(CORE.map(c => [c, coin()]));
-async function scene({ coins = {}, set, now = T0, feed = QUIET, fear = 50, fail = () => false } = {}) {
-  M = { ...core(), ...coins }; news = feed; fng = fear; asked = []; rate = pace(); down = fail; clock.now = now; quiet.length = 0;
+async function scene({ coins = {}, set, now = T0, feed = QUIET, fear = 50, fail = () => false, silent = () => false } = {}) {
+  M = { ...core(), ...coins }; news = feed; fng = fear; asked = []; rate = pace(); down = fail; mute = silent; clock.now = now; quiet.length = 0;
   const st = structuredClone(BASE); st.universe = { t: now, coins: Object.keys(M) }; st.lastTick = now - 15 * MIN; set?.(st); writeFileSync(FILE, JSON.stringify(st));
-  const after = await runTick({ source: 'test' }); assert.deepEqual(rate.refused, {}, 'borsanın izin verdiğinden hızlı soruldu'); return after;
+  const after = await runTick({ source: 'test' }); assert.deepEqual(rate.refused, {}, 'borsanın izin verdiğinden hızlı soruldu');
+  took = clock.now - now; assert.ok(took < 260e3, `kontrol ${Math.round(took / 1000)} sn sürdü: sunucu 300. saniyede keser, hiçbir şey kaydedilmez`); return after;
 }
 const saved = () => JSON.parse(readFileSync(FILE, 'utf8'));
 const own = (name, o = {}) => ({ ...newPosition({ coin: name, dir: 'SHORT', price: 100, stopDist: 2, equity: 1000, risk: 0.002, now: T0 - HOUR }), entry: 100, sl: 102, tp: 94, best: 100, qty: 1, qty0: 1, notional: 100, strat: 2, atrS: 1, lastCheck: T0 - 15 * MIN, votes: '', reason: 'test', ctx: { v: 2, agree: 3, flow: 0, fng: 50, h4: 'with' }, ...o });
@@ -210,6 +212,10 @@ const tests = {
     const big = Object.fromEntries(trades(19).map(c => [c, coin({ vol: 9e6 })])), day4 = 4 * HOUR, last = Math.floor(T0 / day4) * day4 - day4, dc = { t: last, c: 100, s: 1, st: 1, atr: 1 };
     const st = await scene({ coins: { ...core(), ...big, S31: S({ vol: 3e6 }), S30: S({ vol: 4e6 }) }, set: s => { for (const c of ['S30', 'S31']) s.cache[c] = cached({ t: last, dc }); s.cache.THIN = 1; } }); assert.deepEqual(names(st.lab.books.top30.positions), ['S30']); assert.deepEqual(names(st.lab.books.ctrl.positions), ['S30', 'S31']); assert.deepEqual(names(st.lab.books.dc60.positions), ['S30']); assert.equal(st.lab.books.dc60.positions[0].dir, 'LONG'); },
   'laboratuvar: 12 saatten uzun aradan sonra stoplar eldeki 150 mumdan daha geriye aranır': async () => { const go = async h => { const hit = Math.floor((T0 - h * HOUR) / (5 * MIN)) * 5 * MIN, st = await scene({ coins: { AAA: coin({ m5: t => (t === hit ? [103, 99.9] : [100.1, 99.9]) }) }, set: s => { s.lab.lastStep = T0 - (h + 0.2) * HOUR; s.lab.books.ctrl.positions = [{ ...own('AAA', { openedAt: T0 - 31 * HOUR, lastCheck: T0 - (h + 0.2) * HOUR }), rSum: 0, realized: 0 }]; } }); return st.lab.books.ctrl.closed[0]?.closedAt === hit + 5 * MIN; }; for (const h of [3, 11.9, 12.4, 12.6, 20]) assert.ok(await go(h), `${h} saat önceki stop`); },
+  'laboratuvar: uzun aranın mumları gelmezse pozisyon bekler, stop sonraki kontrolde zamanında bulunur': async () => {
+    const hit = Math.floor((T0 - 19 * HOUR) / (5 * MIN)) * 5 * MIN, at = T0 - 20 * HOUR, coins = { AAA: coin({ m5: t => (t === hit ? [103, 99.9] : [100.1, 99.9]) }) }, book = s => s.lab.books.ctrl;
+    const st = await scene({ coins, set: s => { s.lab.lastStep = at; book(s).positions = [{ ...own('AAA', { openedAt: at - HOUR, lastCheck: at }), rSum: 0, realized: 0 }]; }, fail: u => bar(u, '5m', 'AAA') && u.searchParams.get('limit') !== '150' });
+    assert.deepEqual([book(st).positions.length, book(st).positions[0]?.lastCheck, st.lab.lastStep], [1, at, T0]); const next = await scene({ now: T0 + 15 * MIN, coins, set: s => Object.assign(s, structuredClone(st)) }); assert.equal(book(next).closed[0]?.closedAt, hit + 5 * MIN); },
   // rounded before it is compared, a number moves its limit: the money flow, the guard's high and the R of closed trades were all once rounded (78, 79)
   'karar sayıları yuvarlanmadan saklanır': async () => {
     const o = { qty: 0.777, qty0: 0.777 }, st = await scene({ coins: { AAA: coin({ price: 99.98766 }), BBB: coin({ votes: 'LLLL' }), BTC: S({ vol: 1e3 }) }, set: s => { s.positions = [own('AAA', o), own('BBB', { ...o, r: 3.3, sl: 110 })]; s.day = null; delete s.cache.BTC; } });
@@ -222,6 +228,23 @@ const tests = {
     const go = async ms => { C.SCAN_BUDGET_MS = ms; const st = await scene({ coins: { ...Object.fromEntries(CORE.map((c, i) => [c, coin({ vol: 9e6 - i * 1e5 })])), POS: coin({ vol: 2e5 }), LOW: coin({ vol: 4e5 }), LOW2: coin({ vol: 6e5 }), BIG: coin({ vol: 5e7 }), MID: coin({ vol: 2e7 }) }, set: s => { s.cache = {}; s.positions = [own('POS')]; } }); return [asked.filter(u => bar(u, '4H')).map(u => u.searchParams.get('instId').replace('-USDT-SWAP', '')), st]; };
     assert.deepEqual((await go(700))[0], ['POS', ...CORE.slice(0, 5)]); assert.deepEqual((await go(800))[0], ['POS', ...CORE, 'BIG']); const [all, st] = await go(150_000); assert.deepEqual(all, ['POS', ...CORE, 'BIG', 'MID', 'LOW2', 'LOW']); assert.equal(st.scan.scanned, 30);
   } finally { C.SCAN_BUDGET_MS = was; } },
+  // ==== requests that are never answered (each waits 10 seconds): the server cuts a check off after 5 minutes, and then nothing of it is kept
+  'süre: hiçbir mum gelmezse kontrol zamanında biter ve kaydedilir, o arada kaçan stop sonraki kontrolde zamanında bulunur': async () => {
+    const held = trades(20), old = Object.fromEntries(Array.from({ length: 80 }, (_, i) => ['X' + i, S()])), last = Math.floor(T0 / MIN) * MIN;
+    const set = s => { s.positions = held.map(c => own(c)); for (const c of Object.keys(old)) s.cache[c] = cached({ t: T0 - 9 * HOUR, chk: T0 - HOUR }); s.cache.BTC = cached({ t: T0 - 9 * HOUR, chk: T0 - HOUR }); };
+    const coins = { ...old, ...Object.fromEntries(held.map(c => [c, coin()])) }, st = await scene({ coins, set, silent: u => u.pathname.endsWith('/candles') });
+    assert.equal(st.lastError, null); assert.deepEqual([st.positions.length, st.closed.length, st.balance], [20, 0, 1000]); assert.ok(st.positions.every(p => p.lastCheck === T0 - 15 * MIN)); assert.equal(saved().lastTick, T0); assert.ok(st.audit.now.some(x => /grafik/.test(x)), st.audit.now.join());
+    assert.equal(asked.filter(u => bar(u, '1m')).length, 40, 'açık işlemlerin mumları iki kez sorulur');
+    const next = await scene({ now: T0 + 15 * MIN, coins: { ...coins, T07: coin({ m1: t => (t === last + 2 * MIN ? [102.5, 99.9] : [100.1, 99.9]) }) }, set: s => Object.assign(s, structuredClone(st)) }); assert.equal(next.lastError, null);
+    assert.equal(shut(next, 'T07').closedAt, last + 3 * MIN); assert.match(shut(next, 'T07').why, /^zarar durdur/); assert.ok(next.positions.filter(p => held.includes(p.coin)).length === 19 && next.positions.every(p => p.lastCheck >= T0 + 14 * MIN)); },
+  'süre: para akışı cevap vermezse bakılabilenler açılır, kalanlar sıraya girer': async () => {
+    const mute = u => /rubik|funding-rate/.test(u.pathname) || /binance/.test(u.host), st = await scene({ coins: Object.fromEntries(trades(14).map(c => [c, S()])), silent: mute }), n = st.positions.length;
+    assert.equal(st.lastError, null); assert.ok(n >= 2 && n <= 4, `${n} giriş`); assert.equal(asked.filter(u => u.pathname.endsWith('/taker-volume')).length, n); assert.equal(st.matrix.filter(r => /sırada \(para akışı bir sonraki kontrolde\)/.test(r.reason)).length, 14 - n); assert.equal(saved().positions.length, n);
+    const lab = await scene({ coins: Object.fromEntries(trades(14).map(c => [c, L()])), silent: mute }); assert.equal(lab.lastError, null); const k = asked.filter(u => u.pathname.endsWith('/taker-volume')).length; assert.ok(k >= 2 && k <= 4, `${k} sorgu`); },
+  'süre: gece yarısı sepetin mumları gelmezse sepete dokunulmaz, sonraki kontrolde yeniden denenir': async () => { C.BASKET = basket; try {
+    const names = Array.from({ length: 280 }, (_, i) => 'X' + i), st = await scene({ coins: Object.fromEntries(names.map(c => [c, coin()])), set: s => { for (const c of names) s.cache[c] = cached({ vote: 'NEUTRAL' }); }, silent: u => bar(u, '1Dutc') });
+    assert.equal(st.lastError, null); assert.equal(st.basket.day, 0); assert.ok(st.log.some(l => /^sepet: .*sonraki kontrolde yeniden denenecek/.test(l.msg)), st.log.at(-1).msg);
+  } finally { C.BASKET = null; } },
   'hesaplar: 10 günlük gidiş, gidişin verimi, kırılım, para akışı puanı, kayıt bütçesi': async () => {
     const k = (...c) => c.map((x, i) => ({ t: i, c: x, h: x + 1, l: x - 1 })), flat = (n, x = 100) => Array(n).fill(x);
     near(momOf(k(...flat(1, 80), ...flat(59), 88)), 0.1, 'gidiş'); assert.equal(momOf(k(...flat(60))), null); assert.equal(momOf(null), null); near(momOf(k(7, 80, ...flat(59), 88)), 0.1, 'son 61 mum');

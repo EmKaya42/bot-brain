@@ -62,6 +62,7 @@ const tests = {
     const go = async (n, at) => { on({ 'market/candles': okxBars() }); clock.now = at; await Promise.all(Array.from({ length: n }, (_, i) => X.okxCandles('C' + i, '1H', 1))); return asked.map(x => x.t - at); }, D = T0 + DAY;
     let t = await go(80, D); assert.deepEqual([0, 35, 36, 71, 72, 79].map(i => t[i]), [0, 0, 2000, 2000, 4000, 4000]);
     t = await go(40, D + 4000); assert.deepEqual([0, 27, 28, 39].map(i => t[i]), [0, 0, 2000, 2000], 'ikinci liste ilkinin hemen ardından');   // 8 of the first list went out just now
+    const busy = go(80, D + MIN / 2); setTimeout(() => { clock.now += 1500; }, 1999); t = await busy; assert.deepEqual([36, 71, 72, 79].map(i => t[i]), [3499, 3499, 5499, 5499], 'geç kalan gruptan sonraki, gerçekten gönderildiği andan sayar');   // a busy moment: the second group goes out 1.5 seconds late
     assert.ok((await go(36, D + MIN)).every(x => x === 0), 'bir dakika sonra bekleme yok'); assert.ok((await go(5, D - HOUR)).every(x => x === 0), 'saat geri alınınca bekleme yok'); },
   'boş ya da imkânsız fiyatlı mum kabul edilmez': async () => {
     const good = [String(T0), '10', '11', '9', '10', '1', '1', '1', '1'];

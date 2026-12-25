@@ -157,9 +157,10 @@ export class Market {
   }
   funding(coin, t) { return +((unit(`f${this.seed}${coin}${Math.floor((t - this.shift) / (8 * HOUR))}`) - 0.45) * 0.0004).toFixed(6); }
 
-  async fetch(url) {
+  async fetch(url, init) {
     const u = new URL(url), P = u.pathname, q = u.searchParams, now = clock.now, key = u.host + P;
     this.calls[key] = (this.calls[key] || 0) + 1;
+    if (this.silent?.test(url)) { this.unanswered = (this.unanswered || 0) + 1; return new Promise((_, no) => { init.signal.hang(); init.signal.addEventListener('abort', () => no(init.signal.reason)); }); }   // taken, never answered
     const res = (body, status = 200, text = false) => ({ ok: status < 400, status, json: async () => body, text: async () => (text ? body : JSON.stringify(body)) });
     if (this.failShare && this.failR() < this.failShare) { if (this.failR() < 0.5) throw new TypeError('fetch failed'); return res({}, this.failR() < 0.5 ? 500 : 429); }
     const ok = data => res({ code: '0', msg: '', data }), coin = (q.get('instId') || '').replace('-USDT-SWAP', '') || q.get('ccy'), note = (c, k, x) => { (this.served[c] ||= {})[k] = x; return x; };
