@@ -951,8 +951,15 @@ function run(S, { from, to }) {
     for (const [k, h] of [['r0', false], ['r3', [3, 3]], ['r4', [4, 3]]]) V[`${pre}s20gs${k}`] = { ...V[`${pre}s20gs`], riskHalf: h };   // Research 64: the half-risk rule after two full stops
     // Research 78: every check m minutes late · the live bot's own selection · the exit settings again, since the half at +1R is booked where it belongs
     for (const m of [5, 10, 14]) V[`${pre}s20gsL${m}`] = { ...V[`${pre}s20gs`], late: m };
-    for (const n of [100, 75, 60, 45]) V[`${pre}s20gsu${n}`] = { ...V[`${pre}s20gs`], vol: { n } };   // Research 98: signal trades only in the n coins with the largest 24-hour volume
+    for (const n of [100, 75, 60, 45, 30]) V[`${pre}s20gsu${n}`] = { ...V[`${pre}s20gs`], vol: { n } };   // Research 98: signal trades only in the n coins with the largest 24-hour volume
     V[`${pre}s20gsu60d30`] = { ...V[`${pre}s20gs`], vol: { n: 60, d: 30 } };   // Research 99: … with the largest volume of the last 30 days
+    for (const [k, h] of [['h0', [0]], ['h01', [0, 1]], ['h230', [23, 0]], ['h12', [12]]]) V[`${pre}s20gsu60${k}`] = { ...V[`${pre}s20gsu60`], blockHours: h };   // Research 101: the lab's h0 and tp25 on the live rules
+    for (const [k, r] of [['tp225', 2.25], ['tp25', 2.5], ['tp275', 2.75]]) V[`${pre}s20gsu60${k}`] = { ...V[`${pre}s20gsu60`], tpR: r };
+    {   // Research 102: the other lab books on the live rules: breadth of the market (bx, bu), half size while BTC goes nowhere (rj), money flow of at least 1 (f1)
+      const u = V[`${pre}s20gsu60`], up = brLb => ({ brSkip: [0.05, 0.2], brTrend: 'up', brLb }), rg = er => ({ regime: { tf: '4H', n: 120, er, risk: 0.5 } });
+      const x = { bx: { brSkip: [0.05, 0.2] }, bx15: { brSkip: [0.05, 0.15] }, bx25: { brSkip: [0.05, 0.25] }, bu: up(4), bu3: up(3), bu5: up(5), rj: rg(0.2), rj15: rg(0.15), rj25: rg(0.25), ...(u.flow && { f1: { flow: { ...u.flow, min: 1 } } }) };
+      for (const k in x) V[`${pre}s20gsu60${k}`] = { ...u, ...x[k] };
+    }
     for (const m of [5, 30, 60]) V[`${pre}s20gsT${m}`] = { ...V[`${pre}s20gs`], step: m };   // Research 87
     for (const [k, o] of [['S', { score: true }], ['M', { max: 12 }], ['SM', { score: true, max: 12 }]]) V[`${pre}s20gs${k}`] = { ...V[`${pre}s20gs`], sel: o };
     for (const [k, o] of [['tp2', { tpR: 2 }], ['tp25', { tpR: 2.5 }], ['tp4', { tpR: 4 }], ['tp0', { tpR: 99 }], ['pf0', { partialFrac: 0 }], ['pf3', { partialFrac: 1 / 3 }], ['tr1', { trailAtr: 1 }], ['tr2', { trailAtr: 2 }], ['tr25', { trailAtr: 2.5 }]]) V[`${pre}s20gs${k}`] = { ...V[`${pre}s20gs`], ...o };

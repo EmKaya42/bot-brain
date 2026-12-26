@@ -93,7 +93,7 @@ const cases = {
     const lab = (id, o) => st(s => { Object.assign(s.lab.books.find(b => b.id === id), o); });
     each([FULL], [
       ['30 işlem', st(s => { s.stats.trades = 132; }), { looks: /30 işlem kapattı: w20/ }], ['29 işlem', st(s => { s.stats.trades = 131; }), null], ['genis 30 işlem', st(s => { s.lab.books.find(x => x.id === 'genis').trades = 30; }), { looks: /laboratuvar genis .*: 30 işlem/ }], ['genis 29 işlem', st(s => { s.lab.books.find(x => x.id === 'genis').trades = 29; }), null],
-      ['tp25 30', lab('tp25', { trades: 30 }), { looks: /laboratuvar tp25: 30 işlem/ }], ['tp25 29', lab('tp25', { trades: 29 }), null], ['h0 60', lab('h0', { trades: 60 }), { looks: /laboratuvar h0/ }], ['h0 59', lab('h0', { trades: 59 }), null],
+      ['dc60 30', lab('dc60', { trades: 30 }), { looks: /laboratuvar dc60: 30 işlem/ }], ['dc60 29', lab('dc60', { trades: 29 }), null], ['kararı verilmiş defterler', st(s => { for (const b of s.lab.books) if (!['dc60', 'genis'].includes(b.id)) b.trades = 300; }), null],
       ['lev 25,1', lab('lev', { maxDD: 25.1 }), { looks: /lev: düşüş %25.1/ }], ['lev 25', lab('lev', { maxDD: 25 }), null], ['lev30 50', lab('lev30', { maxDD: 50 }), null], ['lev30 50,1', lab('lev30', { maxDD: 50.1 }), { looks: /lev30: .*20x/ }],
       ['iki gündür işlem yok', st(s => { for (const p of [...s.positions, ...s.closed]) p.openedAt = Math.min(p.openedAt, s.lastTick - 48 * HOUR); }), { notes: /48 saattir yeni/ }], ['47 saattir işlem yok', st(s => { for (const p of [...s.positions, ...s.closed]) p.openedAt = Math.min(p.openedAt, s.lastTick - 47 * HOUR); }), null],
     ]);

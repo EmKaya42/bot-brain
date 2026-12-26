@@ -2065,3 +2065,36 @@ Yazılı dört şarttan üçü geçti (yeni dönemlerde Sharpe +0,56; düşüş 
 **Dürüst beklenti (`mc.py`, 2.160 gün):** 55 günde ortalama +%4,2, ortanca +%3,9, pencerelerin %72'si kârda, kötü %5 −%6,1, iyi %5 +%15,2, en kötü −%11,9; en büyük düşüş %15,2. "Yüzlerce deneme içinden seçildi" payı düşülünce ~+%3. 1.000 $'ın üstünde olma olasılığı 30/60/90 günde %35/50/60 (dörtte bir eksiğiyle 32/45/53).
 
 **Yazılardaki sayı ekleri (26 Ara):** günlük, denetim, opsiyon ve borsa sayfasındaki "%50'i", "%2.4'i", "2026'den" gibi sabit ekler yanlıştı. Ek artık sayının okunuşuna göre yazılıyor (`lib/yazi.js`, sayfada aynı kural); test sayıyı kelimeyle yazıp son ünlüsüne bakıyor (`scripts/test/okunus.mjs`). Yeni bir yazıda değişken sayıdan sonra ek gelecekse `ek()` kullan.
+
+## Araştırma 101–102: laboratuvarın bütün kuralları, ana botun bugünkü haliyle geçmişte (şartlar 26 Ara 04:06 ve 04:39, sonuçlar 04:37 ve 05:00 UTC) → yedisi de kaldı, bot aynı kalıyor
+**Neden:** `h0` defteri (gece yarısından sonraki bir saatte yeni işlem yok) 60 işleme ulaştı ve kontrolün 3,7 puan önündeydi; 19'da "60 işlemde yine öndeyse yeniden bakılır" demiştim. `tp25`, `brx`, `brx25`, `brup`, `top30` da 17–24 işlemdeydi, birkaç gün içinde tek tek karar isteyeceklerdi. 30 işlem hiçbirini ayırt edemez (işlem başı ±1R oynama, 30 işlemde ±5,5R); üstelik bu kurallar ana bot yalnız SHORT açmaya, 20 küçük pozisyona ve 60 coinlik listeye geçtikten sonra hiç denenmemişti. Hepsi tek seferde, canlının bugünkü kurallarına eklenerek geniş setlerde denendi (39 dönem, 2.160 gün, her gün bir kez; `scripts/r97/terfi.py`).
+
+Bugünkü bot: 55 günde +4,26 puan · Sharpe 1,45 · en büyük düşüş %15,2 · en kötü 55 gün −11,9.
+
+| ek kural (defter) | 55 günde fark | t | dönemlerin iyisi | iki yarı | Sharpe | düşüş | sonuç |
+|---|---|---|---|---|---|---|---|
+| 00–01 arası giriş yok (`h0`) | −0,11 | −0,8 | %44 | −0,2 / −0,1 | 1,42 | 14,7 | kaldı |
+| hedef 2,5R (`tp25`) | −0,26 | −1,4 | %41 | −0,4 / −0,1 | 1,39 | 15,5 | kaldı |
+| coin payı %5–20 iken girme (`brx`) | +0,03 | +0,2 | %54 | −0,1 / +0,2 | 1,46 | 15,2 | kaldı |
+| + pay azalıyorsa girme (`brup`) | −0,03 | −0,1 | %59 | −0,3 / +0,2 | 1,48 | 15,6 | kaldı |
+| yatay piyasada yarım boy (`rej`) | −0,24 (eşit oynaklıkta +0,63) | (+1,8) | %54 | (+0,1 / +1,1) | 1,67 | 12,5 | kaldı |
+| para akışı ≥ 1 (`flow1`) | −0,14 | −0,8 | %46 | −0,2 / −0,1 | 1,44 | 14,4 | kaldı |
+| yalnız ilk 30 coin (`top30`) | +0,16 | +0,4 | %54 | −0,2 / +0,5 | 1,79 | 13,4 | kaldı |
+
+- `h0`: komşu saatler (00–02 −0,2; 23–01 −0,1) ve hiç ilgisiz bir saat (12–13: −0,1) aynı şeyi söylüyor. Bir saatlik yasak hangi saatte olursa olsun biraz işlem, biraz kazanç götürüyor. Laboratuvardaki öndeliği şans.
+- **Piyasa genişliği SHORT'larda hiçbir şey anlatmıyor.** Tabanın 14.028 işleminde ortalama R: pay %5'in altında +0,11 ± 0,07 · %5–20 +0,06 ± 0,04 · %20'nin üstünde artarken +0,05 ± 0,02, azalırken +0,05 ± 0,05 (`scripts/r97/pay_grup.py`). 25–28'deki "orta bant kötü" bulgusu LONG da açan eski bota aitmiş; brx25'in "10'da 10" sonucu bugünkü bot için geçersiz.
+- Laboratuvar sayfasındaki açıklamalar bu kuralları hâlâ övüyordu ("10 dönemin 10'unda iyi"); düzeltildi.
+
+**Asıl öğrendiğim şey (yan bilgi, karar değil; `scripts/r97/bilgi102.py`):** geçmiş kazancın %86'sı sepetten geliyor.
+
+| 2.160 gün, canlı büyüklükle | 55 günde | Sharpe | en büyük düşüş |
+|---|---|---|---|
+| yalnız sepet (0,65) | +3,65 | 1,88 | %9,9 |
+| yalnız sinyal işlemleri (0,45) | +0,60 ± 0,78 | 0,32 | %18,2 |
+| ikisi birlikte = bot | +4,26 | 1,45 | %15,2 |
+
+Sinyal girişleri rastgele girişten iyi (80, 83), ama masraftan sonra geriye kalan kazanç sıfırdan ayırt edilemiyor ve riskin yarısı onlarda. Sinyal payını küçültmek eşit oynaklıkta hep iyi görünüyor (0,35: +0,3 puan, t 2,7 · 0,25: +0,7, t 2,5 · 0,15: +1,0, t 2,1 · hiç: +1,25, t 1,5); 30 coinlik liste (+1,0, t 2,3) ve `rej` (t 1,8) de aynı şeyi yapıyor: sinyal tarafını küçültüyor. Hiçbiri t 3 şartını geçmiyor, sepetin geçmişi de yüzlerce deneme içinden seçildiği için olduğundan iyi görünür. Payı 26 Ara'da bir kez küçülttüm (100); aynı veriyle ikinci kez küçültmek, sonucu görüp kuralı ona uydurmak olur. 2027'nin yeni günlerinde bakılacak, ölçü önceden eşit oynaklık olarak yazılacak.
+**Bundan çıkan yön:** sinyale yeni süzgeç aramak artık boşuna, bütün tarafın kazancı 55 günde 0,6 puan. İyileştirme sepette ve masrafta aranır.
+
+**Değişen:** `saglik.mjs`'deki karar eşiklerinden h0, tp25, brx, brx25, brup, top30 ve max3 çıktı (max3'ün sorusu 3 ↔ 5 pozisyondu, ana bot 23 Ara'dan beri 20 pozisyonla çalışıyor); yalnız dc60 kaldı. Defterler bilgi için sürüyor.
+**Tahminlerim:** h0 −0,1 (tuttu) · tp25 +0,1 (yanlış) · brx −0,2 (0,0 çıktı) · brup 0 (tuttu) · rej +0,1 (düz −0,2, eşit oynaklıkta +0,6) · flow1 −0,3 (−0,1) · top30 −0,4 (+0,2) · "%5–20 grubu 0,05R kötü" (yanlış, hiç fark yok).
