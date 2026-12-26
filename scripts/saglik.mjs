@@ -49,7 +49,7 @@ function main(s, now, { ok, note, look }) {
   ok(s.audit?.t === s.lastTick, 'bot son kontrolde kendini denetlemedi');
   for (const x of s.audit?.now || []) ok(false, 'botun kendi denetimi: ' + x);
   // it runs with the settings of this repository
-  const want = { risk: C.RISK, maxOpen: C.MAX_OPEN, minAgree: C.MIN_AGREE, noLong: !!C.NO_LONG, topVol: C.TOP_VOL || null, gb: C.GIVEBACK, strat: { ...C.STRAT, ...C.MAIN_S }, basket: C.BASKET ? { share: C.BASKET.share, n: C.BASKET.n, stop: C.BASKET.stop, flow: C.BASKET.flow || null } : null };
+  const want = { risk: C.RISK, maxOpen: C.MAX_OPEN, minAgree: C.MIN_AGREE, noLong: !!C.NO_LONG, topVol: C.TOP_VOL || null, gb: C.GIVEBACK, strat: { ...C.STRAT, ...C.MAIN_S }, basket: C.BASKET ? { share: C.BASKET.share, n: C.BASKET.n, stop: C.BASKET.stop, flow: C.BASKET.flow || null, rest: C.BASKET.rest || 0 } : null };
   for (const [k, v] of Object.entries(want)) ok(same(s.config?.[k], v), `canlı ayar ${k} repodakinden farklı: ${JSON.stringify(s.config?.[k])}`);
   // money and positions
   const worth = s.balance + sum(s.positions, p => p.upnl || 0) + sum(held, ([, x]) => x.q * (x.m - x.e));
@@ -72,6 +72,10 @@ function main(s, now, { ok, note, look }) {
     ok(b && (b.day >= day || now % DAY < 45 * MIN), `sepet bugün ayarlanmadı (son gün ${at(b?.day).slice(0, 5)})`);
     ok(Math.max(L, S) <= side * 1.15, `sepetin bir tarafı ${Math.max(L, S).toFixed(0)} $ (sınır ${side.toFixed(0)} $)`);
     if (held.length && Math.abs(L - S) > 0.2 * Math.max(L, S)) note(`sepet dengesiz: LONG ${L.toFixed(0)} $, SHORT ${S.toFixed(0)} $`);
+    ok(!(b?.wait && s.lastTick - b.wait.t > 45 * MIN), 'sepetin limit emirleri 45 dakikadır sonuçlanmadı');
+    const nights = (b?.hist || []).filter(x => x.length > 7).slice(-30), saved = sum(nights, x => x[7]);   // Research 103: about +0.003% of the account a night; the record also holds what the price did before the first full minute, so three nights of four are above zero and 30 nights together are below it once in 50
+    if (nights.length === 30 && saved < 0) look(`sepetin limit emirleri son 30 gecede ${usd(-saved)} kaybettirdi: Araştırma 103'teki kural canlıda işe yaramıyor`);
+    if (nights.length && nights.at(-1)[10] > nights.at(-1)[8] + nights.at(-1)[9]) note('sepetin limit emirlerinin yarısından çoğu okunamadı');
     if (b) { const from = b.hist.find(x => x[0] >= now - 55 * DAY), was = from && from !== b.hist[0] ? from[1] : 0, r = (b.net + b.upnl - was) / C.START; if (r < -0.14 * C.BASKET.share) look(`sepet son 55 günde %${(r * 100).toFixed(1)}: önce hata ara`); }
   }
   // the lab

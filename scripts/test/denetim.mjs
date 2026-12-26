@@ -39,6 +39,7 @@ quiet(close, q => { const c = Object.keys(q.basket.pos)[0], x = q.basket.pos[c],
 quiet(set, q => { q.basket.turn += q.equity * 0.05; }, 'olağan sepet ayarı');
 quiet(set, (q, p) => { q.basket.turn += q.equity * 0.4; p.basket.day -= 24 * HOUR; }, 'bir gün atlayan sepet ayarı');
 quiet(set, (q, p) => { q.basket.turn += q.equity * 0.4; p.basket.rule = 'range'; }, 'kuralı değişen sepet');
+quiet(close, (q, p) => { delete p.basket.wait; delete q.basket.wait; q.basket.hist.at(-1)[7] = 50; }, 'limit emirleri önceki kontrolde sonuçlanmış sepet'); quiet(close, (q, p) => { p.basket.wait = q.basket.wait = { t: 0, n: 3, o: {} }; q.basket.hist.at(-1)[7] = 50; }, 'limit emirleri daha bekleyen sepet');
 
 const books = Object.keys(close[1].lab.books), cases = {
   'bakiyeye para eklendi': [close, q => { q.balance += 0.05; }, /bakiyede açıklanamayan/],
@@ -146,6 +147,7 @@ const edges = [
   ['kapanış ileride', (q, v) => { q.closed[0].closedAt = close[2] + v; }, 10 * MIN, 10 * MIN + 1, (v, q) => `${q.closed[0].coin}: kapanış zamanı yanlış`], ['kapanış önce', (q, v) => { q.closed[0].closedAt = q.closed[0].openedAt - v; }, 0, 1, (v, q) => `${q.closed[0].coin}: kapanış zamanı yanlış`],
   ['13. giriş', (q, v) => { trades(q, 13, () => 'DONGU'); q.closed.at(-1).openedAt = close[2] - DAY + v; }, 0, 1, () => 'DONGU: 24 saatte 13 giriş'], ['günde giriş', (q, v) => { trades(q, v - [...q.positions, ...q.closed].filter(x => close[2] - x.openedAt < DAY).length, i => 'D' + i); }, 199, 200, () => '24 saatte 200 giriş'],
   ['açık toplam', (q, v) => { wide(q, 6); const x = q.positions.at(-1); x.qty = x.qty0 = (v * q.equity - q.positions.slice(0, -1).reduce((s, y) => s + y.qty * y.mark, 0)) / x.mark; }, C.MAX_LEV * 1.029, C.MAX_LEV * 1.031, v => `açık pozisyonların toplamı sermayenin %${Math.round(v * 100)}${okunus(Math.round(v * 100))} (sınır %${C.MAX_LEV * 100})`],
+  ...[1, -1].map(s => ['sepetin limit emirleri ' + s, (q, v, p) => { p.basket.wait = { t: 0, n: 3, o: {} }; delete q.basket.wait; q.basket.hist.at(-1)[7] = v * q.equity; }, s * 0.00499, s * 0.00501, (v, q) => `sepetin limit emirleri hesabı çok değiştirdi (${money(v * q.equity)})`]),
   ['sepet ayarı', (q, v, p) => { p.basket.day = q.basket.day = midnight - DAY; const t = midnight + DAY + 8 * HOUR + v; p.lastTick = t - 15 * MIN; for (const x of q.positions) x.lastCheck = t; return { now: t }; }, 0, 1, () => 'sepet bugün hâlâ ayarlanamadı'],
   ['laboratuvar 0 işlem', (q, v, p) => { dc(q, p, {}, b => ({ balance: b + v })); }, 0.0009, 0.0011, () => 'laboratuvar dc60: bakiyede açıklanamayan $0.00'], ['laboratuvar 1 işlem', (q, v, p) => { dc(q, p, {}, b => ({ balance: b + 3 + v, n: 1, closed: [{ coin: 'L', openedAt: 1, pnl: 3 }] })); }, 0.0069, 0.0071, () => 'laboratuvar dc60: bakiyede açıklanamayan $0.01'],
   ['laboratuvar yarı satış', (q, v, p) => { dc(q, p, { positions: [{ coin: 'L', openedAt: 1, realized: 2 }] }, b => ({ balance: b + 3 + v, positions: [{ coin: 'L', openedAt: 1, realized: 5 }] })); }, 0, -4, () => 'laboratuvar dc60: bakiyede açıklanamayan -$4.00'],

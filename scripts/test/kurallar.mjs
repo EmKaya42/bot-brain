@@ -5,7 +5,7 @@
 //   · entries, both ways: whatever was opened had to be opened, and nothing that fits all rules was left out (charts, volume, 10-day move, news, plan,
 //     funding, money flow, waiting time after a close, stricter rule after a stop, number of positions)
 //   · size: risk at the stop, half after two full stops, half after the guard · R of every trade
-//   · basket: an own cash book (fees, slippage, funding), its target, set once a day, the emergency stop
+//   · basket: an own cash book (fees, slippage, funding, the limit orders of the day's setting), its target, set once a day, the emergency stop
 //   · lab: the exits of every book replayed on 5-minute candles, sizes and limits
 // The functions that read a chart (readChart, planTrade) are the bot's own ones here; birim.mjs checks those against stored numbers.
 import { MIN, HOUR, DAY } from './piyasa.mjs';
@@ -16,7 +16,7 @@ const sum = (l, f) => l.reduce((a, x) => a + f(x), 0);
 export function kurallar({ M, C, lib, bad, replay, sell }) {
   const { readChart, planTrade, LAB } = lib;
   const own = new Map();      // what this file knows after check number n (a check that was not kept by the storage is forgotten here, too)
-  const seen = { koruma: 0, giris: 0, yarimRisk: 0, korumaYarim: 0, dersKapisi: 0, bekleme: 0, sinir: 0, sepetGun: 0, acilStop: 0, laboratuvar: 0, kacan: 0, akis: {}, elenen: {} };
+  const seen = { koruma: 0, giris: 0, yarimRisk: 0, korumaYarim: 0, dersKapisi: 0, bekleme: 0, sinir: 0, sepetGun: 0, emirDoldu: 0, emirPiyasa: 0, acilStop: 0, laboratuvar: 0, kacan: 0, akis: {}, elenen: {} };
   const count = (o, k) => { o[k] = (o[k] || 0) + 1; };
 
   // closed candles of one chart as they were at a moment, as many as the bot reads
@@ -186,12 +186,31 @@ export function kurallar({ M, C, lib, bad, replay, sell }) {
       // the emergency stop comes first (on the day's setting the coin may be bought again in the same check)
       for (const [c, x] of Object.entries(was.bpos)) if (against(c, x) >= C.BASKET.stop && b.pos[c]?.q !== x.q) { trade(-x.q, P(c)); delete held[c]; seen.acilStop++; }
       if (set) for (const [c, x] of Object.entries(held)) if (P(c)) for (let t = Math.ceil((was.fundT + 1) / (8 * HOUR)) * 8 * HOUR; t <= T; t += 8 * HOUR) if (t > x.o && M.live(c, t)) cash -= x.q * M.price(c, t) * M.funding(c, t);
+      let orders = 0;
       for (const c of new Set([...Object.keys(held), ...Object.keys(b.pos)])) {
         const x = held[c], dq = (b.pos[c]?.q || 0) - (x?.q || 0); if (!dq) continue;
         trade(dq, P(c) ?? x.m);
+        // each of the day's trades is a limit order first; written down are its size and this moment's price (a stray last trade: the nearer of bid and ask)
+        if (set && P(c)) { const o = b.wait?.o[c], y = M.quote(c, T), px = y.last > y.ask * 1.01 ? y.ask : y.last < y.bid * 0.99 ? y.bid : y.last; orders++; if (sure && !(o && near(o[0] / dq, 1, 1e-6) && near(o[1] / px, 1, 1e-5))) bad('sepetin limit emri yanlış', `${c} ${JSON.stringify(o)}, olması gereken ${dq} ${px}`); }
         if (!set && !(x && !b.pos[c] && !P(c))) bad('sepet sebepsiz değişti', `${c} ${x?.q} → ${b.pos[c]?.q}`);
       }
       if (sure) for (const [c, x] of Object.entries(b.pos)) if (against(c, x) > C.BASKET.stop * 1.001) bad('sepette acil stop çalışmadı', c);
+      if (set && sure && !(Object.keys(b.wait?.o || {}).length === orders && (!orders || b.wait.t === T))) bad('sepetin limit emirleri eksik ya da fazla', `${Object.keys(b.wait?.o || {}).length} / ${orders}`);
+      // and at the next check: the order waits at the price of the next full minute; when one of the three minutes from then on went through it, that was the price, with the lower fee
+      // and no slippage; else it was a market order at their end
+      const w = was.wait; now.wait = structuredClone(b.wait || null);
+      if (w && b.wait?.t === w.t) { if (T >= w.t + 5 * MIN) bad('sepetin limit emirleri bekliyor', iso(w.t)); }
+      else if (w) {
+        const i = Math.ceil((w.t - M.start) / MIN), row = b.hist.find(r => r[0] === w.t) || [], n = [0, 0, 0]; let diff = 0;
+        for (const [c, [dq, p]] of Object.entries(w.o)) {
+          if (!M.live(c, T)) { n[2]++; continue; }
+          const q = M.p[c], at = q.o[i], low = Math.min(q.l[i], q.l[i + 1], q.l[i + 2]), high = Math.max(q.h[i], q.h[i + 1], q.h[i + 2]), hit = dq > 0 ? low < at : high > at;
+          const left = (px, slip, fee) => { const f = px * (1 + Math.sign(dq) * slip); return dq * f + Math.abs(dq) * f * fee; };   // money that leaves the account
+          diff += left(p, C.SLIP, C.FEE) - (hit ? left(at, 0, C.MAKER_FEE) : left(q.c[i + 2], C.SLIP, C.FEE)); n[hit ? 0 : 1]++;
+        }
+        if (sure && !(near(row[7], diff, 0.0002) && row.slice(8).join() === n.join())) bad('sepetin limit emirleri yanlış hesaplandı', `bot ${row.slice(7).join(' ')}, olması gereken ${diff.toFixed(4)} ${n.join(' ')}`);
+        cash += sure ? diff : row[7] || 0; seen.emirDoldu += n[0]; seen.emirPiyasa += n[1];
+      }
       const mine = cash + sum(Object.entries(b.pos), ([c, x]) => x.q * (P(c) ?? x.m)), bots = b.net + sum(Object.values(b.pos), x => x.q * (x.m - x.e));
       if (!st.lastError && !near(mine, bots, (0.02 + eq * 3e-5) * (sure ? 1 : 4))) { bad('sepetin hesabı tutmuyor', `bot ${bots.toFixed(3)}, olması gereken ${mine.toFixed(3)}`); cash += bots - mine; }
       if (sure && b.day !== last) bad('sepet bugün ayarlanmadı', iso(b.day));

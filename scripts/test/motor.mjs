@@ -229,5 +229,5 @@ if (depo) {
 { const { akis, elenen, ...n } = K.seen; console.log(`  kurallar: ${Object.entries(n).map(([k, x]) => `${k} ${x}`).join(', ')} · akış puanları ${JSON.stringify(akis)} · elenenler ${JSON.stringify(elenen)} · fırlayan ${RUNS.map(r => r.done || '-').join(', ')}`); }
 for (const [k, l] of Object.entries(faults)) console.log(`  HATA ${l.n}× ${k}\n        ${l.slice(0, V ? 6 : 2).join('\n        ')}`);
 assert.equal(Object.keys(faults).length, 0, 'motor testi geçmedi');
-if (days >= 3) { assert.ok(nClosed >= 5, 'test hiçbir şey denemedi: çok az işlem'); assert.ok(gone && outage, 'listeden kalkma ya da kesinti denenmedi'); }
+if (days >= 3) { assert.ok(nClosed >= 5, 'test hiçbir şey denemedi: çok az işlem'); assert.ok(gone && outage, 'listeden kalkma ya da kesinti denenmedi'); assert.ok(K.seen.emirDoldu && K.seen.emirPiyasa, `sepetin limit emirleri: ${K.seen.emirDoldu} doldu, ${K.seen.emirPiyasa} dolmadı`); }
 console.log('motor: tamam');

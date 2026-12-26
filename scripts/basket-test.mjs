@@ -5,6 +5,7 @@ import fs from 'fs';
 import { CONFIG as C } from '../lib/config.js';
 import { basketTarget, basketStep, basketUpnl } from '../lib/basket.js';
 const [dir, ref, from = '2023-05-01'] = process.argv.slice(2), DAY = 864e5, K = {}, TK = process.env.TAKER, V = {};
+C.BASKET = { ...C.BASKET, rest: 0 };   // what the limit orders save (Research 103, about 0.15 points in 55 days) is not in here: that takes minute candles
 if (!TK) C.BASKET = { ...C.BASKET, flow: null };
 if (process.env.MIN) C.BASKET = { ...C.BASKET, minTrade: +process.env.MIN };
 for (const f of fs.readdirSync(dir)) K[f.replace('.json', '')] = JSON.parse(fs.readFileSync(`${dir}/${f}`)).map(r => ({ t: r[0], o: r[1], h: r[2], l: r[3], c: r[4], v: r[5], done: r[6] === 1 }));

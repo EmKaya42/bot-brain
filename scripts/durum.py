@@ -24,6 +24,9 @@ if b:
         w = b['half']['w']; r = sorted(((x[1], k) for k, x in w.items() if x[1]), reverse=True)
         print(f"  yarılar: fiyat gücü {b['parts']['e']:+.2f}$, alıcı ağırlığı {b['parts']['h']:+.2f}$ (son ayara kadar, masrafsız) · alıcı listesi günü {ts(b['half']['day'])} · en çok alınan {' '.join(k for _, k in r[:6])} · en çok satılan {' '.join(k for _, k in r[::-1][:6])}")
     h = b['hist'][-8:]; print('  günler:', ' · '.join(f"{ts(y[0])} {y[1] - x[1]:+.2f}$" for x, y in zip(h, h[1:])) or 'henüz tek ayar', '· son devir', h[-1][4] if h else '-')
+    w = [x for x in b['hist'] if len(x) > 7]
+    if w: print(f"  limit emirleri: {len(w)} gecede {sum(x[7] for x in w):+.2f}$ · son gece {w[-1][8]} doldu, {w[-1][9]} sonradan piyasadan, {w[-1][10]} okunamadı")
+    if b.get('wait'): print(f"  limit emirleri bekliyor: {len(b['wait']['o'])}")
 L = sorted((l for l in s['log'] if l['type'] in ('ENTER', 'EXIT', 'BASKET', 'SYS', 'ERR', 'LESSON')), key=lambda l: -l['t'])[:14]
 for l in L: print(' ', ts(l['t']), l['type'], l.get('coin') or '', l['msg'][:190])
 why = {}

@@ -42,7 +42,7 @@ const cases = {
   ]),
   'ana bot: ayarlar repodaki gibi mi': () => each([FULL], [
     ...[['risk', 0.0035], ['maxOpen', 21], ['minAgree', 2], ['noLong', false], ['topVol', null], ['topVol', 30], ['gb', null], ['basket', null]].map(([k, v]) => [k, st(s => { s.config[k] = v; }), new RegExp(`canlı ayar ${k} repodakinden farklı`)]),
-    ['iz stop', st(s => { s.config.strat.trailAtr = 2; }), /canlı ayar strat/], ['korumanın eşiği', st(s => { s.config.gb.pct = 0.03; }), /canlı ayar gb/], ['alan yok', st(s => { delete s.config.risk; }), /canlı ayar risk .*undefined/],
+    ['iz stop', st(s => { s.config.strat.trailAtr = 2; }), /canlı ayar strat/], ['korumanın eşiği', st(s => { s.config.gb.pct = 0.03; }), /canlı ayar gb/], ['limit emir süresi başka', st(s => { s.config.basket.rest = 0; }), /canlı ayar basket/], ['alan yok', st(s => { delete s.config.risk; }), /canlı ayar risk .*undefined/],
     ['sırası başka', st(s => { s.config.strat = Object.fromEntries(Object.entries(s.config.strat).reverse()); }), null],
   ]),
   'ana bot: para ve pozisyonlar': () => each([FULL], [
@@ -71,6 +71,9 @@ const cases = {
       ['dün gece ayarlanmadı, 00:30', at(0.5), null], ['dün gece ayarlanmadı, 01:00', at(1), /sepet bugün ayarlanmadı/], ['sepet yok', st(s => { s.basket = null; }), /sepet bugün ayarlanmadı|yazıyor, bakiye/],
       ['iki taraf da büyük', st(s => { side(s, 1, 2.5); side(s, -1, 2.5); }), /sepetin bir tarafı/], ['bir taraf küçük', st(s => { even(s); side(s, 1, 0.78); }), { notes: /sepet dengesiz/ }], ['bir taraf biraz küçük', st(s => { even(s); side(s, 1, 0.82); }), null],
       ['55 günde -%9,2', st(s => { s.basket.net = -92 - s.basket.upnl; }), { looks: /^sepet son 55 günde %-9\.2/ }], ['55 günde -%9', st(s => { s.basket.net = -90 - s.basket.upnl; }), null],
+      ...[[45, null], [46, /^sepetin limit emirleri 45 dakikadır sonuçlanmadı$/]].map(([m, want]) => [`limit emirleri ${m} dakikadır bekliyor`, st(s => { s.basket.wait = { t: s.lastTick - m * MIN, n: 3, o: {} }; }), want]),
+      ...[[30, -0.01, { looks: /^sepetin limit emirleri son 30 gecede 0\.30 \$ kaybettirdi/ }], [30, 0.01, null], [29, -0.01, null]].map(([n, x, want]) => [`${n} gece ${x}`, st(s => { const t = s.lastTick; s.basket.hist = [...Array.from({ length: 5 }, (_, i) => [t - (40 - i) * DAY, 0, 1, 1, 0, 0, 0]), ...Array.from({ length: n + 1 }, (_, i) => [t - (n + 1 - i) * DAY, 0, 1, 1, 0, 0, 0, ...(i === 9 ? [] : [x, 3, 1, 0])])]; }), want]),
+      ...[[4, null], [5, { notes: /yarısından çoğu okunamadı/ }]].map(([n, want]) => [`${n} emir okunamadı`, st(s => { s.basket.hist.at(-1).splice(7, 9, 0.02, 3, 1, n); }), want]),
       ['eski kayıp sayılmaz', st(s => { s.basket.net -= 100; const t = s.lastTick; s.basket.hist = [[t - 70 * DAY, 0], [t - 60 * DAY, -99], [t - 50 * DAY, -100], [t - DAY, -100]]; }), null],
     ]);
   },
