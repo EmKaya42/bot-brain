@@ -1,7 +1,7 @@
-# Research 68b: how likely is the account to be above 1,000 $ after 30 / 60 / 90 days? Block bootstrap of the daily results of today's rules (0.7 x SHORT signals + 0.5 x basket C2) over the past periods
+# Research 68b: how likely is the account to be above 1,000 $ after 30 / 60 / 90 days? Block bootstrap of the daily results of today's rules (0.45 x SHORT signals + 0.65 x basket C2 since Research 100; K= and G= in the environment for others) over the past periods
 import os,sys,time; os.environ.setdefault('SCRATCH','/tmp/claude-0/s/472949100093/scratchpad'); sys.path.insert(0,os.environ['SCRATCH']+'/r65'); os.chdir(os.environ['SCRATCH']+'/r65'); t0=time.time()
 from t66 import *; import l
-EQ0=float(sys.argv[1]) if len(sys.argv)>1 else 962.44
+EQ0=float(sys.argv[1]) if len(sys.argv)>1 else 964; K_,G_=float(os.environ.get('K','.45')),float(os.environ.get('G','.65'))
 z=np.load(os.environ['SCRATCH']+'/r69/c2.npz'); C2=(z['E']+z['H'])/2; A0=int((np.datetime64('2024-02-25')-o.day[0]).astype(int)); uo=o.top(60); Co=(ls3(o,score(o),uo)+ls3(o,l.flow(10),uo))/2; PA=sh+A0
 W=fb.cut(C2); W[PA:]=0; Wo=l.cut(Co); L=min(o.D,p.D-sh)
 for i,n in enumerate(onm):
@@ -10,7 +10,7 @@ b=r4of(p,W); days={}   # every calendar day once: the periods overlap, and most 
 for s,off,t,x in curves():
     i=(t-p.t0)//H4-1; ok=(i>=0)&(i<p.D*6)
     if ok.mean()<.95: continue
-    y=.7*x[ok]+.5*b[i[ok]]; d=(t[ok]-1)//86400000
+    y=K_*x[ok]+G_*b[i[ok]]; d=(t[ok]-1)//86400000
     for k in np.unique(d): days.setdefault(int(k),[]).append(np.prod(1+y[d==k])-1)
 D_=np.array(sorted(days)); tot=np.array([np.mean(days[k]) for k in D_]); per=np.split(tot,np.flatnonzero(np.diff(D_)!=1)+1); print(len(tot),'ayrı gün,',len(per),'kesintisiz parça · günlük ort %+.3f%% sapma %.2f%% · Sharpe %.2f'%(tot.mean()*100,tot.std()*100,tot.mean()/tot.std()*365**.5),round(time.time()-t0),'sn')
 dd=lambda r:(1-np.cumprod(1+r)/np.maximum.accumulate(np.r_[1,np.cumprod(1+r)])[1:]).max()*100   # the honest expectation: every 55-day window of the calendar

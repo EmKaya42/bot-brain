@@ -87,10 +87,11 @@ const test = (seed, { set, env = {}, least = 25, guards = 0, halves = 0, twin = 
   } finally { if (!process.env.KEEP) rmSync(dir, { recursive: true, force: true }); else console.log(dir); }
 };
 const iso = t => new Date(t).toISOString().slice(5, 16);   // to the minute: the made-up clock moves some seconds while a check waits for answers
+const { RISK } = (await import(pathToFileURL(join(resolve(process.env.LIB || join(import.meta.dirname, '../../lib')), 'config.js')).href)).CONFIG;
 await run('canlı motor, geçmiş testi ve ikiz deneme defteri aynı işlemleri yapıyor', {
   'dört gün, 40 coin': test(7),
   'üst üste iki tam stoptan sonra yarım büyüklük': test(10, { least: 15, halves: 3 }),
-  'koruma sık sık tetiklenir': test(17, { set: { GIVEBACK: { pct: 0.004, h: 12, risk: 0.5 } }, least: 15, guards: 2 }),
+  'koruma sık sık tetiklenir': test(17, { set: { GIVEBACK: { pct: 2.3 * RISK, h: 12, risk: 0.5 } }, least: 15, guards: 2 }),
   'yer az: en çok 4 pozisyon, kayıp serisinde 2': test(21, { set: { MAX_OPEN: 4, EQ_FILTER: { n: 5, open: 2 } }, least: 12, twin: false }),
   'LONG da açıkken': test(2, { set: { NO_LONG: false } }),
   'yalnız en çok işlem gören 14 coin': test(7, { set: { TOP_VOL: 14 }, least: 8 }),

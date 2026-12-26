@@ -36,8 +36,8 @@ quiet(close, q => { trades(q, 150, i => 'D' + i); }, 'günde 150 giriş');
 quiet(close, q => { wide(q, 5); }, 'hesabın 2,5 katı açık pozisyon');
 quiet(close, q => { const c = Object.keys(q.basket.pos)[0], x = q.basket.pos[c], u = x.q * (x.m - x.e); delete q.basket.pos[c]; q.basket.net += u; q.balance += u; }, 'sepetten çıkan coin');
 quiet(set, q => { q.basket.turn += q.equity * 0.05; }, 'olağan sepet ayarı');
-quiet(set, (q, p) => { q.basket.turn += q.equity * 0.3; p.basket.day -= 24 * HOUR; }, 'bir gün atlayan sepet ayarı');
-quiet(set, (q, p) => { q.basket.turn += q.equity * 0.3; p.basket.rule = 'range'; }, 'kuralı değişen sepet');
+quiet(set, (q, p) => { q.basket.turn += q.equity * 0.4; p.basket.day -= 24 * HOUR; }, 'bir gün atlayan sepet ayarı');
+quiet(set, (q, p) => { q.basket.turn += q.equity * 0.4; p.basket.rule = 'range'; }, 'kuralı değişen sepet');
 
 const books = Object.keys(close[1].lab.books), cases = {
   'bakiyeye para eklendi': [close, q => { q.balance += 0.05; }, /bakiyede açıklanamayan/],
@@ -69,7 +69,7 @@ const books = Object.keys(close[1].lab.books), cases = {
   'açık pozisyonların toplamı hesabın 3 katından büyük': [close, q => { wide(q, 7); }, /açık pozisyonların toplamı/],
   'sepete gün ortasında alım': [close, q => { Object.values(q.basket.pos)[0].q *= 1.01; }, /gün ortasında değişti/],
   'sepete gün ortasında yeni coin': [close, q => { q.basket.pos.YENI = { ...Object.values(q.basket.pos)[0] }; }, /gün ortasında değişti \(YENI/],
-  'sepetin yarısından çoğu bir günde değişti': [set, q => { q.basket.turn += q.equity * 0.26; }, /bir günde çok değişti/],
+  'sepetin yarısından çoğu bir günde değişti': [set, q => { q.basket.turn += q.equity * 0.33; }, /bir günde çok değişti/],
   'sepet iki katı': [set, q => { for (const x of Object.values(q.basket.pos)) x.q *= 2; }, /sepet çok büyük/],
   'sepetin SHORT tarafı eksik': [set, q => { for (const [c, x] of Object.entries(q.basket.pos)) if (x.q < 0) delete q.basket.pos[c]; }, /sepet dengesiz/],
   'sepet bugün ayarlanmadı': [close, (q, p) => { p.basket.day = q.basket.day -= 24 * HOUR; const now = Math.floor(close[2] / (24 * HOUR)) * 24 * HOUR + 9 * HOUR; p.lastTick = now - 15 * MIN; for (const x of q.positions) x.lastCheck = now; return { now }; }, /sepet bugün/],
@@ -134,7 +134,7 @@ const edges = [
   ['sermaye sıçradı', (q, v, p) => { p.equity = q.equity / (1 + v); }, 0.0599, 0.0601, () => 'sermaye tek kontrolde %6.0 değişti'], ['sermaye düştü', (q, v, p) => { p.equity = q.equity / (1 + v); }, -0.0599, -0.0612, () => 'sermaye tek kontrolde %-6.1 değişti'],
   ['eski işlem', (q, v, p) => { p.closed = Array.from({ length: 60 }, (_, i) => ({ ...p.closed[0], id: 'E' + i, openedAt: 1, closedAt: 2 })); q.closed = [q.closed[0], ...structuredClone(p.closed)]; q.closed[v + 1].pnl += 1; }, 50, 49, () => 'eski işlem değişti: E49'],
   ['açık pozisyon', (q, v) => { while (q.positions.length < v) q.positions.push({ ...q.positions[0], id: 'X' + q.positions.length, coin: 'X' + q.positions.length, realized: 0, upnl: 0 }); }, C.MAX_OPEN, C.MAX_OPEN + 1, v => `${v} açık pozisyon (sınır ${v - 1})`],
-  ['risk', (q, v) => { fresh(q, x => { const n = v * C.RISK * q.equity / x.r; return { qty: n, qty0: n }; }); }, 1.029, 1.031, v => `YENI: risk %${(C.RISK * v * 100).toFixed(3)} (sınır %${(C.RISK * 100).toFixed(3)})`],
+  ['risk', (q, v) => { fresh(q, x => { const n = v * C.RISK * q.equity / x.r; return { qty: n, qty0: n }; }); }, 1.029, 1.031, v => `YENI: risk %${(C.RISK * v * 100).toFixed(4)} (sınır %0.1125)`],
   ['büyüklük', (q, v) => { fresh(q, () => ({ notional: v * q.equity })); }, C.MAX_LEV * 1.029, C.MAX_LEV * 1.031, (v, q) => `YENI: pozisyon çok büyük (${money(v * q.equity)})`],
   ['stop geri', (q, v, p) => { const [y] = twin(q, p, false); y.sl -= (y.dir === 'LONG' ? 1 : -1) * v * y.entry; }, 5e-10, 2e-9, () => `${coin}: stop geriye çekildi`],
   ['stop başabaşta', (q, v, p) => { for (const x of twin(q, p, true)) x.sl = x.entry - (x.dir === 'LONG' ? 1 : -1) * v; }, 0, 1e-6, (v, q) => { const y = q.positions.find(x => x.be); return `${y.coin}: stop yanlış yerde (${y.sl})`; }],
@@ -158,7 +158,9 @@ const edges = [
   ['akış', (q, v) => { q.flowGap = { taker: 'ABC'.slice(0, v).split(''), funding: [] }; }, 2, 3, () => 'para akışı: alıcı/satıcı verisi art arda 3 coin için gelmedi'], ['kayıt sayısı', (q, v) => { q.writes = { m: '2026-11', n: v }; }, 1700, 1701, () => 'bu ay 1701 kayıt yazıldı (ücretsiz sınır 2.000)'],
 ].map(x => [close, ...x]).concat([
   ['sepet büyüklüğü', (q, v) => { both(q, v, v - 0.1); }, 1.079, 1.081, (v, q) => `sepet çok büyük (LONG ${money(v * sideOf(q))}, SHORT ${money((v - 0.1) * sideOf(q))}, sınır ${money(sideOf(q))})`], ['sepetin SHORT tarafı', (q, v) => { both(q, v - 0.1, v); }, 1.079, 1.081, (v, q) => `sepet çok büyük (LONG ${money((v - 0.1) * sideOf(q))}, SHORT ${money(v * sideOf(q))}, sınır ${money(sideOf(q))})`],
-  ['sepet dengesi', (q, v) => { both(q, 1, 1 - v); }, 0.119, 0.121, (v, q) => `sepet dengesiz (LONG ${money(sideOf(q))}, SHORT ${money((1 - v) * sideOf(q))})`], ['sepet devri', (q, v, p) => { q.basket.turn = p.basket.turn + v * q.equity; }, 0.249, 0.251, () => 'sepet bir günde çok değişti (sermayenin %25\'i alınıp satıldı)'],
+  ['sepet dengesi', (q, v) => { both(q, 1, 1 - v); }, 0.119, 0.121, (v, q) => `sepet dengesiz (LONG ${money(sideOf(q))}, SHORT ${money((1 - v) * sideOf(q))})`], ['sepet devri', (q, v, p) => { p.basket.half.usd = q.basket.half.usd; q.basket.turn = p.basket.turn + v * q.equity; }, 0.324, 0.326, () => 'sepet bir günde çok değişti (sermayenin %33\'i alınıp satıldı)'],
+  // the day after the basket was made larger, or smaller, in the settings: that part is bought or sold on top
+  ...[0.5, 0.8].map(was => ['sepet devri, büyüklük ' + was, (q, v, p) => { q.basket.half.usd = 0.65 * q.equity; p.basket.half.usd = was * q.equity; q.basket.turn = p.basket.turn + v * q.equity; }, 0.474, 0.476, () => 'sepet bir günde çok değişti (sermayenin %48\'i alınıp satıldı)']),
 ].map(x => [set, ...x]));
 const R15 = OPT.books.ic15.risk * 2.1, optEdges = [
   ['defter', (y, v) => { y.books.ic15.eq += v; }, 0.0069, 0.0071, () => 'ic15: defterde açıklanamayan $0.01'], ['en çok zarar', (y, v) => { y.books.ic15.open.find(p => p.id === 'c').maxLoss = R15 * y.books.ic15.eq + v; }, -0.01, 0.01, (v, y) => `ic15: BTC en çok zarar ${money(R15 * y.books.ic15.eq + v)}, sınırın dışında`],

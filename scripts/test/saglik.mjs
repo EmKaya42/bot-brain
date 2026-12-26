@@ -52,6 +52,7 @@ const cases = {
     ['LONG', st(s => { const p = s.positions[0]; p.dir = 'LONG'; p.be = false; p.sl = p.entry - p.r; }), /LONG açık/],
     ['stop ters', st(s => { const p = s.positions[0]; p.be = false; p.sl = p.entry - p.r; }), /stop yanlış yerde/], ['kilitli stop ters', st(s => { const p = s.positions[0]; p.be = true; p.sl = p.entry + p.r; }), /stop yanlış yerde/],
     ['risk iki katı', st(s => { s.positions[0].qty0 *= 2.3; }), /: risk %/], ['risk yarım', st(s => { s.positions[0].qty0 *= 0.5; }), null],
+    ['büyüklük ayarı değişmeden önce açılmış', st(s => { s.positions[0].qty0 *= 2.3; s.gbReset = s.positions[0].openedAt + 1; }), null], ['ayar değişirken açılmış', st(s => { s.positions[0].qty0 *= 2.3; s.gbReset = s.positions[0].openedAt; }), /: risk %/],
     ['stop bakılamıyor', st(s => { s.positions[0].lastCheck = s.lastTick - 46 * MIN; }), /stop 46 dakikadır/], ['fiyatı yok', st(s => { s.positions[0].lastCheck = s.lastTick - 46 * MIN; s.positions[0].miss = s.lastTick; }), null],
   ]),
   'ana bot: 40 işlem kuralı ve yarım büyüklük': () => {
@@ -69,8 +70,8 @@ const cases = {
     each([FULL], [
       ['dün gece ayarlanmadı, 00:30', at(0.5), null], ['dün gece ayarlanmadı, 01:00', at(1), /sepet bugün ayarlanmadı/], ['sepet yok', st(s => { s.basket = null; }), /sepet bugün ayarlanmadı|yazıyor, bakiye/],
       ['iki taraf da büyük', st(s => { side(s, 1, 2.5); side(s, -1, 2.5); }), /sepetin bir tarafı/], ['bir taraf küçük', st(s => { even(s); side(s, 1, 0.78); }), { notes: /sepet dengesiz/ }], ['bir taraf biraz küçük', st(s => { even(s); side(s, 1, 0.82); }), null],
-      ['55 günde -%8', st(s => { s.basket.net -= 80; s.balance -= 0; }), { looks: /sepet son 55 günde %-/ }],
-      ['eski kayıp sayılmaz', st(s => { s.basket.net -= 80; const t = s.lastTick; s.basket.hist = [[t - 70 * DAY, 0], [t - 60 * DAY, -79], [t - 50 * DAY, -80], [t - DAY, -80]]; }), null],
+      ['55 günde -%9,2', st(s => { s.basket.net = -92 - s.basket.upnl; }), { looks: /^sepet son 55 günde %-9\.2/ }], ['55 günde -%9', st(s => { s.basket.net = -90 - s.basket.upnl; }), null],
+      ['eski kayıp sayılmaz', st(s => { s.basket.net -= 100; const t = s.lastTick; s.basket.hist = [[t - 70 * DAY, 0], [t - 60 * DAY, -99], [t - 50 * DAY, -100], [t - DAY, -100]]; }), null],
     ]);
   },
   'ana bot: laboratuvar': () => each([FULL], [

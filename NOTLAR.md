@@ -2040,3 +2040,26 @@ Yazılı dört şarttan üçü geçti (yeni dönemlerde Sharpe +0,56; düşüş 
 
 **Botta değişen:** `TOP_VOL: 60` (`lib/config.js`), sıra OKX'in 24 saatlik $ hacmine göre (`vrank`, 0 = en çok). Listeden çıkan coindeki açık işlem kapanmaz. Sepet zaten ilk 60'a bakıyordu. Laboratuvar bütün coinlere bakmaya devam ediyor; yeni defter `genis` = ana botun sinyal kurallarının aynısı, liste sınırı olmadan: 30 işlemde ana botun sinyalleriyle karşılaştır. `w20` ve `short5` de geniş listede kaldı: ana botla aralarındaki farkta artık liste de var, LONG'un etkisi `w20` ↔ `genis`'ten okunur.
 **Dürüst beklenti bu kuralla (`mc.py`, 2.160 gün, onarılmış veri):** 55 günde ortalama +%3,7, ortanca +%2,7, pencerelerin %64'ü kârda, kötü %5 −%6,9, iyi %5 +%17,1, en kötü −%15,7; en büyük düşüş %18,8. Yıl yıl: 2021 +35 · 2022 +51 · 2023 −3 · 2024 +15 · 2025 +43 · 2026 (Kasım sonuna kadar) +7. "Yüzlerce deneme içinden seçildi" payı düşülünce ~+%3. 1.000 $'ın üstünde olma olasılığı 30/60/90 günde %33/45/53 (dörtte bir eksiğiyle 30/41/47). Önceki hal aynı hesapla: ort. +%2,1, en büyük düşüş %34.
+
+## Araştırma 100: para iki tarafa nasıl bölünsün? (şartlar 26 Ara 00:55, sonuç 01:00 UTC) → dokuz şartın dokuzu geçti, **sinyaller 0,7 yerine 0,45, sepet 0,5 yerine 0,65**
+**Neden yeniden bakıldı:** Aynı aday 81'de ve 83'te kıl payı kalmıştı. İkisi de 60 coinlik dar listelerle ve deliği onarılmamış sepet geçmişiyle hesaplanmıştı. 99'dan sonra elde canlının gerçek listesi vardı ve tablo değişti: sinyaller botun riskinin ~%80'ini taşıyıp geçmiş kazancın ~%25'ini getiriyordu. Başka paylar da vardı, ama yalnız önceden yazılmış bu aday sınandı.
+
+2.160 gün, her gün bir kez (55 günde ortalama / Sharpe / en büyük düşüş):
+
+| | 2021–22 | 2023 – Mar 24 | Nis 24 – Haz 26 | yeni 166 gün | hepsi | en kötü 55 gün | en kötü gün |
+|---|---|---|---|---|---|---|---|
+| 0,7 + 0,5 (önceki) | +6,5 / 1,66 / 11 | −0,3 / −0,13 / 13 | +5,0 / 1,31 / 16 | −3,0 / −1,04 / 19 | +3,7 / 1,06 / %18,8 | −15,7 | −3,3 |
+| **0,45 + 0,65 (yeni)** | +6,2 / 1,89 / 10 | +1,2 / 0,58 / 13 | +5,6 / 1,79 / 12 | −2,3 / −0,95 / 15 | **+4,3 / 1,45 / %15,2** | −11,9 | −3,2 |
+
+- **Toplam risk azaldı:** günlük oynama 1,23'ten 1,02'ye indi. Aynı riskte karşılaştırınca fark t +4,1 (yalnız 2021'den sonrası +3,4; 5, 10, 20 günlük bloklarla +3,3 … +3,5, 55 günlükle +2,5), iki yarıda da artı. Bootstrap: Sharpe farkı 0,39 (%5–%95: 0,20 … 0,60), düşüşün büyüme olasılığı %1.
+- **Kazanç farkı risk farkı kadar kesin değil:** ortalama +0,5 puan ama aralığı −0,2 … +1,2. Sepet geçmişteki kazancının ~%40'ından azını getirirse eski paylar daha çok kazandırırdı; risk her durumda daha küçük.
+- Kötü ihtimalleri de denedim: sepetin kazancı yarıya inerse +2,4 ↔ +2,3, düşüş 19 ↔ 24; sinyaller dar listedeki kadar iyi olsa +4,8 ↔ +4,6. 2020 (dar liste, Nis–Ara): Sharpe 3,7 ↔ 2,7.
+- Komşular (ort / Sharpe / düşüş): 0,35 + 0,65 +4,1 / 1,57 / 13 · 0,55 + 0,65 +4,4 / 1,35 / 17 · 0,45 + 0,5 +3,4 / 1,31 / 14 · 0,45 + 0,8 +5,1 / 1,55 / 17. En iyisini seçmedim, önceden yazılanı aldım.
+- Yıl yıl (yeni ↔ önceki): 2021 +44 ↔ +35 · 2022 +38 ↔ +51 · 2023 +5 ↔ −3 · 2024 +19 ↔ +15 · 2025 +48 ↔ +43 · 2026 (Kasım sonuna kadar) +13 ↔ +7. Büyük çöküş yılında (2022) yeni paylar daha az kazanıyor: bedeli bu.
+- Ek masraf payı her alış ve satışta 9 bp'den 15 bp'ye çıktı (sepet az alıp satıyor).
+- Tahminim "geçme olasılığı %35" idi, fazla düşüktü.
+
+**Botta değişen** (26 Ara, 03:34 kontrolünden sonra): `RISK` 0,00175 → 0,001125, koruma sınırı `GIVEBACK.pct` %2,1 → %1,35 (aynı oranda), `BASKET.share` 0,5 → 0,65. Açık işlemler eski büyüklükleriyle sürer. Sepet, gece yarısından sonraki ilk ayarda (27 Ara 00:04 UTC) büyür; o gün alım satımı olağanın üstünde olur (sermayenin ~%26'sı). `genis` defteri ana botla birlikte küçüldü; `w20` 0,45 ile çarpılarak karşılaştırılır.
+**Değişiklikle birlikte düzelen yerler:** sağlık kontrolü, küçülmeden önce açılmış işleme "risk fazla" diyecekti (artık son büyüklük değişikliğinden öncekilere bakmıyor) · öz denetimin "sepet bir günde çok değişti" sınırı sermayenin sabit %25'iydi, sepetin büyüdüğü gün yanlış alarm verecekti (sınır artık sepetin yarısı + o günkü büyüme) · yazılardaki yuvarlama %0,1125'i 0,113, %1,35'i 1,4 gösterecekti · sepet için "önce hata ara" sınırı −%7'den −%9'a (yalnız sepetin geçmişteki en kötü 55 günü −%8,3).
+**Bir hatam daha:** iki testin koruma sınırını işlem riskine bağlarken tanımsız bir ad yazdım ve o dosyayı çalıştırmadan geçtim; bütün testler yakaladı. Aynı anda kullanıcıya "şu ana kadar hepsi geçti" dedim, oysa yalnız son satırlara bakmıştım (düzelttim).
+**Dürüst beklenti (`mc.py`, 2.160 gün):** 55 günde ortalama +%4,2, ortanca +%3,9, pencerelerin %72'si kârda, kötü %5 −%6,1, iyi %5 +%15,2, en kötü −%11,9; en büyük düşüş %15,2. "Yüzlerce deneme içinden seçildi" payı düşülünce ~+%3. 1.000 $'ın üstünde olma olasılığı 30/60/90 günde %35/50/60 (dörtte bir eksiğiyle 32/45/53).

@@ -10,7 +10,7 @@
 //   · the bot's own self-check (lib/denetim.js) finds nothing to complain about, except the outage itself
 //   · DEPO=1: the same with the live storage (depolama.mjs): every check on another server instance, and now and then one of the two copies
 //     (Blob or cache) fails; no trade may be lost or doubled
-//   · SINIR=1: with settings under which the limits are reached all the time (many more entries, 4 positions, guard at 0.3%, basket out of 25 coins, signals only in the 30 most traded ones)
+//   · SINIR=1: with settings under which the limits are reached all the time (many more entries, 4 positions, guard at 1.7 risks, basket out of 25 coins, signals only in the 30 most traded ones)
 // Run: [DEPO=1 | SINIR=1] node scripts/test/motor.mjs [days] [seed] · LIB=<another lib folder> tests other code · V=1 prints more
 //      BAS=<yyyy-mm-dd> starts on another day (the turn of a year or a month)
 //      KAYIT=<folder> writes what the panels get to see (first, fullest and last check) for sayfa.mjs
@@ -43,7 +43,7 @@ async function serverFor(i) {
 { const say = console.warn; console.warn = console.error = m => { if (V) say(String(m?.message || m).slice(0, 200)); }; }
 const part = f => import(pathToFileURL(join(lib, f)).href), { CONFIG: C } = await part('config.js'), SINIR = process.env.SINIR === '1';
 assert.ok(!(SINIR && depo), 'SINIR ve DEPO birlikte çalışmaz: her sunucu ayarları kendisi okur');
-if (SINIR) { C.MAX_OPEN = 4; C.EQ_FILTER = { n: 5, open: 2 }; C.GIVEBACK = { pct: 0.003, h: 6, risk: 0.5 }; C.TOP_VOL = 30; C.BASKET = { ...C.BASKET, n: 25 }; C.STRAT.roomR = 0; }
+if (SINIR) { C.MAX_OPEN = 4; C.EQ_FILTER = { n: 5, open: 2 }; C.GIVEBACK = { pct: 1.7 * C.RISK, h: 6, risk: 0.5 }; C.TOP_VOL = 30; C.BASKET = { ...C.BASKET, n: 25 }; C.STRAT.roomR = 0; }
 
 const faults = {}; let checks = 0;   // by kind; at most 40 of each are kept, so that one kind cannot hide another
 const bad = (what, x = '') => { const l = (faults[what] ||= []); l.n = (l.n || 0) + 1; if (l.length < 40) l.push(`${new Date(clock.now).toISOString().slice(5, 16)} ${x}`); };

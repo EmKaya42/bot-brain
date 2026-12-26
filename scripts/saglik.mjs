@@ -60,7 +60,7 @@ function main(s, now, { ok, note, look }) {
     const d = p.dir === 'LONG' ? 1 : -1, room = d * (p.entry - p.sl), eq = (s.curve.findLast(x => x[0] <= p.openedAt) || s.curve[0])[1];
     ok(!(C.NO_LONG && d > 0), `${p.coin}: LONG açık`);
     ok(p.be ? room <= 0 : room > 0, `${p.coin}: stop yanlış yerde`);
-    ok(p.r * p.qty0 <= C.RISK * 1.05 * eq, `${p.coin}: risk %${(p.r * p.qty0 / eq * 100).toFixed(2)} (sınır %${(C.RISK * 100).toFixed(3)})`);
+    ok(p.r * p.qty0 <= C.RISK * 1.05 * eq || p.openedAt < s.gbReset, `${p.coin}: risk %${(p.r * p.qty0 / eq * 100).toFixed(4)} (sınır %${(C.RISK * 100).toFixed(4)})`);   // gbReset: the last change of the size; older positions keep theirs
     ok(p.miss || s.lastTick - p.lastCheck <= 45 * MIN, `${p.coin}: stop ${Math.round((s.lastTick - p.lastCheck) / MIN)} dakikadır bakılamıyor`);
   }
   const last = s.closed.slice(0, C.EQ_FILTER.n), cold = last.length === C.EQ_FILTER.n && sum(last, c => c.R) < 0;
@@ -72,7 +72,7 @@ function main(s, now, { ok, note, look }) {
     ok(b && (b.day >= day || now % DAY < 45 * MIN), `sepet bugün ayarlanmadı (son gün ${at(b?.day).slice(0, 5)})`);
     ok(Math.max(L, S) <= side * 1.15, `sepetin bir tarafı ${Math.max(L, S).toFixed(0)} $ (sınır ${side.toFixed(0)} $)`);
     if (held.length && Math.abs(L - S) > 0.2 * Math.max(L, S)) note(`sepet dengesiz: LONG ${L.toFixed(0)} $, SHORT ${S.toFixed(0)} $`);
-    if (b) { const from = b.hist.find(x => x[0] >= now - 55 * DAY), was = from && from !== b.hist[0] ? from[1] : 0, r = (b.net + b.upnl - was) / C.START; if (r < -0.07) look(`sepet son 55 günde %${(r * 100).toFixed(1)}: önce hata ara`); }
+    if (b) { const from = b.hist.find(x => x[0] >= now - 55 * DAY), was = from && from !== b.hist[0] ? from[1] : 0, r = (b.net + b.upnl - was) / C.START; if (r < -0.14 * C.BASKET.share) look(`sepet son 55 günde %${(r * 100).toFixed(1)}: önce hata ara`); }
   }
   // the lab
   const books = new Map((s.lab?.books || []).map(b => [b.id, b])), gone = LAB.filter(v => !books.has(v.id)).map(v => v.id);
