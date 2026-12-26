@@ -28,7 +28,8 @@ export function kurallar({ M, C, lib, bad, replay, sell }) {
   const daily = (coin, now) => { const j = Math.floor((now - M.start) / DAY), a = M.tf(coin, 1440); return [...M.p[coin].od.map(x => ({ t: x.t, c: x.c, v: x.v })), ...Array.from({ length: j }, (_, i) => ({ t: M.start + i * DAY, c: a.c[i], v: a.v[i] }))]; };
 
   // R of a closed trade from its fills (the bot saw a coin that left the exchange for the last time at lastCheck)
-  const rOf = c => { const d = dirOf(c), r = replay(c, /listeden kalkmış/.test(c.why) ? c.lastCheck : c.closedAt), half = sum(r.sales, x => x[1]); return sum(r.sales, ([px, f]) => d * (px - c.entry) * f / c.r) + d * (c.exit - c.entry) * (1 - half) / c.r; };
+  const known = c => (/listeden kalkmış/.test(c.why) || (!/zarar durdur|stopu çalıştı|iz süren|kâr al/.test(c.why) && c.closedAt - c.lastCheck > 3 * MIN) ? c.lastCheck : c.closedAt);   // closed by the guard, a signal or news while its candles did not come: the bot knows the way only up to the last candle it read
+  const rOf = c => { const d = dirOf(c), r = replay(c, known(c)), half = sum(r.sales, x => x[1]); return sum(r.sales, ([px, f]) => d * (px - c.entry) * f / c.r) + d * (c.exit - c.entry) * (1 - half) / c.r; };
   // what an open position is worth at a price: the half that was sold plus the rest
   const worth = (p, px) => { const s = replay(p, p.lastCheck).sales; return sum(s, ([x, f]) => sell(p, x, p.qty0 * f, true)) + dirOf(p) * (px - p.entry) * p.qty0 * (1 - sum(s, x => x[1])); };
 
@@ -76,19 +77,20 @@ export function kurallar({ M, C, lib, bad, replay, sell }) {
     const S = { ...C.STRAT, ...(v.S || {}) }, d = dirOf(p), a = M.tf(p.coin, 5), len = 5 * MIN, tp = p.entry0 + d * p.r * S.tpR; let sl = p.entry0 - d * p.r, best = p.entry0, be = false, q = p.qty0, e = p.entry0, money = 0, R = 0;
     const out = (px, n, maker) => { const f = maker ? px : px * (1 - d * C.SLIP); money += d * (f - e) * n - n * e * C.FEE - n * f * (maker ? C.MAKER_FEE : C.FEE); R += d * (f - e) * n / (p.qty0 * p.r); q -= n; };
     const end = (t, px, maker, kind) => { out(px, q, maker); return { t, money, R, kind }; };
+    const half = () => {   // at +1R
+      be = true; const px = p.entry0 + d * p.r;
+      if (S.pyr) { const f = px * (1 + d * C.SLIP), n = p.qty0 * S.pyr; e = (e * q + f * n) / (q + n); q += n; } else out(px, p.qty0 * S.partialFrac, true);
+      sl = p.entry0 + d * p.r * S.lockR;
+    };
     for (let i = Math.ceil((p.openedAt - M.start) / len); M.start + (i + 1) * len <= until; i++) {
       const t = M.start + (i + 1) * len, up = d > 0 ? a.h[i] : a.l[i], dn = d > 0 ? a.l[i] : a.h[i];
       if (d * (dn - sl) <= 0) return end(t, p.liqStop && !be ? p.bankPx : sl, false, 'stop');
-      if (d * (up - tp) >= 0) return end(t, tp, true, 'hedef');
+      if (d * (up - tp) >= 0) { if (!be) half(); return end(t, tp, true, 'hedef'); }   // +1R lies on the way to the target
       if (d * (up - best) > 0) best = up;
-      if (!be && d * (up - (p.entry0 + d * p.r)) >= 0) {
-        be = true; const px = p.entry0 + d * p.r;
-        if (S.pyr) { const f = px * (1 + d * C.SLIP), n = p.qty0 * S.pyr; e = (e * q + f * n) / (q + n); q += n; } else out(px, p.qty0 * S.partialFrac, true);
-        sl = p.entry0 + d * p.r * S.lockR;
-      }
+      if (!be && d * (up - (p.entry0 + d * p.r)) >= 0) half();
       if (be) { const x = best - d * p.atrS * S.trailAtr; if (d * (x - sl) > 0 && Math.abs(x - sl) > 0.1 * p.r) sl = x; }
     }
-    return { t: null, sl, close: px => { out(px, q, false); return { money, R }; } };
+    return { t: null, sl, close: px => { const n = q; out(px, q, false); return { money, R, n }; } };
   }
 
   // trades: every closed trade so far (id → trade), total: the sum of their results
@@ -152,7 +154,7 @@ export function kurallar({ M, C, lib, bad, replay, sell }) {
         if (p.ctx.flow !== j.f || p.ctx.agree !== j.shorts) bad('para akışı puanı yanlış', `${p.id} bot ${p.ctx.flow}, olması gereken ${j.f}`);
         if (p.ctx.v !== 2 || p.ctx.h4 !== 'with' || p.ctx.fng !== (st.fng?.value ?? null)) bad('girişte yazılanlar yanlış', `${p.id} ${JSON.stringify(p.ctx)} duygu ${st.fng?.value}`);
         if (!near(p.entry, P(p.coin) * (1 - C.SLIP), p.entry * 1.5e-4) || !near(p.sl, p.entry + p.r, p.r * 1e-6) || !near(p.tp, p.entry - 3 * p.r, p.r * 1e-6)) bad('giriş, stop ya da hedef yanlış yerde', p.id);
-        const risk = p.r * p.qty0 / eq / (C.RISK * mult * soft); if (!near(risk, 1, 0.02)) bad('işlem büyüklüğü yanlış', `${p.id} olması gerekenin ${risk.toFixed(3)} katı (seri ${mult}, koruma ${soft})`);
+        const risk = p.r * p.qty0 / eq / (C.RISK * mult * soft); if (!near(risk, 1, 0.002)) bad('işlem büyüklüğü yanlış', `${p.id} olması gerekenin ${risk.toFixed(4)} katı (seri ${mult}, koruma ${soft})`);   // from the account's value now: what this check still costs afterwards is under a thousandth
         if (mult < 1) seen.yarimRisk++; if (soft < 1) seen.korumaYarim++; count(seen.akis, j.f);
       }
       // nothing that fits may be left out: the bot looks up the money flow of at most 12 signals a check, and stops at the number of positions
@@ -186,10 +188,10 @@ export function kurallar({ M, C, lib, bad, replay, sell }) {
       // the emergency stop comes first (on the day's setting the coin may be bought again in the same check)
       for (const [c, x] of Object.entries(was.bpos)) if (against(c, x) >= C.BASKET.stop && b.pos[c]?.q !== x.q) { trade(-x.q, P(c)); delete held[c]; seen.acilStop++; }
       if (set) for (const [c, x] of Object.entries(held)) if (P(c)) for (let t = Math.ceil((was.fundT + 1) / (8 * HOUR)) * 8 * HOUR; t <= T; t += 8 * HOUR) if (t > x.o && M.live(c, t)) cash -= x.q * M.price(c, t) * M.funding(c, t);
-      let orders = 0;
+      let orders = 0, cost = 0;
       for (const c of new Set([...Object.keys(held), ...Object.keys(b.pos)])) {
         const x = held[c], dq = (b.pos[c]?.q || 0) - (x?.q || 0); if (!dq) continue;
-        trade(dq, P(c) ?? x.m);
+        const px = P(c) ?? x.m, left = cash; trade(dq, px); cost += left - cash - dq * px;
         // each of the day's trades is a limit order first; written down are its size and this moment's price (a stray last trade: the nearer of bid and ask)
         if (set && P(c)) { const o = b.wait?.o[c], y = M.quote(c, T), px = y.last > y.ask * 1.01 ? y.ask : y.last < y.bid * 0.99 ? y.bid : y.last; orders++; if (sure && !(o && near(o[0] / dq, 1, 1e-6) && near(o[1] / px, 1, 1e-5))) bad('sepetin limit emri yanlış', `${c} ${JSON.stringify(o)}, olması gereken ${dq} ${px}`); }
         if (!set && !(x && !b.pos[c] && !P(c))) bad('sepet sebepsiz değişti', `${c} ${x?.q} → ${b.pos[c]?.q}`);
@@ -214,6 +216,7 @@ export function kurallar({ M, C, lib, bad, replay, sell }) {
       const mine = cash + sum(Object.entries(b.pos), ([c, x]) => x.q * (P(c) ?? x.m)), bots = b.net + sum(Object.values(b.pos), x => x.q * (x.m - x.e));
       if (!st.lastError && !near(mine, bots, (0.02 + eq * 3e-5) * (sure ? 1 : 4))) { bad('sepetin hesabı tutmuyor', `bot ${bots.toFixed(3)}, olması gereken ${mine.toFixed(3)}`); cash += bots - mine; }
       if (sure && b.day !== last) bad('sepet bugün ayarlanmadı', iso(b.day));
+      if (set && sure && !near(b.half.usd, C.BASKET.share * (eq + cost), 0.02)) bad('sepetin büyüklüğü yanlış', `${b.half.usd} $, olması gereken ${(C.BASKET.share * (eq + cost)).toFixed(2)} $`);   // its share of the account's value now, before its own costs
       if (set) {
         seen.sepetGun++; now.fundT = T;
         if (sure) {
@@ -235,7 +238,7 @@ export function kurallar({ M, C, lib, bad, replay, sell }) {
         seen.laboratuvar++;
         const byRule = /zarar durdur|stopu çalıştı|iz süren|kâr al|likidasyon/.test(c.why), r = labReplay(p, rule, byRule ? c.closedAt : /listeden kalkmış/.test(c.why) ? p.lastCheck : M.asked[c.coin + '5m']), px = P(c.coin) ?? p.mark, x = r.t ? r : r.close(px);
         if (byRule !== !!r.t || (r.t && r.t !== c.closedAt)) bad('laboratuvar: stop/hedef kaçtı', `${rule.id} ${c.coin} ${c.why} ${iso(c.closedAt)}, gerçekte ${r.kind || 'yok'} ${r.t ? iso(r.t) : ''}`);
-        else if (!near(x.money, c.pnl, 0.0051 + p.qty0 * px * 1.2e-4 * !r.t) || !near(x.R, c.R, 0.0052 + (r.t ? 0 : px * 1.2e-4 / p.r))) bad('laboratuvar: sonuç yanlış', `${rule.id} ${c.coin} ${c.why.slice(0, 24)} bot ${c.pnl} $ ${c.R}R, olması gereken ${x.money.toFixed(3)} $ ${x.R.toFixed(3)}R`);
+        else if (!near(x.money, c.pnl, 0.0051 + (x.n || 0) * px * 1.2e-4) || !near(x.R, c.R, 0.0052 + (x.n || 0) / p.qty0 * px * 1.2e-4 / p.r)) bad('laboratuvar: sonuç yanlış', `${rule.id} ${c.coin} ${c.why.slice(0, 24)} bot ${c.pnl} $ ${c.R}R, olması gereken ${x.money.toFixed(3)} $ ${x.R.toFixed(3)}R`);
       }
       for (const p of k.positions) {
         const o = now.lab[rule.id].find(x => x.coin === p.coin); if (!P(p.coin)) continue;
@@ -248,5 +251,5 @@ export function kurallar({ M, C, lib, bad, replay, sell }) {
       }
     }
   }
-  return { check, seen };
+  return { check, seen, known };
 }

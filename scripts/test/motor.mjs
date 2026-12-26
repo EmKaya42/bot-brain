@@ -9,7 +9,8 @@
 //   · two coins of the basket jump by half in a few minutes: the emergency stop
 //   · the bot's own self-check (lib/denetim.js) finds nothing to complain about, except the outage itself
 //   · DEPO=1: the same with the live storage (depolama.mjs): every check on another server instance, and now and then one of the two copies
-//     (Blob or cache) fails; no trade may be lost or doubled
+//     (Blob or cache) fails; no trade may be lost or doubled. A trade the Blob did not take is in the cache only: until it is written, at the next
+//     check without a fault, the cache is not made to fail as well
 //   · SINIR=1: with settings under which the limits are reached all the time (many more entries, 4 positions, guard at 1.7 risks, basket out of 25 coins, signals only in the 30 most traded ones)
 // Run: [DEPO=1 | SINIR=1] node scripts/test/motor.mjs [days] [seed] · LIB=<another lib folder> tests other code · V=1 prints more
 //      BAS=<yyyy-mm-dd> starts on another day (the turn of a year or a month)
@@ -30,13 +31,13 @@ const M = new Market({ t0: T0, coins: +(process.env.COINS || 40), days, seed });
 fakeTime(T0); globalThis.fetch = depo ? (u, i) => (store.owns(String(u)) ? store.fetch(u, i) : M.fetch(u, i)) : M.fetch;
 let { runTick } = depo ? {} : await import(pathToFileURL(join(lib, 'engine.js')).href);
 // DEPO: a new server instance, or one of the last three with its old memory; one check in eight meets a fault of one of the two copies
-const servers = [], R = rng(seed + 7), notes = {}; let lost = 0;
+const servers = [], R = rng(seed + 7), notes = {}; let lost = 0, owed = false;   // owed: the last trade is not in the lasting copy yet
 async function serverFor(i) {
   if (!servers.length || R() < 0.6) { servers.unshift(await depo.instance('engine.js')); servers.length = Math.min(servers.length, 3); }
   store.f = {};
   if (i > 4 && R() < 0.125) {
     const [what, n] = [['get404', 1], ['getDown', 1], ['getHang', 1], ['putDown', 1], ['putDown', 99], ['putHang', 9], ['putLost', 1], ['kvDown', 9], ['kvHang', 9], ['kvSetFail', 1]][Math.floor(R() * 10)];
-    store.f[what] = n; notes[what] = (notes[what] || 0) + 1; if (what.startsWith('kv')) lost = 1;   // without its cache copy a check without a trade is lost: the lab's sums start over
+    if (owed && what.startsWith('kv')) notes.ertelenen = (notes.ertelenen || 0) + 1; else { store.f[what] = n; notes[what] = (notes[what] || 0) + 1; if (what.startsWith('kv')) lost = 1; }   // without its cache copy a check without a trade is lost: the lab's sums start over
   }
   return servers[Math.floor(R() * servers.length)].runTick;
 }
@@ -76,14 +77,19 @@ function pnlOf(p, r, exitPx, maker) {      // the money of a whole trade from it
 const K = kurallar({ M, C, bad, replay, sell, lib: { ...await part('indicators.js'), ...await part('strategy.js'), ...await part('lab.js') } });
 
 const seenTrades = new Map(), firstSeen = new Map(), labSeen = new Map(); let prev = null, expected = null, sumClosed = 0, nClosed = 0, gone = null, goneAt = 0, goneLab = 0, outage = null, maxOpen = 0, entries = 0, errs = 0, longest = 0;
-const why = {};
+const why = {}, unread = new Map();
 function inspect(st) {
   checks++;
   const eq = st.equity, b = st.basket, n = numbers(st, 'st');
   if (n.length) bad('sayı değil', n.slice(0, 3).join(', '));
   if (st.lastError) { errs++; if (!M.failShare) bad('kontrol hatası', st.lastError); }
+  // how many checks in a row the candles of a position did not come. While requests fail that happens, at the first check after the outage, too; four times in a row would be a mistake
+  for (const p of st.positions) unread.set(p.id, p.coin !== gone && st.lastTick - p.lastCheck > 3 * MIN ? (unread.get(p.id) || 0) + 1 : 0);
   // the bot's own self-check (lib/denetim.js) must stay silent, too: everything here is as it should be
-  for (const x of st.audit?.now || []) if (!(expected && expected.test(x))) bad('botun kendi denetimi', x);
+  for (const x of st.audit?.now || []) {
+    const c = x.match(/^(\S+): stop \d+ dakikadır kontrol edilemiyor$/)?.[1];   // true when the candles of that coin did not come at this check
+    if (!(expected?.test(x) || (c && M.failShare && st.positions.some(p => p.coin === c && unread.get(p.id))))) bad('botun kendi denetimi', x);
+  }
   // 1. money
   for (const c of st.closed) {
     const id = c.id; if (seenTrades.has(id)) continue;
@@ -96,13 +102,14 @@ function inspect(st) {
       if (r.t || !near(x, c.pnl, 0.011) || Math.abs(px / M.price(c.coin, goneAt) - 1) > 0.01) bad('listeden kalkan coin yanlış kapandı', `${c.id} bot ${c.pnl} @ ${px}, olması gereken ${x.toFixed(4)} @ ${M.price(c.coin, goneAt)} ${r.kind || ''}`);
       continue;
     }
-    const r = replay(c, c.closedAt), byRule = /zarar durdur|stopu çalıştı|iz süren|kâr al/.test(c.why);
+    const blind = K.known(c) < c.closedAt, r = replay(c, M.failShare ? K.known(c) : c.closedAt), byRule = /zarar durdur|stopu çalıştı|iz süren|kâr al/.test(c.why);
+    if (blind && !M.failShare) bad('mumları okunmadan kapatıldı', `${c.id} ${c.why.slice(0, 30)} son okunan ${new Date(c.lastCheck).toISOString().slice(5, 16)}`);
     if (r.t && !(byRule && r.t === c.closedAt)) bad('stop/hedef kaçtı', `${c.id} ${c.dir}: gerçekte ${r.kind} ${new Date(r.t).toISOString().slice(5, 16)} @ ${r.px.toPrecision(6)}, bot ${c.why} ${new Date(c.closedAt).toISOString().slice(5, 16)}`);
     else if (byRule) {
       if (!r.t) bad('olmayan stop/hedef', `${c.id} ${c.why}`);
       else { const x = pnlOf(c, r, r.px, r.kind === 'hedef'); if (!near(x, c.pnl, 0.011)) bad('işlem sonucu yanlış', `${c.id} bot ${c.pnl}, olması gereken ${x.toFixed(4)}`); }
     } else {
-      const r0 = replay(c, c.closedAt), px = c.exit / (1 - (c.dir === 'LONG' ? 1 : -1) * C.SLIP), x = pnlOf(c, r0, px, false);
+      const px = c.exit / (1 - (c.dir === 'LONG' ? 1 : -1) * C.SLIP), x = pnlOf(c, r, px, false);
       if (!near(x, c.pnl, 0.011)) bad('işlem sonucu yanlış (sinyal/haber/koruma)', `${c.id} ${c.why.slice(0, 30)} bot ${c.pnl}, olması gereken ${x.toFixed(4)}`);
       if (!(c.coin === gone) && Math.abs(px / M.price(c.coin, c.closedAt) - 1) > 0.01) bad('çıkış fiyatı gerçekten uzak', `${c.id} ${px} / ${M.price(c.coin, c.closedAt)}`);
     }
@@ -129,7 +136,7 @@ function inspect(st) {
     if (!firstSeen.has(p.id)) {
       firstSeen.set(p.id, clock.now); entries++;
       if (C.NO_LONG && p.dir === 'LONG') bad('LONG açıldı', p.id);
-      const risk = p.r * p.qty0 / eq; if (risk > C.RISK * 1.02) bad('risk fazla', `${p.id} ${risk}`);
+      const risk = p.r * p.qty0 / eq; if (risk > C.RISK * 1.002) bad('risk fazla', `${p.id} ${risk}`);
       if (p.notional > eq * C.MAX_LEV * 1.02) bad('pozisyon çok büyük', p.id);
       if (Math.abs(p.entry / (M.price(p.coin, p.openedAt) * (1 + d * C.SLIP)) - 1) > 0.006) bad('giriş fiyatı gerçekten uzak', `${p.id} ${p.entry} / ${M.price(p.coin, p.openedAt)}`);
       if (p.coin === gone) bad('listede olmayan coinde işlem', p.id);
@@ -137,8 +144,8 @@ function inspect(st) {
     if (p.coin === gone) { if (clock.now - goneAt > 25.5 * HOUR) bad('listeden kalkan coin hâlâ açık', p.id); continue; }
     const r = replay(p, Math.floor(clock.now / MIN) * MIN - 3 * MIN);   // the check read its candles a little before it finished
     if (r.t && r.t <= p.lastCheck) bad('stop/hedef görülmedi', `${p.id}: gerçekte ${r.kind} ${new Date(r.t).toISOString().slice(5, 16)}, kontrol ${new Date(p.lastCheck).toISOString().slice(5, 16)}`);
-    if (st.lastTick - p.lastCheck > 30 * MIN && !M.failShare && p.openedAt < st.lastTick) bad('pozisyon kontrol edilmiyor', `${p.id} son ${new Date(p.lastCheck).toISOString().slice(5, 16)}`);
-    if (d * (p.mark - p.sl) < 0 && d * (M.price(p.coin) - p.sl) / p.r < -0.5) bad('stop çoktan geçilmiş', p.id);
+    if (unread.get(p.id) > (M.failShare ? 3 : 0)) bad('pozisyon kontrol edilmiyor', `${p.id} son ${new Date(p.lastCheck).toISOString().slice(5, 16)}`);
+    if (!unread.get(p.id) && d * (p.mark - p.sl) < 0 && d * (M.price(p.coin) - p.sl) / p.r < -0.5) bad('stop çoktan geçilmiş', p.id);
   }
   // 4. basket
   if (b && Object.keys(b.pos).length) {
@@ -170,13 +177,15 @@ function inspect(st) {
 }
 
 // DEPO: a check with a trade must be in the lasting copy at once, a quiet one only every 45 minutes (the free plan counts every write)
-let wrote = 0; const saves = { işlemli: 0, sakin: 0 };
+let wrote = 0; const saves = { işlemli: 0, sakin: 0, sonradan: 0 };
 function writing(st) {
-  if (!prev || Object.keys(store.f).length || st.lastTick === prev.lastTick) { wrote = store.doc()?.lastTick || 0; return; }
-  const was = new Map(prev.positions.map(p => [p.id, p.qty])), traded = st.positions.some(p => was.get(p.id) !== p.qty) || prev.positions.some(p => !st.positions.some(x => x.id === p.id)) || st.basket?.trades !== prev.basketTrades;
-  const now = store.doc().lastTick === st.lastTick;
+  if (!prev || st.lastTick === prev.lastTick) { wrote = store.doc()?.lastTick || 0; return; }
+  const was = new Map(prev.positions.map(p => [p.id, p.qty])), fault = Object.keys(store.f).length > 0, due = owed, traded = st.positions.some(p => was.get(p.id) !== p.qty) || prev.positions.some(p => !st.positions.some(x => x.id === p.id)) || st.basket?.trades !== prev.basketTrades;
+  const now = store.doc().lastTick === st.lastTick; owed = !now && (owed || traded); if (due && now) saves.sonradan++;
+  if (fault) { wrote = store.doc().lastTick; return; }
+  if (due && !now) bad('yazılamayan işlem sonraki kontrolde de yazılmadı');
   if (traded) { saves.işlemli++; if (!now) bad('işlem olan kontrol kalıcı yazılmadı'); }
-  else if (st.lastTick - wrote < 44 * MIN) { saves.sakin++; if (now && !st.log.some(l => l.t >= st.lastTick - 1000 && l.type === 'LESSON')) bad('sakin kontrol gereksiz yazıldı', `${Math.round((st.lastTick - wrote) / MIN)} dk sonra`); }
+  else if (!due && st.lastTick - wrote < 44 * MIN) { saves.sakin++; if (now && !st.log.some(l => l.t >= st.lastTick - 1000 && l.type === 'LESSON')) bad('sakin kontrol gereksiz yazıldı', `${Math.round((st.lastTick - wrote) / MIN)} dk sonra`); }
   wrote = store.doc().lastTick;
 }
 
@@ -205,7 +214,7 @@ while (i < steps) {
     if (V) console.log(`  ${gone} listeden kalktı (${goneLab} laboratuvar defterinde de açık)`);
   }
   const last = i > steps * 0.8; expected = depo && last ? /^önceki kontrol|grafi|para akışı/ : depo ? /^önceki kontrol/ : last ? /grafi|para akışı/ : null;
-  if (gone && !outage && clock.now - goneAt > 26 * HOUR && st.positions.length > 1) { outage = { open: st.positions.length, at: clock.now }; i += 40; expected = /^önceki kontrol/; if (V) console.log(`  10 saat kesinti, ${outage.open} açık pozisyon`); }
+  if (gone && !outage && clock.now - goneAt > 26 * HOUR && st.positions.length > 1) { outage = { open: st.positions.length, at: clock.now }; i += 40; expected = last ? /^önceki kontrol|grafi|para akışı/ : /^önceki kontrol/; if (V) console.log(`  10 saat kesinti, ${outage.open} açık pozisyon`); }
   // two coins of the basket run away: one it is SHORT rises by 60%, one it holds LONG falls by 45%
   const run = RUNS.find(r => !r.done && i >= steps * r.at);
   if (run && st.basket) {
@@ -222,12 +231,12 @@ console.log(`motor: ${checks} kontrol, ${days} gün, ${M.coins.length} coin · $
 if (depo) {
   const d = store.doc(), kept = prev.ticks / checks;
   console.log(`  depolama: ${servers.length ? 'sunucular değişerek' : ''} · kontrollerin %${(kept * 100).toFixed(0)}'i saklandı · ${store.ops.put} yazma, ${store.ops.get} okuma · hatalar ${Object.entries(notes).map(([k, n]) => `${k} ${n}`).join(', ')} · kopyalar ${JSON.stringify(d.io)}`);
-  console.log(`  yazma: ${saves.işlemli} işlemli kontrol hemen kalıcı, ${saves.sakin} sakin kontrol yazılmadan geçti`);
-  if (kept < 0.9) bad('kontroller kayboluyor', kept.toFixed(2)); if (days >= 3 && !(saves.işlemli > 5 && saves.sakin > 20)) bad('yazma kuralı denenmedi', JSON.stringify(saves));
+  console.log(`  yazma: ${saves.işlemli} işlemli kontrol hemen kalıcı, ${saves.sakin} sakin kontrol yazılmadan geçti, ${saves.sonradan} kez yazılamayan işlem sonradan yazıldı`);
+  if (kept < 0.9) bad('kontroller kayboluyor', kept.toFixed(2));
   if (store.ops.put > checks * 0.75) bad('çok fazla yazma', store.ops.put);
 }
 { const { akis, elenen, ...n } = K.seen; console.log(`  kurallar: ${Object.entries(n).map(([k, x]) => `${k} ${x}`).join(', ')} · akış puanları ${JSON.stringify(akis)} · elenenler ${JSON.stringify(elenen)} · fırlayan ${RUNS.map(r => r.done || '-').join(', ')}`); }
 for (const [k, l] of Object.entries(faults)) console.log(`  HATA ${l.n}× ${k}\n        ${l.slice(0, V ? 6 : 2).join('\n        ')}`);
 assert.equal(Object.keys(faults).length, 0, 'motor testi geçmedi');
-if (days >= 3) { assert.ok(nClosed >= 5, 'test hiçbir şey denemedi: çok az işlem'); assert.ok(gone && outage, 'listeden kalkma ya da kesinti denenmedi'); assert.ok(K.seen.emirDoldu && K.seen.emirPiyasa, `sepetin limit emirleri: ${K.seen.emirDoldu} doldu, ${K.seen.emirPiyasa} dolmadı`); }
+if (days >= 3) { assert.ok(nClosed >= 5, 'test hiçbir şey denemedi: çok az işlem'); assert.ok(gone && outage, 'listeden kalkma ya da kesinti denenmedi'); assert.ok(K.seen.emirDoldu && K.seen.emirPiyasa, `sepetin limit emirleri: ${K.seen.emirDoldu} doldu, ${K.seen.emirPiyasa} dolmadı`); if (depo) assert.ok(saves.işlemli > 5 && saves.sakin > 20, `yazma kuralı denenmedi: ${JSON.stringify(saves)}`); }
 console.log('motor: tamam');

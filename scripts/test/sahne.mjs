@@ -132,7 +132,11 @@ const tests = {
     assert.equal(await go({ BUYUK: S({ vol: 9e6 }), AKISLI: S({ vol: 3e6, taker: 0.5 }) }), 'AKISLI'); },
   'giriş: risk iki stoptan sonra yarı, korumadan sonraki 24 saatte yarı, sermayeye göre': async () => { const r = async set => { const p = (await scene({ coins: { AAA: S() }, set })).positions.find(p => p.coin === 'AAA'); return +(p.r * p.qty / 1000 / C.RISK).toFixed(4); };
     assert.deepEqual([await r(), await r(s => { s.learn.riskMult = 0.5; }), await r(s => { s.pauseUntil = T0 + 1; }), await r(s => { s.pauseUntil = T0; }), await r(s => { s.pauseUntil = T0 + 1; s.learn.riskMult = 0.5; }), await r(s => { s.balance = 1100; })], [1, 0.5, 0.5, 1, 0.25, 1.1]);
-    near(await r(s => { s.positions = [own('ETH', { upnl: -40, entry: 100, qty: 0.01, qty0: 0.01 })]; }), 0.96, 'açık zarar', 1e-3); },
+    // the account's value of this moment, not the one written at the check before: a position 40 $ in the red (written: 40 $ in the black), one 20 $ in the black, and the basket
+    const far = { sl: 160, tp: 20, r: 60 }, eth = (qty, upnl) => own('ETH', { ...far, qty, qty0: qty, upnl, mark: 100 - upnl / qty });
+    const at = async (price, set) => { const p = (await scene({ coins: { AAA: S(), ETH: coin({ price }) }, set: s => { s.sig = []; set(s); } })).positions.find(p => p.coin === 'AAA'); return p.r * p.qty / 1000 / C.RISK; };
+    near(await at(110, s => { s.positions = [eth(4, 40)]; }), 0.96, 'açık zarar', 1e-4); near(await at(95, s => { s.positions = [eth(4, 0)]; }), 1.02, 'açık kâr', 1e-4);
+    C.BASKET = basket; try { for (const m of [60, 100]) near(await at(110, s => { s.positions = [eth(4, 40)]; s.basket = { ...freshBasket(T0 - DAY), day: Math.floor(T0 / DAY) * DAY - DAY, pos: { BTC: { q: 1, e: 90, m, ref: 100 } } }; }), 0.97, `sepet ${m}`, 1e-4); } finally { C.BASKET = null; } },
   'giriş: açık olan coine ikinci pozisyon yok': async () => { const st = await scene({ coins: { AAA: S() }, set: s => { s.positions = [own('AAA')]; } }); assert.equal(st.positions.length, 1); assert.equal(st.positions[0].entry, 100); },
 
   'giriş: bilinen (çekirdek) coin de 1 milyon $ altındaysa işlem görmez': async () => { const go = async vol => { const st = await scene({ coins: { BTC: S({ vol }) }, set: s => { delete s.cache.BTC; } }); return [has(st, 'BTC'), row(st, 'BTC').reason]; }; const [no, why] = await go(996_000); assert.equal(no, false); assert.match(why, /^4\/4 grafik SHORT · günlük hacim düşük \(\$1\.00M < \$1M\)$/); assert.equal((await go(1_000_100))[0], true); },

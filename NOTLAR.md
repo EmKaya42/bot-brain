@@ -2144,3 +2144,26 @@ Sinyal girişleri rastgele girişten iyi (80, 83), ama masraftan sonra geriye ka
 - 82'nin gördüğü doğru: dolmayan işlemler geçmişte daha iyi sonuç vermiş (+0,11R ↔ dolanlar +0,05R).
 - Tahminim +2 ± 1 bp ve %60 geçerdi. Hipoteze girişlerin toplamını hesabın 16 katı diye yazmıştım, ölçünce 10 çıktı.
 - **Masraf tarafı böylece bitti:** sepet önce limit (103), hedef ve yarı satış zaten limit, stop piyasa emri olmak zorunda.
+
+## Uzun deneme: hiç kullanılmamış tohumlarla yüzlerce uydurma piyasa (26 Ara) → botta üç küçük hata, testlerde beş eksik, hepsi düzeltildi
+**Neden:** `npm test` uzun denemeleri hep aynı birkaç tohumla, yani hep aynı uydurma piyasalarda yapıyor. Limit emirlerle (103) motor değişince onu bir kez de hiç görmediği piyasalarda çalıştırdım. Her tohum üç halde: düz, sınırları çok daraltılmış (`SINIR`), kaydı ara sıra bozulan (`DEPO`). Denemelerin yarıya yakını ay ya da yıl dönüşünden geçiyor. Kuralları ikinci kez yazan test her kontrolü denetliyor.
+
+| tur | deneme | temiz | yeterince olay yok | gerçek fark |
+|---|---|---|---|---|
+| 1: yayındaki kod, tohum 501–520 | 60 | 41 | 8 | **11** |
+| 2: aynı 60, ilk iki düzeltmeyle | 60 | 51 | 8 | 1 |
+| 3: yeni 601–632, on günlük 701–704 | 108 | 91 | 14 | 3 |
+| 4: yeni 801–833, on günlük 901–903, eski 4 | 112 | 99 | 12 | 1 |
+| 5: yeni 1002–1021, son hali | 60 | 59 | 1 | **0** |
+
+Opsiyon defterleri ayrıca 24 yeni tohumla denendi, 24'ü de temiz. Hisse panelinin uzun denemesi yeni tohum ve başlangıç günüyle 16 denemenin 13'ünde kaldı; nedeni testin planı mı panel mi henüz belli değil, ayrıca bakılacak.
+
+**Botun hataları (üçü de küçük, ölçülebilir para kaybı yok):**
+1. *Yeni işlemin büyüklüğü 15 dakika önceki hesaba göreydi.* Sermaye hesabı açık işlemlerin ve sepetin kayıtlı kârını okuyordu; o kâr kontrolün sonunda, yeni işlem açıldıktan sonra yenileniyordu. Hesabı bilinen 51 gerçek girişte fark en çok +%2,7 (GRAM, 21 Ara) ve −%1,6 (TRB, 21 Ara), hepsi eski kuralların büyük işlemleriyle; 23 Ara 14:40'tan beri en çok %0,08. Şimdi önce bütün fiyatlar yazılıyor (`markAll`), sonra karar veriliyor.
+2. *Sepette bir kuruştan küçük kalan parça, satışı deftere yazılmadan siliniyordu.* Şimdi hedefi bir kuruşun altında kalan coin bütünüyle satılıyor. Sepetin geçmişi aynı: 1.332 günde 2.015,5 → 2.015,4 $.
+3. *Kalıcı yazma başarısız olunca sonraki sakin kontrol yeniden denemiyordu.* Kodun yorumu da günlük satırı da "sonraki kontrolde yeniden denenir" diyordu; oysa sıradaki kontrolde işlem yoksa son yazmadan 45 dakika (opsiyon kaydında 6 saat) geçmesi bekleniyordu. O arada işlem yalnız önbellekteydi, o da silinirse kaybolurdu. Canlıda görülmedi: baktığım 80 ayrı işlem anının 80'inde son işlem kalıcı kopyadaydı. Şimdi kayıt `behind` diye işaretlenip ilk kontrolde yazılıyor.
+
+**Testlerin eksikleri:** deneme defterinin yarı satışını hedefe giden yolda saymıyordu · 10 saatlik kesintinin, isteklerin bozulduğu son bölümde bitebileceğini bilmiyordu · mumu gelmeyen işlemi koruma kapatınca botun bilemeyeceği stopu bekliyordu · yuvarlama payını satılan değil açılıştaki adetle hesaplıyordu (ekleme yapan defter daha çok satar) · kaydın iki kopyasını arka arkaya bozup hiçbir işlemin kaybolmamasını bekliyordu.
+**Neden daha önce görülmedi:** (a) İkinci yazımdaki büyüklük payı %2'ydi. Hep çalışan beş denemede fark %0,5–1,9 olduğu için görünmedi, yeni piyasalarda %3,3'e çıkınca göründü. Şimdi pay %0,2. (b) Hep aynı tohumlar. (c) Elle kurulmuş bir sahne eski değeri doğru diye yazmıştı. (d) Yorumda verilen sözü hiçbir test istemiyordu.
+**Sağlama:** düzeltmeler çıkarılınca testler kırmızı; bilerek konan 26 hatanın 26'sı yakalandı; canlı kaydın kopyası ve gerçek fiyatlarla iki prova (biri sepetin günlük ayarıyla) hatasız.
+**Kalıcı araç:** `node scripts/uzun.mjs <ilk tohum> <kaç tohum> [gün]`; 20 tohum = 60 deneme ~4 dakika. Kullanılan tohumlar 1–9, 501–520, 601–632, 701–704, 801–833, 901–903, 1001–1024; sıradaki 1101.

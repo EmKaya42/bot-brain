@@ -83,6 +83,20 @@ const tests = {
     for (const v of [0, -5]) assert.equal(brokenNumbers({ ...ok, balance: v }).length, 1); assert.equal(brokenNumbers({ ...ok, positions: undefined }).length, 1); },
   'bozuk dosya, yedek yok: üstüne yazılmaz': async () => { S = new Storage(); clock.now = T0; S.write('botbrain/state-v1.json', '{"balance": 10'); const a = await server(); await assert.rejects(a.load()); assert.equal(S.files.get('botbrain/state-v1.json').text, '{"balance": 10'); },
   'kalıcı yazma başarısız: sonuç önbellekte, sonraki kontrol yeniden dener': async () => { const a = await start(); S.f.putDown = 99; clock.now += 15 * MIN; const t = clock.now, d = await a.load(); d.n = 5; d.lastTick = clock.now; const old = d.persistedAt, r = await a.save(d); assert.equal(r.lasting, false); assert.equal(r.doc.persistedAt, old); assert.ok(clock.now - t < 60e3, `kontrol ${Math.round((clock.now - t) / 1000)} sn bekledi`); S.f = {}; const b = await server(); await step(b, true); assert.equal(S.doc().n, 6); },
+  'yazılamayan işlem, sakin geçen sonraki kontrolde yazılır': async () => {
+    const a = await start(); await step(a, true); S.f.putDown = 99; let r = await step(a, true); assert.deepEqual([r.lasting, S.doc().n], [false, 1]); r = await step(a, false); assert.deepEqual([r.lasting, S.doc().n], [false, 1]); S.f = {};
+    const b = await server(); r = await step(b, false); assert.deepEqual([r.lasting, S.doc().n, S.doc().behind], [true, 4, undefined]); const n = S.ops.put; r = await step(b, false); assert.deepEqual([r.lasting, S.ops.put - n, S.doc().n], [false, 0, 4]);
+  },
+  'opsiyon kaydı da yazılamadıysa altı saat beklemez': async () => {
+    const P = 'botbrain/opt-v1.json', m = await instance('optstore.js'), o = n => ({ books: {}, log: [], lastRun: clock.now, n }); S = new Storage(); clock.now = T0; assert.equal(await m.loadOpt({ writer: true }), null); await m.saveOpt(o(1));
+    const go = async lasting => { clock.now += 15 * MIN; const d = await m.loadOpt({ writer: true }); d.n++; d.lastRun = clock.now; return m.saveOpt(d, { lasting }); };
+    S.f.putDown = 99; let r = await go(true); assert.deepEqual([r.lasting, S.doc(P).n], [false, 1]); S.f = {}; r = await go(false); assert.deepEqual([r.lasting, S.doc(P).n], [true, 3]); r = await go(false); assert.deepEqual([r.lasting, S.doc(P).n], [false, 3]);
+  },
+  'yazılamayan işlem önbellekten de silinirse son kalıcı kopyadan devam edilir, hesap tutarlı kalır': async () => {
+    const a = await start(); await step(a, true); S.f.putDown = 99; await step(a, true); S.f = {}; S.kv.clear();
+    const b = await server(); let r = await step(b, false); assert.deepEqual([r.ok, r.doc.n, r.doc.balance, r.doc.behind], [true, 2, 1002, undefined]); r = await step(b, true); assert.deepEqual([r.lasting, S.doc().n, S.doc().balance], [true, 3, 1003]);
+    r = await step(a, true); assert.deepEqual([r.lasting, S.doc().n], [true, 4]);   // the server that still remembers the lost one goes on from the others' copy
+  },
   'cevap vermeyen yazma kontrolü kilitlemez': async () => { const a = await start(); S.f.putHang = 9; const t = clock.now, d = await a.load(); d.n = 5; d.lastTick = clock.now + 1; const r = await a.save(d); assert.equal(r.lasting, false); assert.ok(clock.now - t < 60e3); },
   'cevap vermeyen okuma kontrolü kilitlemez': async () => { const a = await start(); await step(a, false); S.f.getHang = 9; const t = clock.now, b = await server(); assert.equal((await b.load()).n, 1); assert.ok(clock.now - t < 90e3); },
   'yazma ulaştı ama cevabı kayboldu: kendi yazdığımızı tanırız': async () => { const a = await start(); S.f.putLost = 1; const r = await step(a, true); assert.equal(r.ok, true); assert.equal(r.lasting, true); assert.equal(S.doc().n, 1); assert.equal((await step(a, true)).ok, true); assert.equal(S.doc().n, 2); },
