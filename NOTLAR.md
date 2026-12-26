@@ -2126,3 +2126,21 @@ Sinyal girişleri rastgele girişten iyi (80, 83), ama masraftan sonra geriye ka
 **Ağa çıkmaya çalışan test:** limit emirler açılınca sepetin geçmiş testi her gün için gerçek borsaya dakika mumu sormaya başladı ve denemeler süre sınırına kadar oyalandı. `agsiz.mjs` artık otuzuncu denemede testi nedeniyle birlikte bitiriyor. `basket-test.mjs` limit emirleri saymaz (dakika mumu ister), sonucu bu yüzden 55 günde ~0,16 puan eksik kalır.
 **Bilinen basitleştirme:** sanal hesap borsanın en küçük emir büyüklüğüne bakmıyor. Bugün 1.000 $'lık hesapta sepetin bazı işlemleri bunun altında (en küçük emir CAP 10,7 $, ZEC 8 $, HYPE 6,9 $, BTC 4,9 $).
 **Tahminlerim:** birinci sınav +3,5 bp, geçer %75 (2,5 çıktı, kaldı); ikinci sınav +2,5 bp, geçer %85 (2,7, geçti).
+**Canlıda:** yayın 26 Ara 06:33 UTC, yeni sürümün ilk kontrolü 06:34'te hatasız. İlk gerçek gece 27 Ara (ayar 00:04, emirlerin sonucu 00:19).
+
+## Araştırma 104: botun tek tek açtığı işlemlerde de önce limit emir (şartlar 26 Ara 06:31 ve 06:33, sonuç 06:56 UTC) → KALDI, girişler aynı
+**Neden yeniden:** 82 aynı fikri "fiyat 3 bp öteye geçince dolar" diye ölçüp bırakmıştı; 103 o ölçünün fazla sert olduğunu gösterdi. Yanlış bir girdiye dayanan karara dönmek gerekiyordu (ders 5).
+**Ölçüm** (`scripts/r104/`): canlının kurallarıyla geniş setlerin 14.101 SHORT girişi (2021 – Kas 2026, 2.127 gün, her gün bir kez) ve karardan sonraki gerçek dakikalar. OKX'te 10.619'u ölçülebildi (3.419'unda coin o gün listede yoktu ya da sonradan kalktı, 63'ünde iki borsanın fiyatı %1,5'ten çok ayrıydı), Binance'te 14.095'i. Kural sepetinkinin aynısı: ilk tam dakikanın açılışında 3 dakika bekle, dolmazsa piyasadan.
+
+| | OKX (karar buradan) | Binance |
+|---|---|---|
+| 3 dakika (kural) | +1,9 bp (t 5,1) · 55 günde +0,15 puan · yarılar +0,01 / +0,29 | +3,4 bp (t 14,7) · +0,35 puan · +0,27 / +0,43 |
+| dolan · dolmayanın bedeli | %91 · 47 bp | %94 · 48 bp |
+| en kötü gün (hesabın yüzdesi) | **−0,53** (23 May 2021) | −0,34 (24 Tem 2023) |
+| komşular: 2 dk / 5 dk / iki fiyat adımı ötesi | +1,9 / +1,6 / −0,1 bp | +3,4 / +3,2 / +2,5 bp |
+
+- **Kalan şart:** "hiçbir gün hesabın %0,10'undan fazlasını götürmesin." OKX'te 12 gün bunu aştı. On ikisinde de piyasa düşüyordu, en kötü üçünde ortanca coin 4 saatte %10'dan çok kaybetti: emir beklerken fiyat kaçıyor (19 May 2021'de bir işlemde %10). Bir sigorta satmaya benziyor: günlerin %83'ünde birkaç sent kazanç, seyrek büyük kayıp. Yedi şart geçti; sekizincisi (gerçek tek tek işlemlerle sağlama) karar belli olunca ölçülmedi.
+- O sınırı sepetten almıştım, buraya göre hesaplamamıştım. Yine de ikinci sınav açmıyorum: botun kendi borsasında 2021 ekside (−3,3 bp), ilk yarı sıfır, emir ancak fiyat iki adım öteye geçince dolsa kazanç hiç kalmıyor. Getireceği iki ayda ~1,5 $, değişecek yer botun en hassas kodu.
+- 82'nin gördüğü doğru: dolmayan işlemler geçmişte daha iyi sonuç vermiş (+0,11R ↔ dolanlar +0,05R).
+- Tahminim +2 ± 1 bp ve %60 geçerdi. Hipoteze girişlerin toplamını hesabın 16 katı diye yazmıştım, ölçünce 10 çıktı.
+- **Masraf tarafı böylece bitti:** sepet önce limit (103), hedef ve yarı satış zaten limit, stop piyasa emri olmak zorunda.
