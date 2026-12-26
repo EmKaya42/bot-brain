@@ -2156,7 +2156,15 @@ Sinyal girişleri rastgele girişten iyi (80, 83), ama masraftan sonra geriye ka
 | 4: yeni 801–833, on günlük 901–903, eski 4 | 112 | 99 | 12 | 1 |
 | 5: yeni 1002–1021, son hali | 60 | 59 | 1 | **0** |
 
-Opsiyon defterleri ayrıca 24 yeni tohumla denendi, 24'ü de temiz. Hisse panelinin uzun denemesi yeni tohum ve başlangıç günüyle 16 denemenin 13'ünde kaldı; nedeni testin planı mı panel mi henüz belli değil, ayrıca bakılacak.
+Opsiyon defterleri ayrıca 24 yeni tohumla denendi, 24'ü de temiz.
+
+**Hisse paneli** (130'ar gün): ilk 16 denemenin 13'ü kaldı. Panelde hata çıkmadı, dört neden de denemenin kendisindeydi:
+- Bütün olaylar ilk günden sayılıyor ve plan pazartesi başlangıcına göre kurulmuş. Başka günde: ilk mum yok (cumartesi) · 12 günlük aranın arifesi hafta sonu (cuma) · bilanço hafta sonunda değişince panelin haftalık sorusu onu 9,1–9,3 gün sonra görüyor, testin payı 9 gündü · endeksin cevabı tam o uzun aradan sonraki ilk kontrolde kesiliyor. Artık başlangıç hep pazartesi, başka gün verilirse deneme hemen durur.
+- Endeksin cevabı gelmeyen kontrolde panel hiçbir fiyatı okuyamaz ve önceki eksiği söylemeye devam eder (doğrusu bu); test o kontrolde uyarı beklemiyordu.
+- "Dünkü fiyatı gösterme" arızası borsa kapandıktan sonra da sürüyordu.
+- Panel üç günden eski şirket haberini unutur, kuralın ikinci yazımı unutmuyordu; haber kaynağı tam o kontrolde susunca iki liste ayrılıyordu. (Canlıdan kaydettiğim 25 cevabın hiçbirinde haberi okunmamış seçili ya da eldeki hisse yok.)
+
+Düzeltilmiş denemeyle 96 tohum (1001–1096): 83 temiz, 13'ünde yeterince olay yok, kural dışı bir şey yok; son 48'i düzeltmeden önce hiç kullanılmamıştı. Bilerek konan 20 hatanın 20'si yakalandı; biri (haber 6 yerine 60 saatte yenilenirse) ilk turda ancak tesadüfen görülmüştü, onun için ayrı bir denetim eklendi.
 
 **Botun hataları (üçü de küçük, ölçülebilir para kaybı yok):**
 1. *Yeni işlemin büyüklüğü 15 dakika önceki hesaba göreydi.* Sermaye hesabı açık işlemlerin ve sepetin kayıtlı kârını okuyordu; o kâr kontrolün sonunda, yeni işlem açıldıktan sonra yenileniyordu. Hesabı bilinen 51 gerçek girişte fark en çok +%2,7 (GRAM, 21 Ara) ve −%1,6 (TRB, 21 Ara), hepsi eski kuralların büyük işlemleriyle; 23 Ara 14:40'tan beri en çok %0,08. Şimdi önce bütün fiyatlar yazılıyor (`markAll`), sonra karar veriliyor.
@@ -2166,4 +2174,5 @@ Opsiyon defterleri ayrıca 24 yeni tohumla denendi, 24'ü de temiz. Hisse paneli
 **Testlerin eksikleri:** deneme defterinin yarı satışını hedefe giden yolda saymıyordu · 10 saatlik kesintinin, isteklerin bozulduğu son bölümde bitebileceğini bilmiyordu · mumu gelmeyen işlemi koruma kapatınca botun bilemeyeceği stopu bekliyordu · yuvarlama payını satılan değil açılıştaki adetle hesaplıyordu (ekleme yapan defter daha çok satar) · kaydın iki kopyasını arka arkaya bozup hiçbir işlemin kaybolmamasını bekliyordu.
 **Neden daha önce görülmedi:** (a) İkinci yazımdaki büyüklük payı %2'ydi. Hep çalışan beş denemede fark %0,5–1,9 olduğu için görünmedi, yeni piyasalarda %3,3'e çıkınca göründü. Şimdi pay %0,2. (b) Hep aynı tohumlar. (c) Elle kurulmuş bir sahne eski değeri doğru diye yazmıştı. (d) Yorumda verilen sözü hiçbir test istemiyordu.
 **Sağlama:** düzeltmeler çıkarılınca testler kırmızı; bilerek konan 26 hatanın 26'sı yakalandı; canlı kaydın kopyası ve gerçek fiyatlarla iki prova (biri sepetin günlük ayarıyla) hatasız.
-**Kalıcı araç:** `node scripts/uzun.mjs <ilk tohum> <kaç tohum> [gün]`; 20 tohum = 60 deneme ~4 dakika. Kullanılan tohumlar 1–9, 501–520, 601–632, 701–704, 801–833, 901–903, 1001–1024; sıradaki 1101.
+**Kalıcı araç:** `node scripts/uzun.mjs <ilk tohum> <kaç tohum> [gün]`; 20 tohum = 60 deneme ~4 dakika; opsiyon `TEST=defter`, hisse `TEST=hisse` (24 tohum ~2 dakika). Kullanılan tohumlar 1–9, 501–520, 601–632, 701–704, 801–833, 901–903, 1001–1024, hissede 1001–1096; sıradaki 1101.
+**Canlıda:** yayın 26 Ara 09:40 UTC; yeni kodla ilk kontrol 09:49'da hatasız geçti, sağlık kontrolü "sorun yok", hesap 967,10 $.
