@@ -52,6 +52,7 @@ const books = Object.keys(close[1].lab.books), cases = {
   'işlem iki kez kaydedildi': [close, q => { q.closed.push({ ...q.closed[0] }); }, /iki kez kayıtlı/],
   '21 pozisyon': [close, q => { while (q.positions.length < 21) q.positions.push({ ...q.positions[0], id: 'X' + q.positions.length, coin: 'X' + q.positions.length, realized: 0, upnl: 0 }); }, /açık pozisyon \(sınır/],
   'aynı coinde ikinci pozisyon': [close, q => { q.positions.push({ ...q.positions[0], id: 'ikinci', realized: 0, upnl: 0 }); }, /iki pozisyon/],
+  'listede olmayan coin': [close, q => { const p = q.positions[0]; q.positions.push({ ...p, id: 'yeni', coin: 'YENI', vrank: 60, sl: p.entry + p.r, be: false, realized: 0, upnl: 0 }); }, /^YENI: en çok işlem gören 60 coin arasında değil \(60\)$/],
   'LONG açıldı': [close, q => { const p = q.positions[0]; q.positions.push({ ...p, id: 'yeni', coin: 'YENI', dir: 'LONG', sl: p.entry - p.r, be: false, realized: 0, upnl: 0 }); }, /LONG açıldı/],
   'risk iki katı': [close, q => { const p = q.positions[0]; q.positions.push({ ...p, id: 'yeni', coin: 'YENI', qty: p.qty0 * 3, qty0: p.qty0 * 3, realized: 0, upnl: 0 }); }, /risk %/],
   'pozisyon hesabın 3 katından büyük': [close, q => { const p = q.positions[0]; q.positions.push({ ...p, id: 'yeni', coin: 'YENI', notional: q.equity * 3.2, realized: 0, upnl: 0 }); }, /pozisyon çok büyük/],

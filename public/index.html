@@ -525,11 +525,11 @@ function render() {
   const nOpen = s.positions.length, cands = s.matrix.filter(r => r.dir).length;
   const sc = s.scan;
   $('s-charts').textContent = sc ? `${s.stats.charts}` : `${s.stats.charts}/${s.config.coins.length * s.config.tfs.length}`;
-  $('r-charts').textContent = sc ? `${sc.coins} coin taranıyor · ${sc.liquid}'inde işlem açılabilir · 1s+4s aynı yön: ${sc.aligned}` : `${s.config.coins.length} coin × ${s.config.tfs.length} zaman dilimi`;
+  $('r-charts').textContent = sc ? `${sc.coins} coin taranıyor · ${sc.liquid}${ek(sc.liquid, true)} işlem açılabilir · 1s+4s aynı yön: ${sc.aligned}` : `${s.config.coins.length} coin × ${s.config.tfs.length} zaman dilimi`;
   const lastFlow = s.matrix.find(r => r.flowText);
   $('s-flow').textContent = lastFlow ? `${lastFlow.coin} ${sg(lastFlow.flow, 0)}` : 'sadece sinyalde';
   $('s-news').textContent = s.newsScore ? sg(s.newsScore.market, 1) + ' · ' + s.news.length + ' haber' : '—';
-  $('r-conf').textContent = `${s.config.noLong ? 'sadece SHORT · ' : ''}${s.config.minAgree}/${s.config.tfs.length} uyum · 1s ve 4s aynı yön · önünde ${s.config.strat.roomR}R boşluk`;
+  $('r-conf').textContent = `${s.config.noLong ? 'sadece SHORT · ' : ''}${s.config.topVol ? `en hacimli ${s.config.topVol} coin · ` : ''}${s.config.minAgree}/${s.config.tfs.length} uyum · 1s ve 4s aynı yön · önünde ${s.config.strat.roomR}R boşluk`;
   $('s-conf').textContent = `${cands} coin`;
   $('r-risk').textContent = `%${+(s.config.risk * 100).toFixed(3)} risk · 1R’de yarısı kâr · iz süren stop · hedef ${s.config.strat.tpR}R${s.config.gb ? ` · koruma %${+(s.config.gb.pct * 100).toFixed(1)}` : ''}`;
   $('ag-size').title = s.config.gb ? `Koruma: sinyal işlemleri 24 saatlik zirvesinden hesabın %${+(s.config.gb.pct * 100).toFixed(1)}'i kadar geri verirse hepsini kapatır, ${s.config.gb.h} saat daha küçük işlemlerle devam eder. Stop, son dip/tepenin ötesine konur.` : '';
@@ -628,10 +628,10 @@ const rngPct = (p, px) => Math.max(0, Math.min(100, (px - p.sl) / (p.tp - p.sl) 
 // plain-language position status: how far along the way to the target (or to the stop)
 function progText(p, px) {
   const d = p.dir === 'LONG' ? 1 : -1, move = d * (px - p.entry);
-  if (move >= 0) { const k = Math.min(100, move / (d * (p.tp - p.entry)) * 100); return `<b class="num pos">Hedefe giden yolun %${k.toFixed(0)}'i</b> tamamlandı`; }
+  if (move >= 0) { const k = Math.min(100, move / (d * (p.tp - p.entry)) * 100); return `<b class="num pos">Hedefe giden yolun %${k.toFixed(0)}${ek(k.toFixed(0))}</b> tamamlandı`; }
   const room = d * (p.entry - p.sl);
   if (room <= 0) return '<b class="num pos">Stop kârda: bu işlem artık zararla kapanamaz</b>';
-  const k = Math.min(100, -move / room * 100); return `<b class="num neg">Stopa giden yolun %${k.toFixed(0)}'i</b> · henüz stop olmadı`;
+  const k = Math.min(100, -move / room * 100); return `<b class="num neg">Stopa giden yolun %${k.toFixed(0)}${ek(k.toFixed(0))}</b> · henüz stop olmadı`;
 }
 let mxAll = false, posAll = false, bskAll = false;
 $('bskMore').onclick = () => { bskAll = !bskAll; render(); };
@@ -678,13 +678,16 @@ $('mxBody').addEventListener('click', e => {
 });
 $('posList').addEventListener('click', e => { const b = e.target.closest('.chbtn'); if (b) { openChart(b.dataset.id); return; } const c = e.target.closest('.pcard'); if (c) c.classList.toggle('open'); });
 // Since when today's rules trade and what the account was worth then (change both when the main bot's rules change), and what the same number of days brought in the past:
-// [days, bad 5%, middle, good 5%] in % of the account, every start day of 2021–2026 (scripts/r68/mc.py)
-const RULES = {t: Date.UTC(2026, 11, 23, 14, 40), eq: 960.74};   // the day is written out in rulesLine
-const PAST = [[1, -1.4, -.1, 2.1], [2, -1.8, -.1, 3.2], [3, -2.2, -.2, 4.4], [5, -2.7, -.3, 6.2], [7, -3.2, -.3, 7.7], [10, -3.8, -.2, 9.2], [14, -4.4, -.1, 10.4], [21, -5.3, .4, 12.4], [30, -6.5, 1.5, 15.6], [45, -7.2, 2.5, 19], [60, -7.5, 3.4, 20.3], [90, -8, 5.4, 25.9], [120, -8, 8.6, 28.7]];
+// [days, bad 5%, middle, good 5%] in % of the account, every start day of 2021 – November 2026 with today's rules on all coins the bot looks at (scripts/r68/mc.py, scripts/r97/past.py)
+// the ending of a number as it is spoken: 49'u, 60'ı, 142'si; with "in it": 142'sinde
+const ek = (n, inside) => { const s = String(n).replace(/\D/g, ''), d = +s.slice(-1), t = +s.slice(-2) / 10, e = d ? ['i', 'si', 'ü', 'ü', 'i', 'sı', 'si', 'i', 'u'][d - 1] : t ? ['u', 'si', 'u', 'ı', 'si', 'ı', 'i', 'i', 'ı'][t - 1] : !+s ? 'ı' : /000$/.test(s) ? 'i' : 'ü';
+  return `'${e}${inside ? /[ıu]$/.test(e) ? 'nda' : 'nde' : ''}`; };
+const RULES = {t: Date.UTC(2026, 11, 26, 0, 49), eq: 963.83};   // the day is written out in rulesLine
+const PAST = [[1, -1.3, -.1, 1.8], [2, -1.7, -.1, 3], [3, -2.1, -.2, 3.9], [5, -2.7, -.2, 5.5], [7, -3.2, -.2, 7.5], [10, -3.7, -.2, 8.5], [14, -4.2, -.1, 9.6], [21, -5.1, .4, 11.3], [30, -5.7, .9, 13.4], [45, -6.6, 1.7, 15.3], [60, -6.9, 3.3, 18], [90, -8.2, 5.2, 22.8], [120, -6.3, 6.6, 26.5]];
 function rulesLine(s) {
   const n = (s.lastTick - RULES.t) / 864e5, i = PAST.findIndex(p => p[0] >= n); if (s.createdAt > RULES.t || n < 0) return '';
   const a = PAST[i - 1], b = PAST[i], [bad, mid, good] = i > 0 ? [1, 2, 3].map(k => (a[k] + (b[k] - a[k]) * (n - a[0]) / (b[0] - a[0])) / 100 * RULES.eq) : [], r = v => (Math.round(v) < 0 ? '−$' : '+$') + Math.abs(Math.round(v));
-  return `Bugünkü kurallarla (23 Ara'dan beri) <span id="smR"></span>${i > 0 ? `; geçmişte bu kadar günde ortası ${r(mid)}, kötüsü ${r(bad)}, iyisi ${r(good)} oldu` : ''}.`;
+  return `Bugünkü kurallarla (26 Ara'dan beri) <span id="smR"></span>${i > 0 ? `; geçmişte bu kadar günde ortası ${r(mid)}, kötüsü ${r(bad)}, iyisi ${r(good)} oldu` : ''}.`;
 }
 function renderSummary(s) {
   const tot = s.stats.wins + s.stats.losses, open = s.positions, bp = Object.values(s.basket?.pos || {}), long = bp.filter(x => x.q > 0).length;
@@ -695,7 +698,7 @@ function renderSummary(s) {
     ${rulesLine(s)}
     Sinyallerden <b>${open.length}</b> açık işlem var${open.length ? ', şu anki toplam K/Z <span id="smU"></span>' : ''}.
     ${bp.length ? `Güçlü–zayıf sepetinde <b>${long}</b> coin LONG, <b>${bp.length - long}</b> coin SHORT; sepetin toplam sonucu <span id="smB"></span>.` : ''}
-    ${tot ? `Kapanan ${tot} işlemin <b>${s.stats.wins}</b>'i kazandı, <b>${s.stats.losses}</b>'i kaybetti.` : ''}
+    ${tot ? `Kapanan ${tot} işlemin <b>${s.stats.wins}</b>${ek(s.stats.wins)} kazandı, <b>${s.stats.losses}</b>${ek(s.stats.losses)} kaybetti.` : ''}
     ${last ? `<br><span style="color:var(--mut)">Son hareket ${when(last.t)}: ${esc(last.coin || '')} ${last.type === 'ENTER' ? 'pozisyon açıldı' : 'pozisyon (kısmen) kapandı'}.</span>` : ''}`;
 }
 // every place that shows the account's value is painted here, so that two of them can never differ (up: open positions, bk: the basket's total)

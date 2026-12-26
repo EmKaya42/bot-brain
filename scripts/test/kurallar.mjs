@@ -134,6 +134,7 @@ export function kurallar({ M, C, lib, bad, replay, sell }) {
       if (T - lastClose(coin) < C.COOLDOWN_MIN * MIN) { seen.bekleme++; return 'bekleme süresi'; }
       if (news(coin) >= 2) return 'haber';
       if (M.vol24(coin, T) < 1e6) return 'hacim';
+      const vol = c => Math.round(M.vol24(c, T)), larger = [...new Set([...C.COINS, ...st.universe.coins])].filter(c => P(c) && vol(c) > vol(coin)).length; if (C.TOP_VOL && larger >= C.TOP_VOL) return 'çok işlem görenlerden değil';
       const h4 = k['4H'], mom = h4[h4.length - 1].c / h4[h4.length - 61].c - 1; if (!(mom < 0)) return '10 günlük gidiş';
       const plan = planTrade('SHORT', row.price, k['15m'], k['1H'], C.STRAT, { now: T, funding: M.served[coin]?.fund }); if (!plan.ok) return plan.reason.split(' · ')[0].replace(/ \(.*/, '');
       if (!M.served[coin]?.taker) return 'para akışına bakılmadı';
@@ -222,6 +223,7 @@ export function kurallar({ M, C, lib, bad, replay, sell }) {
         const r = labReplay(o, rule, p.lastCheck); if (r.t) bad('laboratuvar: stop/hedef görülmedi', `${rule.id} ${p.id} ${r.kind} ${iso(r.t)}`); else if (!near(r.sl, p.sl, p.r * 1e-6)) bad('laboratuvar: stop yanlış yerde', `${rule.id} ${p.id} ${p.sl} / ${r.sl}`);
         if (p.openedAt !== T) continue;
         if (rule.noLong && p.dir === 'LONG') bad('laboratuvar: LONG açıldı', rule.id);
+        if (rule.id === 'genis' && C.TOP_VOL && !st.positions.some(x => x.coin === p.coin)) seen.genis = (seen.genis || 0) + 1;
         if (k.positions.length > (rule.maxOpen || 5)) bad('laboratuvar: çok pozisyon', `${rule.id} ${k.positions.length}`);
         if (!rule.conviction && !rule.iso) { const x = p.r * p.qty0 / k.equity / C.LAB_RISK / (rule.riskX || 1); if (![1, 0.5, 0.25].some(m => near(x, m, 0.03 * m))) bad('laboratuvar: büyüklük yanlış', `${rule.id} ${p.id} ${x.toFixed(3)}`); }
       }

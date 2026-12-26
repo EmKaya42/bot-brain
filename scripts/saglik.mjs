@@ -49,7 +49,7 @@ function main(s, now, { ok, note, look }) {
   ok(s.audit?.t === s.lastTick, 'bot son kontrolde kendini denetlemedi');
   for (const x of s.audit?.now || []) ok(false, 'botun kendi denetimi: ' + x);
   // it runs with the settings of this repository
-  const want = { risk: C.RISK, maxOpen: C.MAX_OPEN, minAgree: C.MIN_AGREE, noLong: !!C.NO_LONG, gb: C.GIVEBACK, strat: { ...C.STRAT, ...C.MAIN_S }, basket: C.BASKET ? { share: C.BASKET.share, n: C.BASKET.n, stop: C.BASKET.stop, flow: C.BASKET.flow || null } : null };
+  const want = { risk: C.RISK, maxOpen: C.MAX_OPEN, minAgree: C.MIN_AGREE, noLong: !!C.NO_LONG, topVol: C.TOP_VOL || null, gb: C.GIVEBACK, strat: { ...C.STRAT, ...C.MAIN_S }, basket: C.BASKET ? { share: C.BASKET.share, n: C.BASKET.n, stop: C.BASKET.stop, flow: C.BASKET.flow || null } : null };
   for (const [k, v] of Object.entries(want)) ok(same(s.config?.[k], v), `canlı ayar ${k} repodakinden farklı: ${JSON.stringify(s.config?.[k])}`);
   // money and positions
   const worth = s.balance + sum(s.positions, p => p.upnl || 0) + sum(held, ([, x]) => x.q * (x.m - x.e));
@@ -97,6 +97,7 @@ function main(s, now, { ok, note, look }) {
   // decisions
   const since = s.stats.trades - SIGNALS_FROM, b = id => books.get(id);
   if (since >= 30 && b('w20') && b('short5')) look(`ana bot 23 Ara'dan beri ${since} işlem kapattı: w20 (${b('w20').pnlPct}%) ve short5 (${b('short5').pnlPct}%) ile karşılaştır`);
+  if (b('genis')?.trades >= 30) look(`laboratuvar genis (ana botun kuralları, bütün coinler): ${b('genis').trades} işlem, ${b('genis').pnlPct}%, düşüş %${b('genis').maxDD} · ana botun sinyal işlemleriyle karşılaştır (Araştırma 99)`);
   for (const [id, k] of Object.entries(LOOK)) if (b(id)?.trades >= k) look(`laboratuvar ${id}: ${b(id).trades} işlem, kontrole göre ${b(id).vsCtrl}%, düşüş %${b(id).maxDD}`);
   if (b('lev')?.maxDD > 25) look(`lev: düşüş %${b('lev').maxDD}, kademeleri küçült`);
   if (b('lev30')?.maxDD > 50) look(`lev30: düşüş %${b('lev30').maxDD}, 30x yerine 20x`);

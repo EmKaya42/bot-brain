@@ -951,6 +951,8 @@ function run(S, { from, to }) {
     for (const [k, h] of [['r0', false], ['r3', [3, 3]], ['r4', [4, 3]]]) V[`${pre}s20gs${k}`] = { ...V[`${pre}s20gs`], riskHalf: h };   // Research 64: the half-risk rule after two full stops
     // Research 78: every check m minutes late · the live bot's own selection · the exit settings again, since the half at +1R is booked where it belongs
     for (const m of [5, 10, 14]) V[`${pre}s20gsL${m}`] = { ...V[`${pre}s20gs`], late: m };
+    for (const n of [100, 75, 60, 45]) V[`${pre}s20gsu${n}`] = { ...V[`${pre}s20gs`], vol: { n } };   // Research 98: signal trades only in the n coins with the largest 24-hour volume
+    V[`${pre}s20gsu60d30`] = { ...V[`${pre}s20gs`], vol: { n: 60, d: 30 } };   // Research 99: … with the largest volume of the last 30 days
     for (const m of [5, 30, 60]) V[`${pre}s20gsT${m}`] = { ...V[`${pre}s20gs`], step: m };   // Research 87
     for (const [k, o] of [['S', { score: true }], ['M', { max: 12 }], ['SM', { score: true, max: 12 }]]) V[`${pre}s20gs${k}`] = { ...V[`${pre}s20gs`], sel: o };
     for (const [k, o] of [['tp2', { tpR: 2 }], ['tp25', { tpR: 2.5 }], ['tp4', { tpR: 4 }], ['tp0', { tpR: 99 }], ['pf0', { partialFrac: 0 }], ['pf3', { partialFrac: 1 / 3 }], ['tr1', { trailAtr: 1 }], ['tr2', { trailAtr: 2 }], ['tr25', { trailAtr: 2.5 }]]) V[`${pre}s20gs${k}`] = { ...V[`${pre}s20gs`], ...o };
@@ -976,10 +978,10 @@ function run(S, { from, to }) {
     }
   }
   // the signal side of the live bot with the numbers of lib/config.js (canliN: without money flow): scripts/test/eslik.mjs compares its trades with the real engine's
-  for (const [k, pre] of [['canli', 'Pq'], ['canliN', 'Nq']]) V[k] = { ...V[`${pre}s20`], ...C.MAIN_S, risk: C.RISK, maxOpen: C.MAX_OPEN, eqFilter: C.EQ_FILTER, noLong: !!C.NO_LONG, gb: C.GIVEBACK ? { ...C.GIVEBACK, own: true } : undefined };
+  for (const [k, pre] of [['canli', 'Pq'], ['canliN', 'Nq']]) V[k] = { ...V[`${pre}s20`], ...C.MAIN_S, risk: C.RISK, maxOpen: C.MAX_OPEN, eqFilter: C.EQ_FILTER, noLong: !!C.NO_LONG, gb: C.GIVEBACK ? { ...C.GIVEBACK, own: true } : undefined, ...(C.TOP_VOL ? { vol: { n: C.TOP_VOL } } : {}) };
   // … and the way its checks really run, for its own days (scripts/signals-live.mjs): LATE minutes after the candles closed (0, 5, 10), at most 12 money-flow lookups, coins from $1M
   // a day; 5: with OKX's rows of five minutes
-  for (const k of ['canli', 'canliN']) V[`${k}L`] = { ...V[k], late: +(process.env.LATE || 0), sel: { max: 12 }, vol: { min: C.MIN_VOL_USD } };
+  for (const k of ['canli', 'canliN']) V[`${k}L`] = { ...V[k], late: +(process.env.LATE || 0), sel: { max: 12 }, vol: { min: C.MIN_VOL_USD, ...(C.TOP_VOL ? { n: C.TOP_VOL } : {}) } };
   V.canliL5 = { ...V.canliL, flow: { ...V.canliL.flow, m: 5 } };
   V.NXq = { ...V.Nq, brSkip: [0.05, 0.2] }; V.NXq4 = { ...V.Nq, brSkip: [0.04, 0.2] }; V.NXq25 = { ...V.Nq, brSkip: [0.05, 0.25] }; V.NXq15 = { ...V.Nq, brSkip: [0.05, 0.15] };
   Object.assign(VARIANTS, V);

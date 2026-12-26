@@ -14,7 +14,7 @@ Gerçek emir **göndermez**, API anahtarı istemez. Canlı ve ücretsiz piyasa v
 ## Ana bot her kontrolde ne yapar
 1. **Veri:** OKX'teki bütün USDT vadeli kripto coinleri (~290), hacmi yeterli olanlarda 5 dk, 15 dk, 1 saat ve 4 saatlik grafikler; para akışı, fonlama, haberler, korku–açgözlülük endeksi.
 2. **Açık işlemler:** stop ve hedef, son kontrolden beri kapanan 1 dakikalık mumlardan bulunur. +1R'de yarısı kapanır, stop iz sürer. İşlemlerin toplam sonucu 24 saatlik zirvesinden belirli bir oran geri düşerse hepsi kapanır, 24 saat yarım büyüklükte devam eder.
-3. **Yeni işlemler:** 4 grafiğin en az 3'ü SHORT gösteriyorsa; önünde yeterli yer varsa; para akışı ve haberler ters değilse; 10 günlük gidiş aşağıysa. Çok sayıda küçük pozisyon, işlem başına sermayenin ~%0,175'i risk.
+3. **Yeni işlemler:** coin son 24 saatte en çok işlem gören 60 coinden biriyse; 4 grafiğin en az 3'ü SHORT gösteriyorsa; önünde yeterli yer varsa; para akışı ve haberler ters değilse; 10 günlük gidiş aşağıysa. Çok sayıda küçük pozisyon, işlem başına sermayenin ~%0,175'i risk.
 4. **Güçlü–zayıf sepeti:** günde bir kez en hacimli 60 coinden güçlüleri LONG, zayıfları SHORT; iki taraf eşit.
 5. **Laboratuvar, öz denetim, kayıt:** kontrolden önceki ve sonraki kayıt karşılaştırılır; tutmayan bir şey varsa panelde ve günlükte görünür, bozuk sayı varsa kontrol geri alınır.
 

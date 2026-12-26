@@ -23,7 +23,7 @@ async function engine({ seed, dir, set = {} }) {
   save(M, dir, seed); fakeTime(T0); globalThis.fetch = M.fetch;
   const { CONFIG: C } = await part('config.js'), { LAB } = await part('lab.js'), { runTick } = await part('engine.js');
   Object.assign(C, { BASKET: null, MIN_VOL_USD: 0, MAX_FLOW_CHECKS: 999 }, set); LAB.length = 0;
-  LAB.push({ id: 'ikiz', noLong: C.NO_LONG, maxOpen: C.MAX_OPEN, riskX: C.RISK / C.LAB_RISK, eq: C.EQ_FILTER, noDayLoss: true, gb: C.GIVEBACK, S: C.MAIN_S });
+  LAB.push({ id: 'ikiz', noLong: C.NO_LONG, topVol: C.TOP_VOL, maxOpen: C.MAX_OPEN, riskX: C.RISK / C.LAB_RISK, eq: C.EQ_FILTER, noDayLoss: true, gb: C.GIVEBACK, S: C.MAIN_S });
   const closed = new Map(), twin = new Map(), errors = [], guard = []; let st; console.warn = console.error = () => {};
   for (let i = 0; i <= DAYS * 96; i++) {
     clock.now = T0 + i * M15;
@@ -93,5 +93,6 @@ await run('canlı motor, geçmiş testi ve ikiz deneme defteri aynı işlemleri 
   'koruma sık sık tetiklenir': test(17, { set: { GIVEBACK: { pct: 0.004, h: 12, risk: 0.5 } }, least: 15, guards: 2 }),
   'yer az: en çok 4 pozisyon, kayıp serisinde 2': test(21, { set: { MAX_OPEN: 4, EQ_FILTER: { n: 5, open: 2 } }, least: 12, twin: false }),
   'LONG da açıkken': test(2, { set: { NO_LONG: false } }),
+  'yalnız en çok işlem gören 14 coin': test(7, { set: { TOP_VOL: 14 }, least: 8 }),
   'üç yer var, eşit puanlarda hacmi büyük olan önce': test(33, { set: { MAX_OPEN: 3, EQ_FILTER: { n: 40, open: 3 } }, least: 8, twin: false }),   // the one market here in which the order of equal signals decides
 });

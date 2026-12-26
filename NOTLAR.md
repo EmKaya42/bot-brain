@@ -1990,3 +1990,53 @@ Defter olarak ic15 yılda −%30, ic25 −%41. İşlemlerin %70'i kârda bitiyor
 - "0/2.000" yanıltıcı: ölçü ayda bir değiştiği için 2.000 kaydırma gerçekte ~40 bağımsız deneme eder.
 
 Sepet tek başına aynı kuralla biraz iyileşiyor (Sharpe 1,84 → 2,08, 43 dönemde +0,16, t 1,0): küçük ve kanıtsız, 2027'nin yeni günleriyle bakılabilir. **Ders: günlük sonuç serisini çarpan test kanıt değildir, boyut kuralı gerçek pozisyon takibiyle denenir.** Tahminlerim: 95 ve 96'nın kalacağını yüksek olasılıkla (%88, %80) yazmıştım, çıktı. Kod `scripts/r95/` (backtest değişikliği `backtest.patch`).
+
+## Araştırma 97: söylediğim beklenti botun gerçekten baktığı coin listesinde de geçerli mi? (25 Ara, 23:00–23:06 UTC) → ortalama kalıyor, en büyük düşüş %17 değil ~%23
+Bütün kurallar ve "55 günde +%4,3" her dönemin en hacimli 60 coinlik listesiyle ölçülmüştü; canlı bot ise OKX'in ~288 coininden hacim süzgecini geçen ~150'sine bakıyor. Aynı 640 günü (12 dönem, Nisan 2024 – Haziran 2026) iki listeyle de çalıştırdım, bugünkü kod ve canlı büyüklükle.
+
+| aynı 640 gün, bütün bot | 60 coin | 150 coin |
+|---|---|---|
+| 55 günde ortalama | +7,0 | +5,8 (fark −1,2 ± 1,6; t −0,8) |
+| Sharpe | 1,68 | 1,24 |
+| en büyük düşüş | %17,8 | **%23,1** |
+| kârda biten dönem | 9/12 | 8/12 |
+
+Yazılı kural: fark kanıtlanmadığı (|t| < 2) için ortalama değişmiyor, ama düşüş %30 büyük olduğu için ayrıca söylenecek. Eski kurallarla (46) da aynı yöndeydi.
+
+## Araştırma 98: sinyaller yalnız en çok işlem gören 60 coinde açılsın mı? (25 Ara 23:07 – 26 Ara, para akışı kuralı olmadan) → harfiyen kaldı, ama kısa listelerin dördü de geniş listeden iyi
+Geniş listenin (canlının baktığı ~150 coin) 2021–2023'ü hiç sınanmamıştı. 24 dönemin geniş halini indirip 97'nin 12 dönemine ekledim: 36 dönem, 1.994 gün, her gün bir kez. Bütün bot, 55 günde ortalama / Sharpe:
+
+| | 2021–22 | 2023 – Mar 24 | Nis 24+ | hepsi | en büyük düşüş | kârda biten |
+|---|---|---|---|---|---|---|
+| geniş (canlı) | +4,4 / 1,07 | −4,0 / −1,26 | +6,6 / 1,39 | +3,4 / 0,80 | **%31,5** | 18/36 |
+| ilk 100 | +5,1 / 1,28 | −3,2 / −1,06 | +6,7 / 1,54 | +3,9 / 0,97 | 30,1 | 23 |
+| ilk 75 | +7,0 / 1,68 | −1,4 / −0,51 | +6,0 / 1,43 | +4,7 / 1,20 | 20,2 | 26 |
+| **ilk 60** | +6,4 / 1,66 | −0,8 / −0,34 | +4,8 / 1,27 | +4,1 / 1,16 | **%17,5** | 22 |
+| ilk 45 | +5,0 / 1,53 | +0,1 / 0,02 | +5,4 / 1,52 | +4,0 / 1,27 | 13,9 | 26 |
+| önceki ayın 60'ı (bütün kuralların sınandığı liste) | +5,5 / 1,40 | −1,4 / −0,50 | +6,8 / 1,67 | +4,5 / 1,18 | 19 | 26 |
+
+Yazılı dört şarttan üçü geçti (yeni dönemlerde Sharpe +0,56; düşüş 31,5 → 17,5; komşuların hepsi iyi), "üç parçada da Sharpe yüksek" kaldı (Nis 24+: −0,11). **Karar harfiyen: bot 98 ile değişmedi.**
+İşlem düzeyinde sebep açık: 21.871 işlemin 60. sıranın altındaki 8.518'i işlem başına +0,009R kazandırdı, yani hiç; ilk 60'ınki +0,049R. Düşüşü ise neredeyse iki katına çıkarıyorlar, çünkü hepsi aynı yönde.
+**Veri onarımı (kuraldan sonra, sonuçtan önce):** Binance'in aylık mum dosyalarında 26–28 Şubat ve 1–2 Nisan 2022 coinlerin üçte birinde hiç yok, günlük dosyalarda var; BNX, PUMP, LIT aynı adla başka kontrata dönmüş. İkisini de düzelten `fetch-binance.py mend` yazıldı. Sepetin 4 saatlik geçmişinde de aynı delikler vardı: doldurunca sepetin 2022'si +2,7 yerine +16,2 oldu (toplam 1 birim büyüklükte); öbür yıllar neredeyse aynı, çünkü değişen 115 günün hepsi Şubat 2022 – Mart 2023 arasında. Ayrıca `c2.npz` hâlâ 74'ün eşitlik düzeltmesinden önceki ağırlıklardı; bugünkü kodla yeniden üretildi. Koşudan sonra 17 hisse/altın kontratının (2025–26 geniş setleri) içeride olduğunu fark ettim, 99'da çıkarıldılar.
+
+## Araştırma 99: aynı soru canlının tam kurallarıyla ve hiç bakılmamış günlerle (şartlar 25 Ara 23:55, sonuç 26 Ara 00:29 UTC) → beş şartın beşi geçti, **ana bot artık sinyal işlemini yalnız en çok işlem gören 60 coinde açıyor**
+98'de iki eksik vardı: para akışı kuralı yoktu ve şartlardan biri fazla sertti ("üç parçada da iyi": gerçek fark +0,35 olsa bile yarı yarıya kalırdı; bunu sonucu gördükten sonra hesapladım). Şartları yeniden yazdım, gevşettiğimi açıkça not ettim ve karşılığında hiç bakılmamış günlere ayrı şart koydum. Veri: 36 dönem + 3 yeni dönem (18 Haz – 30 Kas 2026, geniş haliyle ilk kez), hepsi para akışıyla; hisse, altın, petrol kontratları çıkarıldı. 2.160 gün, her gün bir kez, bütün bot (0,7 × sinyaller + 0,5 × sepet):
+
+| 55 günde ortalama / Sharpe / en büyük düşüş | 2021–22 | 2023 – Mar 24 | Nis 24+ | yeni 166 gün | hepsi | kârda |
+|---|---|---|---|---|---|---|
+| geniş liste (canlının o günkü hali) | +4,3 / 1,07 / 17 | −4,1 / −1,30 / 30 | +3,6 / 0,81 / 31 | −5,6 / −1,58 / 23 | **+2,2 / 0,54 / %34** | 21/39 |
+| ilk 100 | +5,4 / 1,33 / 14 | −2,4 / −0,80 / 23 | +5,5 / 1,31 / 19 | −1,1 / −0,34 / 14 | +3,8 / 0,97 / 27 | 24 |
+| ilk 75 | +6,3 / 1,57 / 11 | −1,1 / −0,41 / 13 | +4,7 / 1,17 / 23 | −5,2 / −1,80 / 22 | +4,0 / 1,06 / 23 | 28 |
+| **ilk 60 (yeni kural)** | +6,5 / 1,66 / 11 | −0,3 / −0,13 / 13 | +3,6 / 0,98 / 19 | −3,0 / −1,04 / 19 | **+3,7 / 1,06 / %19** | 27 |
+| ilk 45 | +4,7 / 1,49 / 10 | +0,1 / 0,05 / 11 | +4,2 / 1,25 / 20 | −3,9 / −1,60 / 20 | +3,5 / 1,14 / 20 | 27 |
+| son 30 günün 60'ı | +6,9 / 1,70 / 11 | −0,5 / −0,19 / 12 | +3,7 / 1,01 / 21 | −4,8 / −1,78 / 21 | +3,9 / 1,07 / 21 | 26 |
+
+- **Asıl bulgu:** geniş listede sinyal tarafı tek başına zarardaydı (55 günde −0,6), ilk 60'ta +0,9. Yani canlı bot, sınadığım bottan başka bir bottu. 23 Ara'da (46) "150 coinde +3…+4" diye yazmıştım, sonra unutup kullanıcıya 60 coinin sayısını söyledim (+%4,3, düşüş %17).
+- A: Sharpe +0,52, ortalama +1,6 (t 1,9), 39 dönemin 28'inde iyi. B: düşüş 34 → 19, dönem içi ortalama 8,9 → 6,9. C: yeni günlerde +2,6 (t 0,8), düşüş 23 → 19. D: üç parçada da iyi (+0,59, +1,17, +0,18). E: komşuların dördü de iyi (+0,43 … +0,60).
+- **Kısa liste kötü dönemi kâra çevirmiyor:** yeni günlerde bot onunla da zararda. Zararı ve düşüşü azaltıyor.
+- **Sınanmış dar listelerle aynı mı?** Aynı 2.160 günde önceki ayın 60'ı +4,5 / 1,19 / 17, son 24 saatin 60'ı +3,7 / 1,06 / 19 (fark t −1,5): kanıtlı bir fark yok, ama söylenecek sayı ikincisi, çünkü canlıda olan o.
+- Canlının 23 Ara'dan beri açtığı 8 SHORT'un 7'si 60. sıranın altındaydı (79–144). 8 işlem hiçbir şey kanıtlamaz, ama iki botun ne kadar farklı olduğunu gösteriyor.
+- OKX'in ilk 60'ının 53–56'sı Binance'in ilk 60'ında: Binance hacmiyle sınanan kural OKX hacmiyle kullanılabilir.
+
+**Botta değişen:** `TOP_VOL: 60` (`lib/config.js`), sıra OKX'in 24 saatlik $ hacmine göre (`vrank`, 0 = en çok). Listeden çıkan coindeki açık işlem kapanmaz. Sepet zaten ilk 60'a bakıyordu. Laboratuvar bütün coinlere bakmaya devam ediyor; yeni defter `genis` = ana botun sinyal kurallarının aynısı, liste sınırı olmadan: 30 işlemde ana botun sinyalleriyle karşılaştır. `w20` ve `short5` de geniş listede kaldı: ana botla aralarındaki farkta artık liste de var, LONG'un etkisi `w20` ↔ `genis`'ten okunur.
+**Dürüst beklenti bu kuralla (`mc.py`, 2.160 gün, onarılmış veri):** 55 günde ortalama +%3,7, ortanca +%2,7, pencerelerin %64'ü kârda, kötü %5 −%6,9, iyi %5 +%17,1, en kötü −%15,7; en büyük düşüş %18,8. Yıl yıl: 2021 +35 · 2022 +51 · 2023 −3 · 2024 +15 · 2025 +43 · 2026 (Kasım sonuna kadar) +7. "Yüzlerce deneme içinden seçildi" payı düşülünce ~+%3. 1.000 $'ın üstünde olma olasılığı 30/60/90 günde %33/45/53 (dörtte bir eksiğiyle 30/41/47). Önceki hal aynı hesapla: ort. +%2,1, en büyük düşüş %34.

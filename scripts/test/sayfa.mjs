@@ -101,19 +101,26 @@ T['ana panel: canlı fiyatlar gelince bütün tutarlar birlikte değişir'] = as
   p.sockets[1].readyState = 1; p.sockets[1].onopen(); p.sockets[1].onclose(); await p.click('#checkBtn'); await p.pass(20e3); assert.equal(p.sockets.length, 3, 'aynı anda iki bağlantı');
 };
 
-// The bot's rules changed on 23 December 2026 14:40 UTC at 960.74 $. The panel says what the account earned since then and what the same number of days brought in the past.
+// The bot's rules changed last on 26 December 2026 00:49 UTC at 963.83 $. The panel says what the account earned since then and what the same number of days brought in the past.
 T['ana panel: bugünkü kuralların sonucu ve geçmişteki aralık'] = async () => {
-  const since = Date.UTC(2026, 11, 23, 14, 40), { state } = read('ana_dolu'), line = async (days, o = {}) => {
+  const since = Date.UTC(2026, 11, 26, 0, 49), { state } = read('ana_dolu'), line = async (days, o = {}) => {
     const s = { ...copy(state), createdAt: since - 11 * 864e5, lastTick: since + days * 864e5, ...o }, p = ana(s, s.lastTick + 6e4); await p.pass(1500); clean(p, `${days} gün`);
-    const t = p.text('#summary').match(/Bugünkü kurallarla.*?\.(?= )/)?.[0]; if (t) near(num(p.text('#smR')), s.equity - 960.74, 0.0051, 'sonuç'); return t; };
-  const won = `+$${(state.equity - 960.74).toFixed(2)}`, past = (mid, bad, good) => `Bugünkü kurallarla (23 Ara'dan beri) ${won}; geçmişte bu kadar günde ortası ${mid}, kötüsü ${bad}, iyisi ${good} oldu.`;
-  assert.equal(await line(2.5), past('−$1', '−$19', '+$37')); assert.equal(await line(45), past('+$24', '−$69', '+$183')); assert.equal(await line(75), past('+$42', '−$74', '+$222')); assert.equal(await line(120), past('+$83', '−$77', '+$276'));
-  for (const days of [0.5, 120.01]) assert.equal(await line(days), `Bugünkü kurallarla (23 Ara'dan beri) ${won}.`);
+    const t = p.text('#summary').match(/Bugünkü kurallarla.*?\.(?= )/)?.[0]; if (t) near(num(p.text('#smR')), s.equity - 963.83, 0.0051, 'sonuç'); return t; };
+  const won = `+$${(state.equity - 963.83).toFixed(2)}`, past = (mid, bad, good) => `Bugünkü kurallarla (26 Ara'dan beri) ${won}; geçmişte bu kadar günde ortası ${mid}, kötüsü ${bad}, iyisi ${good} oldu.`;
+  assert.equal(await line(2.5), past('−$1', '−$18', '+$33')); assert.equal(await line(45), past('+$16', '−$64', '+$147')); assert.equal(await line(75), past('+$41', '−$73', '+$197')); assert.equal(await line(120), past('+$64', '−$61', '+$255'));
+  for (const days of [0.5, 120.01]) assert.equal(await line(days), `Bugünkü kurallarla (26 Ara'dan beri) ${won}.`);
   assert.equal(await line(-0.1), undefined, 'kurallar başlamadan'); assert.equal(await line(9, { createdAt: since + 1 }), undefined, 'hesap sonradan açılmışsa');
 };
 
+T['ana panel: sayıların eki okunduğu gibi'] = async () => {
+  const { state } = read('ana_dolu'), end = { 0: 'ı', 1: 'i', 2: 'si', 3: 'ü', 4: 'ü', 5: 'i', 6: 'sı', 7: 'si', 8: 'i', 9: 'u', 10: 'u', 20: 'si', 30: 'u', 40: 'ı', 50: 'si', 60: 'ı', 70: 'i', 80: 'i', 90: 'ı', 100: 'ü', 101: 'i', 110: 'u', 142: 'si', 200: 'ü', 1000: 'i', 1100: 'ü' }, n = Object.keys(end).map(Number);
+  for (let i = 0; i < n.length; i += 2) {
+    const [w, l] = [n[i], n[i + 1]], s = copy(state); Object.assign(s.stats, { wins: w, losses: l, trades: w + l }); s.scan.liquid = l; const p = ana(s, s.lastTick + 6e4); await p.pass(1500); clean(p, w + ' ve ' + l);
+    assert.ok(p.text('#summary').includes(`Kapanan ${w + l} işlemin ${w}'${end[w]} kazandı, ${l}'${end[l]} kaybetti.`), p.text('#summary').slice(-90)); assert.ok(p.text('#r-charts').includes(` · ${l}'${end[l]}${/[ıu]$/.test(end[l]) ? 'nda' : 'nde'} işlem açılabilir`), p.text('#r-charts'));
+  }
+};
 T['ana panel: sermaye grafiğinde kapanan işlemler çizginin üstünde, yeni kuralların başladığı yer işaretli'] = async () => {
-  const since = Date.UTC(2026, 11, 23, 14, 40), H = 3.6e6, { state } = read('ana_dolu'), t0 = since - 40 * H, now = since + 60 * H, shut = (h, pnl) => ({ ...state.closed[0], coin: 'AAA', dir: 'SHORT', pnl, R: pnl, why: 'x', entry: 1, exit: 1, openedAt: t0, closedAt: t0 + h * H });
+  const since = Date.UTC(2026, 11, 26, 0, 49), H = 3.6e6, { state } = read('ana_dolu'), t0 = since - 40 * H, now = since + 60 * H, shut = (h, pnl) => ({ ...state.closed[0], coin: 'AAA', dir: 'SHORT', pnl, R: pnl, why: 'x', entry: 1, exit: 1, openedAt: t0, closedAt: t0 + h * H });
   const draw = async o => { const s = { ...copy(state), createdAt: t0, startBalance: 1000, equity: 1000, lastTick: now, curve: [[t0, 1000], [t0 + 20 * H, 1200], [t0 + 30 * H, 900]], closed: [shut(20, 1), shut(5, 1), shut(25, -1), shut(100, -1), shut(-1, 1), shut(101, 1)], ...o }, p = ana(s, now + 6e4); await p.pass(1500); clean(p, 'grafik'); return p.drawing; };
   const d = await draw(), at = d.filter(x => x[0] === 'arc').map(x => x.slice(1, 3)), line = d.slice(d.findLastIndex(x => x[0] === 'moveTo' && Math.abs(x[1] - 50) < 1e-9)).filter(x => x[0] === 'moveTo' || x[0] === 'lineTo').slice(0, 4).map(x => x.slice(1));
   const X = h => line[0][0] + (line[3][0] - line[0][0]) * h / 100, Y = v => line[0][1] + (line[1][1] - line[0][1]) * (v - 1000) / 200;
