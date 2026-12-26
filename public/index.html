@@ -532,7 +532,7 @@ function render() {
   $('r-conf').textContent = `${s.config.noLong ? 'sadece SHORT · ' : ''}${s.config.topVol ? `en hacimli ${s.config.topVol} coin · ` : ''}${s.config.minAgree}/${s.config.tfs.length} uyum · 1s ve 4s aynı yön · önünde ${s.config.strat.roomR}R boşluk`;
   $('s-conf').textContent = `${cands} coin`;
   $('r-risk').textContent = `%${+(s.config.risk * 100).toFixed(4)} risk · 1R’de yarısı kâr · iz süren stop · hedef ${s.config.strat.tpR}R${s.config.gb ? ` · koruma %${+(s.config.gb.pct * 100).toFixed(2)}` : ''}`;
-  $('ag-size').title = s.config.gb ? `Koruma: sinyal işlemleri 24 saatlik zirvesinden hesabın %${+(s.config.gb.pct * 100).toFixed(2)}'i kadar geri verirse hepsini kapatır, ${s.config.gb.h} saat daha küçük işlemlerle devam eder. Stop, son dip/tepenin ötesine konur.` : '';
+  $('ag-size').title = s.config.gb ? `Koruma: sinyal işlemleri 24 saatlik zirvesinden hesabın %${+(s.config.gb.pct * 100).toFixed(2)}${ek((s.config.gb.pct * 100).toFixed(2))} kadar geri verirse hepsini kapatır, ${s.config.gb.h} saat daha küçük işlemlerle devam eder. Stop, son dip/tepenin ötesine konur.` : '';
   $('s-risk').textContent = 'sermayenin %' + +(s.positions.reduce((a, p) => a + Math.max(0, (p.dir === 'LONG' ? 1 : -1) * (p.entry - p.sl) * p.qty), 0) / eq * 100).toFixed(2);   // lost if every stop is hit now
   $('s-open').textContent = nOpen; $('s-max').textContent = s.maxNow ?? s.config.maxOpen; $('s-fees').textContent = usd(s.stats.feesPaid || 0);
   if (s.learn) {
@@ -680,7 +680,7 @@ $('posList').addEventListener('click', e => { const b = e.target.closest('.chbtn
 // Since when today's rules trade and what the account was worth then (change both when the main bot's rules change), and what the same number of days brought in the past:
 // [days, bad 5%, middle, good 5%] in % of the account, every start day of 2021 – November 2026 with today's rules on all coins the bot looks at (scripts/r68/mc.py, scripts/r97/past.py)
 // the ending of a number as it is spoken: 49'u, 60'ı, 142'si; with "in it": 142'sinde
-const ek = (n, inside) => { const s = String(n).replace(/\D/g, ''), d = +s.slice(-1), t = +s.slice(-2) / 10, e = d ? ['i', 'si', 'ü', 'ü', 'i', 'sı', 'si', 'i', 'u'][d - 1] : t ? ['u', 'si', 'u', 'ı', 'si', 'ı', 'i', 'i', 'ı'][t - 1] : !+s ? 'ı' : /000$/.test(s) ? 'i' : 'ü';
+const ek = (x, inside) => { const n = +String(Math.abs(+x)).split('.').pop(), e = ['', 'i', 'si', 'ü', 'ü', 'i', 'sı', 'si', 'i', 'u'][n % 10] || ['', 'u', 'si', 'u', 'ı', 'si', 'ı', 'i', 'i', 'ı'][n % 100 / 10] || (!n ? 'ı' : n % 1000 ? 'ü' : 'i');
   return `'${e}${inside ? /[ıu]$/.test(e) ? 'nda' : 'nde' : ''}`; };
 const RULES = {t: Date.UTC(2026, 11, 26, 3, 34), eq: 963.83};   // the day is written out in rulesLine
 const PAST = [[1, -1.2, 0, 1.7], [2, -1.7, 0, 2.6], [3, -2, 0, 3.3], [5, -2.5, 0, 4.5], [7, -2.9, 0, 5.8], [10, -3.3, .2, 6.7], [14, -3.8, .5, 7.7], [21, -4.4, .9, 9.7], [30, -4.7, 1.6, 11.7], [45, -5.8, 3, 14.3], [60, -5.9, 4.4, 16], [90, -6.1, 6.7, 20.9], [120, -4.7, 9.4, 25.6]];

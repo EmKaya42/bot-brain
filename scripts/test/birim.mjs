@@ -4,7 +4,9 @@
 import assert from 'node:assert/strict';
 import { join, resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
+import { readFileSync } from 'node:fs';
 import { clock, fakeTime, rng, run, MIN, HOUR, DAY } from './piyasa.mjs';
+import { okunus } from './okunus.mjs';
 
 process.env.LOCAL_STORE = '1';
 const lib = resolve(process.env.LIB || join(import.meta.dirname, '../../lib')), part = f => import(pathToFileURL(join(lib, f)).href);
@@ -61,6 +63,11 @@ const total = (st, prices) => st.balance + basketUpnl(st.basket, prices);
 const nextDay = (K, move = () => 1) => { for (const [i, k] of Object.values(K).entries()) { const x = k[k.length - 1]; k.push({ ...x, t: x.t + DAY, c: x.c * move(i) }); } };
 
 const tests = {
+  'yazı: sayıdan sonra gelen ek okunduğu gibi, sunucuda ve sayfada': async () => {
+    const { ek } = await part('yazi.js'), page = new Function(readFileSync(join(import.meta.dirname, '../../public/index.html'), 'utf8').match(/^const ek = [^]*?; };$/m)[0] + ' return ek;')();
+    assert.deepEqual([0, 6, 10, 50, 100, 1000, 2.4, 1.35, 32.5, '10.0'].map(okunus), ["'ı", "'sı", "'u", "'si", "'ü", "'i", "'ü", "'i", "'i", "'u"], 'okunuş');
+    for (let n = 0; n <= 2100; n++) for (const x of [n, n / 10, -n, (n / 10).toFixed(1)]) for (const f of [ek, page]) assert.equal(f(x), okunus(x), `${f === ek ? 'sunucu' : 'sayfa'}: ${x}`);
+    for (const x of [0.1125, 2.05, 7.5, '2.50', 99.99]) for (const f of [ek, page]) assert.equal(f(x), okunus(x), String(x)); },
   // ==== charts
   'sermaye eğrisi: son 3 gün bütün, eskilerin en düşük ve en yüksek noktaları, ilk nokta hep kalır': () => {
     const now = Date.UTC(2026, 11, 26), six = 6 * HOUR, b = Math.floor((now - 5 * DAY) / six) * six, d = Math.floor((now - 40 * DAY) / DAY) * DAY, t = Math.floor((now - 130 * DAY) / (3 * DAY)) * 3 * DAY;
@@ -174,7 +181,7 @@ const tests = {
   'gerekçe yazıları': () => {
     assert.equal(plan('SHORT', {}, { funding: -0.000123 }).reason, 'fonlama aşırı (-0.0123%) · SHORT tarafı kalabalık'); assert.equal(plan('SHORT', { 40: ['l', 98.5] }).reason, 'desteğe çok yakın (98.5000 · 1.5R yer var, 2R gerekli)');
     assert.equal(plan('SHORT', { 20: ['h', 115], 35: ['l', 90], 50: ['h', 116], 55: ['l', 91] }).reason, '1s yapı yükselen (tepe ve dipler yükseliyor) · trende karşı işlem yok'); assert.equal(plan('LONG', flip({ 20: ['h', 115], 35: ['l', 90], 50: ['h', 116], 55: ['l', 91] })).reason, '1s yapı düşen (tepe ve dipler alçalıyor) · trende karşı işlem yok');
-    assert.deepEqual(stepPosition(pos(), bar('SHORT', 0, 2), 5, MAIN).map(x => x.why), ["+1R · pozisyonun %50'i kârla kapatıldı", "stop +0.2R'ye çekildi (kâr kilitlendi)"]); },
+    assert.deepEqual(stepPosition(pos(), bar('SHORT', 0, 2), 5, MAIN).map(x => x.why), ["+1R · pozisyonun %50'si kârla kapatıldı", "stop +0.2R'ye çekildi (kâr kilitlendi)"]); },
   'işlem büyüklüğü: riskten, en çok sermayenin 3 katı': () => {
     const a = newPosition({ coin: 'A', dir: 'SHORT', price: 100, stopDist: 2, equity: 1000, risk: 0.00175, now: T0 }), b = newPosition({ coin: 'A', dir: 'LONG', price: 100, stopDist: 0.5, equity: 1000, risk: 0.02, now: T0 });
     near(a.qty, 0.875); near(a.entry, 100 * (1 - C.SLIP)); near(a.sl, a.entry + 2); near(a.tp, a.entry - 6); near(b.qty * b.entry, 3000); near(b.entry, 100 * (1 + C.SLIP)); near(b.sl, b.entry - 0.5); assert.equal(a.lastCheck, T0); },

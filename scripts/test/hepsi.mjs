@@ -31,7 +31,7 @@ const JOBS = {
   ...Object.fromEntries(['sahne', 'birim', 'veri', 'haber', 'turev'].map(f => [`${f} (karışık)`, js(f, '', { ORDER: '7' })])),
 };
 // a new test file must not be forgotten here
-const HELPERS = ['agsiz', 'casus', 'depolama', 'dom', 'hepsi', 'kurallar', 'piyasa'], missing = readdirSync(import.meta.dirname).filter(f => f.endsWith('.mjs')).map(f => f.slice(0, -4)).filter(f => !HELPERS.includes(f) && !Object.values(JOBS).some(j => j.file === f));
+const HELPERS = ['agsiz', 'casus', 'depolama', 'dom', 'hepsi', 'kurallar', 'okunus', 'piyasa'], missing = readdirSync(import.meta.dirname).filter(f => f.endsWith('.mjs')).map(f => f.slice(0, -4)).filter(f => !HELPERS.includes(f) && !Object.values(JOBS).some(j => j.file === f));
 if (missing.length) { console.error('hepsi.mjs listesinde olmayan test: ' + missing.join(', ')); process.exit(1); }
 
 const wanted = Object.keys(JOBS).filter(n => n.includes(only)), todo = Object.keys(JOBS).filter(n => wanted.includes(n) || (samples.includes(n) && wanted.some(w => JOBS[w].needs)));

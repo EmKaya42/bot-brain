@@ -7,6 +7,7 @@
 // Run: node scripts/test/defter.mjs [days] [seed] · BAS=<yyyy-mm-dd> starts on another day · LIB=<another lib folder> · V=1 prints the log
 import assert from 'node:assert/strict';
 import { Storage, instance } from './depolama.mjs';
+import { okunus } from './okunus.mjs';
 import { clock, fakeTime, rng, MIN, HOUR, DAY } from './piyasa.mjs';
 
 const days = +(process.argv[2] || 45), seed = +(process.argv[3] || 1), V = process.env.V === '1', began = performance.now();
@@ -107,7 +108,7 @@ function condor(v, r) {      // four legs, or why not
   const C = sell('C'), P = sell('P'); if (!C || !P) return 'satılacak opsiyonda alıcı yok';
   const CC = nearest(out('C').filter(x => x.ask && x.k - C.k >= r.wing * v.S), x => x.k), PP = nearest(out('P').filter(x => x.ask && P.k - x.k >= r.wing * v.S), x => -x.k); if (!CC || !PP) return 'koruma opsiyonu bulunamadı';
   const credit = (C.bid + P.bid - CC.ask - PP.ask) * v.S, width = Math.max(CC.k - C.k, P.k - PP.k), iv = atm(xs);
-  if (credit <= r.credit * width) return `prim az (genişliğin %${pc(credit / width)}'i)`;
+  if (credit <= r.credit * width) return `prim az (genişliğin %${pc(credit / width)}${okunus(pc(credit / width))})`;
   if (v.rv === null) return 'gerçekleşen oynaklık bilinmiyor';
   if (iv < v.rv) return `opsiyonlar ucuz (IV %${pc(iv)} < gerçekleşen %${pc(v.rv)})`;
   return { ex, credit, width, iv, legs: [[C, -1, C.bid], [P, -1, P.bid], [CC, 1, CC.ask], [PP, 1, PP.ask]].map(([x, side, px]) => ({ id: x.id, k: x.k, type: x.type, side, open: px * v.S })) };
@@ -138,7 +139,7 @@ function step(id, main) {
     const px = prices(p, v); if (!px) { count('fiyatsız bacak'); continue; }
     const g = gain(p, px); let why = '';
     if (id !== 'yon') {
-      if (g >= r.profit * p.credit) why = `kâr al (primin %${pc(r.profit)}'i)`;
+      if (g >= r.profit * p.credit) why = `kâr al (primin %${pc(r.profit)}${okunus(pc(r.profit))})`;
       else if (g <= -r.loss * p.credit) { if (g >= p.credit - p.width) why = `zarar durdur (primin ${r.loss} katı)`; else if (!p.hold) { p.hold = true; count('vade bekleniyor'); say(p.ccy, 'zarar sınırında: kapatmak alış-satış farkı yüzünden daha pahalı, vade bekleniyor'); } }
     } else if (main && !main.some(m => m.id === p.link)) why = 'ana bot kapattı';
     else if (g >= p.cost) why = 'kâr al (+%100)';

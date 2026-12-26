@@ -7,6 +7,7 @@ import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { clock, fakeTime, run, pace, CORE, MIN, HOUR, DAY } from './piyasa.mjs';
+import { okunus } from './okunus.mjs';
 
 const FILE = join(process.env.TMPDIR || tmpdir(), `botbrain-sahne-${process.pid}.json`);
 Object.assign(process.env, { LOCAL_STORE: '1', LOCAL_STORE_FILE: FILE });
@@ -86,7 +87,7 @@ const tests = {
     const st = await scene({ coins: { AAA: S() } }), p = st.positions[0]; assert.equal(st.lastError, null); assert.equal(st.positions.length, 1, row(st, 'AAA')?.reason); assert.equal(p.dir, 'SHORT');
     near(p.entry, 100 * (1 - SL), 'giriş'); near(p.r * p.qty, 1000 * C.RISK, 'risk'); near(p.sl, p.entry + p.r, 'stop'); near(p.tp, p.entry - 3 * p.r, 'hedef'); assert.ok(p.r >= 1 && p.r <= 4); assert.equal(st.balance, 1000); near(st.equity, 1000 + p.qty * (p.entry - 100), 'sermaye', 1e-5); assert.equal(p.openedAt, T0); assert.equal(p.lastCheck, T0);
     assert.deepEqual(saved().positions.map(x => x.coin), ['AAA']); assert.deepEqual(st.audit.list, []);
-    const said = s => s.log.filter(l => l.type === 'ENTER').map(l => l.msg.replace(/\d+\.\d+/g, '#')), text = 'SHORT @ # · sermayenin %#\'i (#x) · SL # · TP # · 4/4 grafik SHORT · para akışı +'; assert.deepEqual(said(st), [text + '0 · balina işlemi yok']);
+    const said = s => s.log.filter(l => l.type === 'ENTER').map(l => l.msg.replace(/%([\d.]+)('\p{L}+)/u, (m, x, e) => (assert.equal(e, okunus(x), m), '%#')).replace(/\d+\.\d+/g, '#')), text = 'SHORT @ # · sermayenin %# (#x) · SL # · TP # · 4/4 grafik SHORT · para akışı +'; assert.deepEqual(said(st), [text + '0 · balina işlemi yok']);
     assert.deepEqual(said(await scene({ coins: { AAA: S({ taker: 0.5 }) }, set: s => { s.learn.riskMult = 0.5; } })), [text + '1 · balina işlemi yok · risk %#']); },
   'giriş: 4 grafiğin 3\'ü, 1s ve 4s şart, LONG açılmaz': async () => { const st = await scene({ coins: { A3: S({ votes: 'NSSS' }), A2: S({ votes: 'NNSS' }), A1H: S({ votes: 'SSNS' }), A4H: S({ votes: 'SSSN' }), AX: S({ votes: 'LSSS' }), AL: S({ votes: 'LLLL' }) } }); assert.deepEqual(st.positions.map(p => p.coin), ['A3']); assert.match(row(st, 'AL').reason, /LONG açmıyor/); },
   'giriş: günlük hacim en az 1 milyon $': async () => { const st = await scene({ coins: { LOW: S({ vol: 999_900 }), OK: S({ vol: 1_000_000 }) } }); assert.deepEqual(st.positions.map(p => p.coin), ['OK']); },
@@ -207,12 +208,12 @@ const tests = {
     // a stop at 102, one coin: 102.0306 paid, 0.101 of fees. Half at 98 (limit order): 1 − 0.025 − 0.0098. The rest at 97.5, or at the target of 94
     let st = await go(i => (i === 5 ? [103, 99.9] : [100.1, 99.9]), 100); assert.deepEqual(said(st, 'EXIT', 'LESSON'), ['EXIT AAA SHORT zarar durdur −1R · -1.0R · -$2.13 · bakiye $997.87', 'LESSON AAA AAA SHORT stop oldu (-1.02R) · 6 saat boyunca AAA SHORT için 4/4 uyum ve para akışı ≥1 şartı']);
     assert.deepEqual([st.closed[0].pnl, st.closed[0].R, st.stats.trades, st.stats.wins, st.stats.losses], [-2.13, -1.0153, 1, 0, 1]); assert.deepEqual(st.curve.find(([t]) => t === st.closed[0].closedAt), [st.closed[0].closedAt, 997.87]);
-    const half = 'EXIT AAA SHORT +1R · pozisyonun %50\'i kârla kapatıldı · +$0.97 · kalan %50 · bakiye $1000.97'; st = await go(i => (i === 5 ? [99.5, 98] : [99.5, 98.1]), 97); assert.deepEqual(said(st, 'EXIT'), [half]); assert.deepEqual([st.positions[0].qty, st.positions[0].notional], [0.5, 50]);
+    const half = 'EXIT AAA SHORT +1R · pozisyonun %50\'si kârla kapatıldı · +$0.97 · kalan %50 · bakiye $1000.97'; st = await go(i => (i === 5 ? [99.5, 98] : [99.5, 98.1]), 97); assert.deepEqual(said(st, 'EXIT'), [half]); assert.deepEqual([st.positions[0].qty, st.positions[0].notional], [0.5, 50]);
     // after the half close the stop stands at 99.6: 99.62988 paid, R = (1 + 0.18506) / 2
     st = await go(i => (i === 5 ? [99.5, 98] : i < 5 ? [99.7, 98.5] : [99.5, 98.1]), 99.5); assert.deepEqual(said(st, 'EXIT'), [half, 'EXIT AAA SHORT kâr koruma stopu çalıştı · +0.6R · +$1.10 (toplam) · bakiye $1001.10']);
     st = await go(win, 100); assert.deepEqual(said(st, 'EXIT'), [half, 'EXIT AAA SHORT iz süren stop çalıştı · +1.1R · +$2.15 (toplam) · bakiye $1002.15']); assert.deepEqual([st.closed[0].pnl, st.closed[0].R, st.stats.wins, st.stats.losses], [2.15, 1.1177, 1, 0]);
     assert.deepEqual(said(await go(i => (i === 5 ? [100, 93] : [100, 98.1]), 100), 'EXIT'), [half, 'EXIT AAA SHORT kâr al 3R · +2.0R · +$3.93 (toplam) · bakiye $1003.93']);
-    st = await go(win, 100, { qty: 0.2, qty0: 0.2 }); assert.deepEqual([st.closed[0].pnl, st.stats.wins, st.stats.losses], [0.43, 1, 0], 'küçük kazanç da kazançtır'); assert.deepEqual(said(st, 'EXIT'), ['EXIT AAA SHORT +1R · pozisyonun %50\'i kârla kapatıldı · +$0.19 · kalan %50 · bakiye $1000.19', 'EXIT AAA SHORT iz süren stop çalıştı · +1.1R · +$0.43 (toplam) · bakiye $1000.43']);
+    st = await go(win, 100, { qty: 0.2, qty0: 0.2 }); assert.deepEqual([st.closed[0].pnl, st.stats.wins, st.stats.losses], [0.43, 1, 0], 'küçük kazanç da kazançtır'); assert.deepEqual(said(st, 'EXIT'), ['EXIT AAA SHORT +1R · pozisyonun %50\'si kârla kapatıldı · +$0.19 · kalan %50 · bakiye $1000.19', 'EXIT AAA SHORT iz süren stop çalıştı · +1.1R · +$0.43 (toplam) · bakiye $1000.43']);
     C.BASKET = basket; try {   // the account is the balance, the open positions and the basket, on the curve of a trade that closed on the way, too
       st = await scene({ coins: { AAA: coin({ m1: t => (t === at - 5 * MIN ? [103, 99.9] : [100.1, 99.9]) }), BBB: coin({ price: 99 }) }, set: s => { s.positions = [own('AAA'), own('BBB', { upnl: 0.5 })]; s.basket = { ...freshBasket(T0 - DAY), day: Math.floor(T0 / DAY) * DAY - DAY, pos: { BTC: { q: 1, e: 90, m: 100, ref: 100 } } }; } });
       assert.deepEqual([st.curve.find(([t]) => t === st.closed[0].closedAt)[1], st.equity], [+(1000 - 2.1316 + 0.5 + 10).toFixed(2), +(1000 - 2.1316 + 1 + 10).toFixed(2)]);
@@ -227,7 +228,7 @@ const tests = {
     const wick = { '1H': { 50: [112], 30: [110], 45: [, 95.8], 25: [, 95.5], 6: [101.8] } }, st = await scene({ coins: { AAA: S({ wick, taker: 0.5, oi: 0.4, chg: -1 }) }, feed: [[T0, 'Crypto market rally']] }), p = st.positions[0], n = p.notional;
     assert.equal(p.reason, `4/4 grafik SHORT · destek 95.6500 · direnç 110.00 · 1s yapı düşen · ${((100 - 95.65) / p.r).toFixed(1)}R yer · stop son dip/tepenin ötesinde · alış/satış oranı 0.50 · açık pozisyon +0.40% · fonlama 0.0000% · Binance alış 50% · balina işlemi yok · haber +0.45`);
     assert.deepEqual([p.votes, p.whale, p.lev, p.sizePct], ['5m:S 15m:S 1H:S 4H:S', { buy: 0, sell: 0, n: 0, share: 0, net: null }, +(n / 1000).toFixed(2), +(n / 10).toFixed(1)]); assert.ok(p.r > 1.2 && p.r < 2.2, `stop tepenin ötesinde: ${p.r}`);
-    assert.deepEqual(said(st, 'ENTER'), [`ENTER AAA SHORT @ 99.9700 · sermayenin %${(n / 10).toFixed(1)}'i (${(n / 1000).toFixed(2)}x) · SL ${(99.97 + p.r).toFixed(2)} · TP ${(99.97 - 3 * p.r).toFixed(4)} · 4/4 grafik SHORT · para akışı +2 · balina işlemi yok`]);
+    assert.deepEqual(said(st, 'ENTER'), [`ENTER AAA SHORT @ 99.9700 · sermayenin %${+(n / 10).toFixed(1)}${okunus((n / 10).toFixed(1))} (${(n / 1000).toFixed(2)}x) · SL ${(99.97 + p.r).toFixed(2)} · TP ${(99.97 - 3 * p.r).toFixed(4)} · 4/4 grafik SHORT · para akışı +2 · balina işlemi yok`]);
     const plain = (await scene({ coins: { AAA: S({ votes: 'NSSS' }) } })).positions[0]; assert.equal(plain.reason, '3/4 grafik SHORT · 1s yapı yatay · stop ATR ile · alış/satış oranı 1.00 · fonlama 0.0000% · Binance alış 50% · balina işlemi yok · haber 0'); assert.equal(plain.votes, '5m:N 15m:S 1H:S 4H:S');
     assert.deepEqual([100, 99.99994, 1, 0.99999, 0.01, 0.0099999, 0.0000123456].map(fp), ['100.00', '99.9999', '1.0000', '0.999990', '0.010000', '0.01000', '0.00001235']); assert.deepEqual([12.345, 0, -0.5, -1234.567].map(usd), ['$12.35', '$0.00', '-$0.50', '-$1234.57']); },
   'yazılar: işlem açılmamasının nedeni': async () => {

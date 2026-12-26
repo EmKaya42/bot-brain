@@ -307,7 +307,7 @@ function kpis(m) {
 function chart(m) {
   const c = m.curve || [], svg = $('svg'), W = svg.clientWidth || 700, H = innerWidth > 1000 ? Math.max(240, Math.min(520, ($('plan').offsetHeight || 0) - 30)) : 240, P = { l: 8, r: 92, t: 12, b: 22 };
   $('lgIdxT').textContent = `${m.short === 'BIST' ? 'XU100' : 'S&P 500'} (aynı parayla)`;
-  $('chsub').textContent = c.length ? `${c.length} ölçüm · ${day(c[0][0])}'den beri` : '';
+  $('chsub').textContent = c.length ? `${c.length} ölçüm · ${day(c[0][0])} tarihinden beri` : '';
   if (c.length < 2) { svg.innerHTML = `<text x="${W / 2}" y="${H / 2}" fill="#5f6774" text-anchor="middle" font-size="12">grafik birkaç kontrolden sonra çizilir (her 2 saatte bir ölçüm)</text>`; svg.setAttribute('viewBox', `0 0 ${W} ${H}`); return; }
   const t0 = c[0][0], t1 = c.at(-1)[0], vs = c.flatMap(p => [p[1], p[2]]);
   let lo = Math.min(...vs, m.start), hi = Math.max(...vs, m.start); const pad = (hi - lo) * 0.08 || m.start * 0.01; lo -= pad; hi += pad;

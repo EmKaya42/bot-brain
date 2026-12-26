@@ -13,6 +13,7 @@ import { join } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { Page, PUBLIC } from './dom.mjs';
 import { run } from './piyasa.mjs';
+import { okunus } from './okunus.mjs';
 
 const ROOT = join(import.meta.dirname, '../..'), PAGES = readdirSync(PUBLIC).filter(f => f.endsWith('.html'));
 
@@ -116,13 +117,13 @@ T['ana panel: işlem başı risk ve koruma sınırı yuvarlanmadan yazar'] = asy
   const { state } = read('ana_dolu'), show = async (o, mult) => { const s = copy(state); Object.assign(s.config, o); s.learn.riskMult = mult; const p = ana(s, s.lastTick + 6e4); await p.pass(1500); clean(p, 'risk ' + s.config.risk); return [p.text('#r-risk'), p.$('#ag-size').title, p.text('#s-learn')]; };
   assert.deepEqual([state.config.risk, state.config.gb.pct], [0.001125, 0.0135]); const [line, title, half] = await show({}, 0.5);
   assert.match(line, /^%0\.1125 risk · .* · koruma %1\.35$/); assert.match(title, /hesabın %1\.35'i kadar geri verirse/); assert.match(half, /^risk %0\.056[23]$/);
-  const [old, , full] = await show({ risk: 0.01, gb: { pct: 0.03, h: 24, risk: 0.5 } }, 1); assert.match(old, /^%1 risk · .* · koruma %3$/); assert.match(full, /^\d+ kural$/);
+  const [old, was, full] = await show({ risk: 0.01, gb: { pct: 0.03, h: 24, risk: 0.5 } }, 1); assert.match(old, /^%1 risk · .* · koruma %3$/); assert.match(was, /hesabın %3'ü kadar geri verirse/); assert.match(full, /^\d+ kural$/);
 };
 T['ana panel: sayıların eki okunduğu gibi'] = async () => {
-  const { state } = read('ana_dolu'), end = { 0: 'ı', 1: 'i', 2: 'si', 3: 'ü', 4: 'ü', 5: 'i', 6: 'sı', 7: 'si', 8: 'i', 9: 'u', 10: 'u', 20: 'si', 30: 'u', 40: 'ı', 50: 'si', 60: 'ı', 70: 'i', 80: 'i', 90: 'ı', 100: 'ü', 101: 'i', 110: 'u', 142: 'si', 200: 'ü', 1000: 'i', 1100: 'ü' }, n = Object.keys(end).map(Number);
+  const { state } = read('ana_dolu'), n = [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 20, 30, 40, 50, 60, 70, 80, 90, 100, 101, 110, 142, 200, 1000, 1100];
   for (let i = 0; i < n.length; i += 2) {
     const [w, l] = [n[i], n[i + 1]], s = copy(state); Object.assign(s.stats, { wins: w, losses: l, trades: w + l }); s.scan.liquid = l; const p = ana(s, s.lastTick + 6e4); await p.pass(1500); clean(p, w + ' ve ' + l);
-    assert.ok(p.text('#summary').includes(`Kapanan ${w + l} işlemin ${w}'${end[w]} kazandı, ${l}'${end[l]} kaybetti.`), p.text('#summary').slice(-90)); assert.ok(p.text('#r-charts').includes(` · ${l}'${end[l]}${/[ıu]$/.test(end[l]) ? 'nda' : 'nde'} işlem açılabilir`), p.text('#r-charts'));
+    assert.ok(p.text('#summary').includes(`Kapanan ${w + l} işlemin ${w}${okunus(w)} kazandı, ${l}${okunus(l)} kaybetti.`), p.text('#summary').slice(-90)); assert.ok(p.text('#r-charts').includes(` · ${l}${okunus(l)}${/[ıu]$/.test(okunus(l)) ? 'nda' : 'nde'} işlem açılabilir`), p.text('#r-charts'));
   }
 };
 T['ana panel: sermaye grafiğinde kapanan işlemler çizginin üstünde, yeni kuralların başladığı yer işaretli'] = async () => {
@@ -282,7 +283,7 @@ T['laboratuvar: defterler, ayrıntılar, hata ve boş durum'] = async () => {
 for (const name of ['ilk', 'orta', 'son']) for (const width of [412, 1400]) T[`borsa paneli (${name}, ${width}): sekmeler, süzgeçler, sıralama, ayrıntı`] = async () => {
   const { now, state } = read('borsa_' + name), s = evil(state), p = new Page('borsa.html', { now, width, answer: () => s }); await p.pass(1000); clean(p, 'açılış');
   for (const m of [s.markets.us, s.markets.bist]) {
-    await p.click(`.tab[data-mk=${m.id}]`); assert.equal(p.$$('.pc').length, m.positions.length); assert.equal(p.$$('#watch tr.row').length, m.watch.length); assert.equal(p.$$('#news a').length, m.news.length);
+    await p.click(`.tab[data-mk=${m.id}]`); assert.match(p.text('#chsub'), m.curve?.length ? /^\d+ ölçüm · \d+ \p{L}+ 2026 tarihinden beri$/u : /^$/); assert.equal(p.$$('.pc').length, m.positions.length); assert.equal(p.$$('#watch tr.row').length, m.watch.length); assert.equal(p.$$('#news a').length, m.news.length);
     await everything(p, [['hisse kartı', '.pc'], ['süzgeç', '#filt button'], ['tümü', '#filt [data-f=all]'], ['tüm hisseler', '#wmore'], ['başlık', 'th.s'], ['başlık ters', 'th.s']], m.id);
     for (let i = 0; i < m.watch.length; i += 7) { const id = p.$$('#watch tr.row')[i].dataset.s; await p.click(p.$$('#watch tr.row')[i]); assert.equal(p.$$('tr.det').length, 1, id); p.scan(id); }
     for (const x of [-50, 0, 100, 300, 379, 900]) { p.event(p.$('#svg'), 'mousemove', { clientX: x }); p.scan('grafik'); } p.event(p.$('#svg'), 'mouseleave'); clean(p, m.id);
