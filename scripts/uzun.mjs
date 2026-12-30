@@ -4,7 +4,7 @@
 //   node scripts/uzun.mjs <first seed> <how many> [days = 3]        every seed three times: plain · SINIR (limits so low that they bind) · DEPO (servers that forget, storage that fails)
 //   TEST=defter node scripts/uzun.mjs <first seed> <how many> [45]  the option books · TEST=hisse … [130]  the stock panel (always from a Monday)
 // PAR=<processes, at most 4>. Half of the runs start on the last day of a month, so that every turn of a month and a year comes by; the rest on any day of three years.
-// Exit code 1 when a rule was broken; runs in which too little happened to judge anything are only counted. Take seeds you never used (NOTLAR.md, 26 Dec: up to 1100).
+// Exit code 1 when a rule was broken; runs in which too little happened to judge anything are only counted. Take seeds you never used (the next one is in CLAUDE.md).
 import { spawn } from 'node:child_process';
 import { mkdtempSync, mkdirSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
