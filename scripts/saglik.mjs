@@ -21,7 +21,7 @@ const usd = v => `${v < 0 ? '−' : ''}${Math.abs(v).toFixed(2)} $`;
 // Thresholds that need a decision; take a line out when it has been decided (NOTLAR.md, CLAUDE.md "Laboratuvardan ana bota terfi").
 const LOOK = { dc60: 30 };                                                   // the others are decided: past data (Research 99, 101, 102), `genis`, `w20` and `short5` on 30 Dec 2026
 const DATES = [[Date.UTC(2027, 0, 21, 12), 'TCMB kararı: lib/derivs.js TCMB_RATE'], [Date.UTC(2027, 1, 20), 'şimdiki kuralların ilk 55 günü doldu (26 Ara – 19 Şub): sonucu geçmişle karşılaştır (CLAUDE.md, Bekleyen işler)'],
-  [Date.UTC(2027, 5, 1), 'kalabalığın tersi (Araştırma 59), üçüncü dilimler (67, 69), 71c, 30 coinlik liste ve daha küçük sinyal payı (102, eşit oynaklıkta) yeni veriyle yeniden bakılabilir']];
+  [Date.UTC(2027, 5, 1), 'kalabalığın tersi (Araştırma 59), üçüncü dilimler (67, 69), 71c, 30 coinlik liste ve daha küçük sinyal payı (102, eşit oynaklıkta), küçük BTC LONG (111) yeni veriyle yeniden bakılabilir']];
 
 // The newest answer decides what time it is: { kind, name, data, now, src }
 export function open(name, text) {
