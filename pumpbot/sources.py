@@ -86,6 +86,7 @@ class Source:
     def sol_usd(self) -> float | None: return None
     def new_coins(self) -> list: return []
     def coin(self, mint: str) -> dict | None: return None
+    def facts(self, mints: list) -> dict: return {}
     def trades(self, coin: dict) -> list: return []
     def candles(self, coin: dict, sol_usd: float) -> list: return []
     def minutes(self, coin: dict, start: float, end: float) -> list | None: return None
@@ -286,6 +287,23 @@ class LiveSource(Source):
                 'complete': not on_curve, 'socials': min(3, len(info.get('socials') or []) + len(info.get('websites') or [])),
                 'pool': p.get('pairAddress') if not on_curve else None, 'price_usd': _num(p.get('priceUsd')),
                 'src': 'dexscreener'}
+
+    @safe(dict)
+    def facts(self, mints):
+        """Jupiter's page of up to 100 coins in one request: {mint: {dev, launches, grads, top10, dev_pct, holders, buys, sells, buy_usd, sell_usd, traders}}.
+        launches = coins this wallet has made, this one included; grads = how many of them left the curve; top10 and dev_pct = % of the supply; the rest is
+        the last five minutes. None = Jupiter does not say (that is not zero). A coin it does not know is missing."""
+        if not mints:
+            return {}
+        r = self._get('jupiter', f'{JUP}/tokens/v2/search?query={",".join(mints[:100])}', kind='jup-facts', ttl=20)
+
+        def one(t):
+            a, s = t.get('audit') or {}, t.get('stats5m') or {}
+            return t['id'], {'dev': t.get('dev'), 'launches': _num(a.get('devMints')), 'grads': _num(a.get('devMigrations')),
+                             'top10': _num(a.get('topHoldersPercentage')), 'dev_pct': _num(a.get('devBalancePercentage')), 'holders': _num(t.get('holderCount')),
+                             'buys': _num(s.get('numBuys')), 'sells': _num(s.get('numSells')), 'buy_usd': _num(s.get('buyVolume')),
+                             'sell_usd': _num(s.get('sellVolume')), 'traders': _num(s.get('numTraders'))}
+        return {k: v for k, v in self._each('jupiter', one, r) if k in mints}
 
     # --- Tape data
     @safe(list)
