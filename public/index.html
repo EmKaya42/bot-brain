@@ -699,7 +699,7 @@ function renderSummary(s) {
     Sinyallerden <b>${open.length}</b> açık işlem var${open.length ? ', şu anki toplam K/Z <span id="smU"></span>' : ''}.
     ${bp.length ? `Güçlü–zayıf sepetinde <b>${long}</b> coin LONG, <b>${bp.length - long}</b> coin SHORT; sepetin toplam sonucu <span id="smB"></span>.` : ''}
     ${tot ? `Kapanan ${tot} işlemin <b>${s.stats.wins}</b>${ek(s.stats.wins)} kazandı, <b>${s.stats.losses}</b>${ek(s.stats.losses)} kaybetti.` : ''}
-    ${last ? `<br><span style="color:var(--mut)">Son hareket ${when(last.t)}: ${esc(last.coin || '')} ${last.type === 'ENTER' ? 'pozisyon açıldı' : 'pozisyon (kısmen) kapandı'}.</span>` : ''}`;
+    ${last ? `<br><span style="color:var(--mut)">Son hareket ${when(last.t)}: ${esc(last.coin || '')} ${last.type === 'ENTER' ? 'pozisyonu açıldı' : / · kalan %\d+ · /.test(last.msg) ? 'pozisyonunun bir kısmı kapandı' : 'pozisyonu kapandı'}.</span>` : ''}`;
 }
 // every place that shows the account's value is painted here, so that two of them can never differ (up: open positions, bk: the basket's total)
 function paintEquity(eq, up, bk, live) {

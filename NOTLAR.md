@@ -2293,3 +2293,5 @@ Bugüne kadar OKX'in [değişiklik günlüğüne](https://www.okx.com/docs-v5/lo
 - Şart aynı veride gevşetilmeyecek; Haziran 2027'nin yeni günleriyle yeniden bakılabilir.
 
 **Aynı gün, yalnız sayım: coini alıp vadelisini satmak** (fiyattan bağımsız, SHORT'un topladığı fonlama; 13 Ara'da "kurulmadı" denmişti). BTC'de yılda 2020 +17, 2021 +31, 2022 +4, 2023 +8, 2024 +12, 2025 +5, 2026 +3 (%); ETH benzer; OKX'te son bir ayda BTC yılda %2,5, ETH %1,7. Paranın yarısı coinde yarısı teminatta dururken iki ayda ~2 $ eder, giriş ve çıkış masrafı da o kadardır → kurmaya değmez. Fonlama yeniden 2021'deki gibi yılda %20'nin üstüne çıkarsa yeniden bakılır.
+
+**Panelde küçük düzeltme (30 Ara 06:30 UTC):** canlı kayıtla telefon boyutunda bakarken görüldü: kısa özetin "Son hareket" satırı her kapanışa "pozisyon (kısmen) kapandı" diyordu. Artık tamamı kapanan işlemde "LINK pozisyonu kapandı", yarısı satılanda "LINK pozisyonunun bir kısmı kapandı" yazıyor (`sayfa` testinde, eski yazıyla kırmızı).

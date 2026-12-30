@@ -143,8 +143,16 @@ T['ana panel: bugünden eski bir saat, günüyle birlikte yazılır'] = async ()
   s.log = [[older, 'ENTER', 'AAA', 'ilk'], [older + 6e4, 'SCAN', '', 'aynı gün'], [today, 'SCAN', '', 'bugün']].map(([t, type, coin, msg]) => ({ t, type, coin, msg }));
   const p = ana(s, now); await p.pass(1500); assert.notEqual(day(old), day(today));
   assert.deepEqual(p.$$('#posList .pcard').slice(0, 2).map(c => c.textContent.match(/AÇILIŞ\s*(.*?)\s*GRAFİKLER/s)[1]), [`${day(old)} ${time(old).slice(0, 5)}`, time(today)]);
-  assert.ok(p.text('#summary').includes(`Son hareket ${day(older)} ${time(older).slice(0, 5)}: AAA pozisyon açıldı`), p.text('#summary')); assert.equal(p.$('#ag-learn').title, `${day(old)} ${time(old).slice(0, 5)} · ders`);
+  assert.ok(p.text('#summary').includes(`Son hareket ${day(older)} ${time(older).slice(0, 5)}: AAA pozisyonu açıldı`), p.text('#summary')); assert.equal(p.$('#ag-learn').title, `${day(old)} ${time(old).slice(0, 5)} · ders`);
   assert.deepEqual(p.$$('#term .ln').map(l => l.textContent.replace(/\s+/g, ' ').trim()).filter(Boolean).map(l => l.match(/──.*──|ilk|aynı gün|bugün/)[0]), [`── ${day(older)} ──`, 'ilk', 'aynı gün', `── ${day(today)} ──`, 'bugün']); clean(p, 'günler');
+};
+
+T['ana panel: son hareket, bir kısmı kapanan işlemle tamamı kapananı ayırır'] = async () => {
+  const { now, state } = read('ana_dolu'), line = async (type, msg) => { const s = copy(state); s.log = [{ t: now - 60e3, type, coin: 'AAA', msg }]; const p = ana(s, now); await p.pass(500); clean(p, msg); return p.text('#summary').match(/Son hareket [\d:]+: (.*?)\./)?.[1]; };
+  assert.equal(await line('EXIT', "SHORT +1R · pozisyonun %50'si kârla kapatıldı · +$0.97 · kalan %50 · bakiye $1000.97"), 'AAA pozisyonunun bir kısmı kapandı');   // the texts of lib/engine.js, fixed in sahne.mjs
+  assert.equal(await line('EXIT', 'SHORT iz süren stop çalıştı · +1.1R · +$2.15 (toplam) · bakiye $1002.15'), 'AAA pozisyonu kapandı');
+  assert.equal(await line('EXIT', 'SHORT sinyal döndü · 3/4 grafik LONG · -0.5R · -$0.64 · bakiye $952.55'), 'AAA pozisyonu kapandı');
+  assert.equal(await line('ENTER', 'SHORT 4/4'), 'AAA pozisyonu açıldı');
 };
 
 T['ana panel: telefon uyuyup uyanınca eski fiyat "canlı" diye kalmaz'] = async () => {
