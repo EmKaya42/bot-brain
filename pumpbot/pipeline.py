@@ -1,6 +1,7 @@
 """One tick of the bot: Exit (open positions) → Scout → Check + Tape → Brain → Risk → Route.
 
-The state is a plain JSON dict, so it can live anywhere (the panel keeps it in the browser).
+The state is a plain JSON dict, so it can live anywhere (the server keeps it: lib/pumpbot.js). Ticks may be seconds or a quarter of an hour apart: what
+happened to the open positions in between is played back minute by minute (exit.replay).
 """
 import time
 from datetime import datetime, timezone
@@ -16,40 +17,100 @@ def new_state(now: float | None = None) -> dict:
     now = now or time.time()
     return {'v': VERSION, 'start': C.START_USD, 'started': now, 'cash': C.START_USD, 'positions': [], 'closed': [],
             'log': [], 'seen': {}, 'day': {'d': None, 'eq': None}, 'peak': C.START_USD, 'max_dd': 0.0, 'ticks': 0,
-            'last': None, 'next_id': 1}
+            'last': None, 'next_id': 1, 'acc': {'n': 1, 'trades': 0, 'since': now, 'before': 0.0}, 'old': [], 'tot': totals([]), 'curve': []}
 
 
-def _log(st, now, kind, msg):
-    st['log'].append({'t': round(now), 'k': kind, 'msg': msg})
-    del st['log'][:-250]
+def _upgrade(st):
+    """A record written before 30 Dec 2026 (a page that is still open sends one) goes on."""
+    if 'tot' not in st:
+        st['tot'] = totals(st['closed'])
+        st['acc'] = {'n': 1, 'trades': len(st['closed']), 'since': st['started'], 'before': 0.0}
+        st['old'], st['curve'] = [], []
+        st['tot']['pnl'] = round(st['tot']['pnl'] + gap_of(st), 4)      # trades that had already left the list of 300
+    for p in st['positions']:
+        p.setdefault('looked', p.pop('last_check', p['opened']))
+        p.setdefault('pool0', p['coin'].get('pool'))
+
+
+def _log(st, at, kind, msg):
+    st['log'].append({'t': round(at), 'k': kind, 'msg': msg})
 
 
 def mark_value(p: dict) -> float:
     return p['tokens'] * (p.get('last_px') or p['entry']) * (1 - C.PUMP_FEE)
 
 
-def stats(st: dict) -> dict:
-    cl = st['closed']
-    wins = [c for c in cl if c['pnl'] > 0]
-    equity = st['cash'] + sum(mark_value(p) for p in st['positions'])
-    return {'equity': round(equity, 4), 'multiple': round(equity / st['start'], 3), 'pnl': round(equity - st['start'], 4),
-            'trades': len(cl), 'wins': len(wins), 'win_rate': round(len(wins) / len(cl) * 100, 1) if cl else None,
-            'best': max((c['mult'] for c in cl), default=None), 'worst': min((c['mult'] for c in cl), default=None),
-            'avg_mult': round(sum(c['mult'] for c in cl) / len(cl), 3) if cl else None,
-            'max_dd': round(st['max_dd'] * 100, 1), 'open': len(st['positions']),
-            'live': _group([c for c in cl if c.get('live') is not None]),
-            'not_live': _group([c for c in cl if c.get('live') is None]),
-            'groups': {k: _group([c for c in cl if f(c)]) for k, f in GROUPS.items()}}
+# ---- results. Label tests (ideas from the user's videos, and what the brain sees): same decisions, results split by label so the panel can compare them.
+def _band(key, lo, hi):
+    return lambda c: c.get(key) is not None and lo <= c[key] < hi
 
 
-# label tests (ideas from the user's videos): same decisions, results split by label so the panel can compare them
 GROUPS = {
     '📺 canlı yayınlı': lambda c: c.get('live') is not None,
     'yayınsız': lambda c: c.get('live') is None,
-    'eğri <%30': lambda c: c.get('fill') is not None and c['fill'] < 30,
-    'eğri %30–60': lambda c: c.get('fill') is not None and 30 <= c['fill'] < 60,
-    'eğri ≥%60 (mezuniyete yakın)': lambda c: c.get('fill') is not None and c['fill'] >= 60,
+    'eğri <%30': _band('fill', 0, 30),
+    'eğri %30–60': _band('fill', 30, 60),
+    'eğri ≥%60 (mezuniyete yakın)': _band('fill', 60, 1e9),
+    'puan <70': _band('score', 0, 70),
+    'puan 70–80': _band('score', 70, 80),
+    'puan ≥80': _band('score', 80, 1e9),
+    'yaş <5 dk': _band('age', 0, 300),
+    'yaş 5–15 dk': _band('age', 300, 900),
+    'yaş ≥15 dk': _band('age', 900, 1e9),
 }
+
+
+def _add(g: dict, rec: dict):
+    g['n'] += 1
+    g['w'] += rec['pnl'] > 0
+    g['sum'] = round(g['sum'] + rec['mult'], 3)
+
+
+def totals(cl: list) -> dict:
+    """Running totals of closed trades (the list itself keeps only the newest KEEP_CLOSED)."""
+    tot = {'n': 0, 'w': 0, 'sum': 0, 'pnl': 0.0, 'best': None, 'worst': None, 'g': {}}
+    for rec in cl:
+        count(tot, rec)
+    return tot
+
+
+def count(tot: dict, rec: dict):
+    _add(tot, rec)
+    tot['pnl'] = round(tot['pnl'] + rec['pnl'], 4)
+    tot['best'] = rec['mult'] if tot['best'] is None else max(tot['best'], rec['mult'])
+    tot['worst'] = rec['mult'] if tot['worst'] is None else min(tot['worst'], rec['mult'])
+    for k, f in GROUPS.items():
+        if f(rec):
+            _add(tot['g'].setdefault(k, {'n': 0, 'w': 0, 'sum': 0}), rec)
+
+
+def _group(g: dict | None) -> dict:
+    """trades, win rate and average multiple of a slice of closed trades"""
+    g = g or {'n': 0, 'w': 0, 'sum': 0}
+    return {'trades': g['n'], 'win_rate': round(g['w'] / g['n'] * 100, 1) if g['n'] else None, 'avg_mult': round(g['sum'] / g['n'], 3) if g['n'] else None}
+
+
+def equity_of(st: dict) -> float:
+    return st['cash'] + sum(mark_value(p) for p in st['positions'])
+
+
+def gap_of(st: dict) -> float:
+    """0 when the money adds up: what was won and lost must be in the cash and in the open positions"""
+    return st['cash'] - st['start'] + st['acc']['before'] + sum(p['cost'] - p['got'] for p in st['positions']) - st['tot']['pnl']
+
+
+def result_of(st: dict) -> float:
+    """dollars won or lost since the first day: this account, and the ones used up before it"""
+    return equity_of(st) - st['start'] + st['acc']['before']
+
+
+def stats(st: dict) -> dict:
+    tot, equity = st['tot'], equity_of(st)
+    al = _group(tot)
+    return {'equity': round(equity, 4), 'multiple': round(equity / st['start'], 3), 'pnl': round(equity - st['start'], 4),
+            'trades': tot['n'], 'wins': tot['w'], 'win_rate': al['win_rate'], 'best': tot['best'], 'worst': tot['worst'], 'avg_mult': al['avg_mult'],
+            'max_dd': round(st['max_dd'] * 100, 1), 'open': len(st['positions']), 'account': st['acc']['n'], 'total': round(result_of(st), 4), 'gap': round(gap_of(st), 4),
+            'groups': {k: _group(tot['g'].get(k)) for k in GROUPS}}
 
 
 def fill_of(c: dict, sol: float) -> float | None:
@@ -60,70 +121,176 @@ def fill_of(c: dict, sol: float) -> float | None:
     return round(curve.fill_pct(rs), 1) if rs is not None else None
 
 
-def _group(cl: list) -> dict:
-    """trades, win rate and average multiple of a slice of closed trades (livestream label test)"""
-    w = sum(1 for c in cl if c['pnl'] > 0)
-    return {'trades': len(cl), 'win_rate': round(w / len(cl) * 100, 1) if cl else None,
-            'avg_mult': round(sum(c['mult'] for c in cl) / len(cl), 3) if cl else None}
-
-
-def _close(st, p, usd, why, venue, now):
-    p['got'] += usd
-    st['cash'] += usd
+# ---- booking
+def _act(st, p, a, c, ks, sol, src, now):
+    """books one action of the exit rules; True when the position is closed"""
+    at = a.get('t', now)
+    q = p['tokens'] * a['frac'] if a['type'] == 'partial' else p['tokens']
+    r = route.sell(c, q, sol, src, a['px'], ks, p['last_px'])
+    p['got'] += r['usd']
+    st['cash'] += r['usd']
+    if a['type'] == 'partial':
+        p['tokens'] -= q
+        _log(st, at, 'KISMİ', f'{p["symbol"]} · {a["why"]} · {r["venue"]} · ${r["usd"]:.2f} · nakit ${st["cash"]:.2f}')
+        return False
     pnl = p['got'] - p['cost']
-    rec = {'id': p['id'], 'mint': p['mint'], 'symbol': p['symbol'], 'opened': p['opened'], 'closed': round(now),
-           'cost': round(p['cost'], 4), 'got': round(p['got'], 4), 'pnl': round(pnl, 4), 'mult': round(p['got'] / p['cost'], 3),
-           'why': why, 'hold_s': round(now - p['opened']), 'score': p.get('score'), 'live': p.get('live'), 'fill': p.get('fill')}
+    rec = {'id': p['id'], 'mint': p['mint'], 'symbol': p['symbol'], 'opened': p['opened'], 'closed': round(at),
+           'cost': round(p['cost'], 4), 'got': round(p['got'], 4), 'pnl': round(pnl, 4), 'mult': round(p['got'] / p['cost'], 3), 'why': a['why'],
+           'hold_s': round(at - p['opened']), **{k: p.get(k) for k in ('score', 'live', 'fill', 'age', 'mcap', 'risk', 'tape')}}
     st['closed'].insert(0, rec)
-    del st['closed'][300:]
+    count(st['tot'], rec)
+    st['acc']['trades'] += 1
     st['positions'] = [q for q in st['positions'] if q['id'] != p['id']]
-    _log(st, now, 'SAT', f'{p["symbol"]} kapandı · {why} · {venue} · ${usd:.2f} geri · K/Z ${pnl:+.2f} (×{rec["mult"]:.2f}) · nakit ${st["cash"]:.2f}')
+    _log(st, at, 'SAT', f'{p["symbol"]} kapandı · {a["why"]} · {r["venue"]} · ${r["usd"]:.2f} geri · K/Z {"−" if pnl < 0 else "+"}${abs(pnl):.2f} (×{rec["mult"]:.2f}) · nakit ${st["cash"]:.2f}')
+    return True
+
+
+def _new_account(st, now):
+    """Nothing open and too little left for one more trade: the result is written down and the bot goes on with a new START_USD."""
+    a = st['acc']
+    st['old'] = [*st['old'], {'n': a['n'], 'from': round(a['since']), 'to': round(now), 'start': st['start'], 'end': round(st['cash'], 4),
+                              'trades': a['trades']}][-C.KEEP_OLD:]
+    _log(st, now, 'YENİ', f'{a["n"]}. hesabın parası bitti: ${st["start"]:.0f} → ${st["cash"]:.2f} ({a["trades"]} işlem) · {a["n"] + 1}. hesap ${C.START_USD:.0f} ile başladı')
+    st.update(acc={'n': a['n'] + 1, 'trades': 0, 'since': now, 'before': a['before'] + st['cash'] - st['start']},
+              start=C.START_USD, cash=C.START_USD, peak=C.START_USD, max_dd=0.0, day={'d': None, 'eq': None})
+
+
+def _join(parts: list) -> list | None:
+    """The 1-minute candles of the pools of one coin (it left the curve: the later pool goes on where the first ends). None when one did not answer."""
+    if any(ks is None for ks in parts):
+        return None
+    out = {}
+    for ks in parts:
+        for k in ks:
+            o = out.get(k['t'])
+            out[k['t']] = {**k, 'o': o['o'], 'h': max(o['h'], k['h']), 'l': min(o['l'], k['l'])} if o else k
+    return [out[t] for t in sorted(out)]
+
+
+def _enter(st, src, sol, view, now, equity):
+    """new coins: look for them, judge them, buy the best (nothing can be bought: the lists are not asked for)"""
+    view['blocked'] = risk.blocked(st, equity)
+    if view['blocked']:
+        return
+    coins = src.new_coins()
+    cands, drop = scout.scan(coins, now, st['seen'], sol)
+    view['scout'] = {'listed': len(coins), 'passed': len(cands), 'dropped': drop}
+    top = cands[:C.SCOUT_TOP_N]
+    for c in top:
+        st['seen'][c['mint']] = now
+
+    # ---- Check + Tape (+ the coin's fresh reserves when the list came from elsewhere)
+    def study(c):
+        full = src.coin(c['mint']) if c.get('src') != 'pump.fun' else None
+        c2 = {**c, **{k: v for k, v in (full or {}).items() if v is not None}}
+        trs, ks = src.trades(c2), src.candles(c2, sol)
+        if not c2.get('creator'):
+            c2['creator'] = check_mod.guess_creator(c2, trs)
+            c2['creator_guess'] = bool(c2['creator'])
+        return c2, trs, ks, src.creator_coins(c2.get('creator')), src.top_holders(c2['mint'])
+    for c, trs, ks, hist, hold in parallel(study, top):
+        if not trs:      # no trade list (source busy): look again next tick instead of judging blind
+            st['seen'].pop(c['mint'], None)
+            view['cands'].append({'mint': c['mint'], 'symbol': c.get('symbol') or c.get('name') or c['mint'][:6], 'name': c.get('name'),
+                                  'mcap': c.get('mcap_usd'), 'age': round(c['age']), 'tape': None, 'check': None,
+                                  'brain': {'action': 'WAIT', 'score': 0, 'conf': 0, 'gate': 'işlem verisi alınamadı',
+                                            'thoughts': ['Veri: işlem listesi alınamadı, sonraki turda tekrar bakılacak']},
+                                  '_coin': c, '_ks': ks})
+            continue
+        tp = tape_mod.analyze(trs, ks, now, c.get('creator'))
+        ck = check_mod.analyze(c, trs, hist, hold)
+        dec = brain.decide(c, tp, ck)
+        view['cands'].append({'mint': c['mint'], 'symbol': c.get('symbol') or c.get('name') or c['mint'][:6], 'name': c.get('name'),
+                              'mcap': c.get('mcap_usd'), 'age': round(c['age']), 'live': c.get('live'),
+                              'tape': tp, 'check': ck, 'brain': dec,
+                              '_coin': c, '_ks': ks})
+
+    # ---- Risk + Route: best first
+    for v in sorted([v for v in view['cands'] if v['brain']['action'] == 'BUY'], key=lambda v: -v['brain']['score']):
+        eq = stats(st)['equity']
+        why = risk.blocked(st, eq)
+        if why:
+            v['brain']['thoughts'].append(f'Risk: {why}')
+            break
+        usd = risk.size(st, eq, v['brain']['conf'])
+        f = route.buy(v['_coin'], usd, sol, src, v['_ks'])
+        if not f:
+            v['brain']['thoughts'].append('Route: fiyat bulunamadı, işlem yapılmadı')
+            continue
+        c = v['_coin']
+        p = {'id': st['next_id'], 'mint': c['mint'], 'symbol': v['symbol'], 'name': c.get('name'), 'creator': c.get('creator'),
+             'opened': now, 'looked': now, 'entry': f['px'], 'tokens': f['tokens'], 'tokens0': f['tokens'],
+             'cost': usd, 'got': 0.0, 'tp1': False, 'peak': f['px'], 'last_px': route.spot_usd(c, sol, v['_ks']) or f['px'], 'venue': f['venue'],
+             'score': v['brain']['score'], 'conf': v['brain']['conf'], 'thoughts': v['brain']['thoughts'], 'live': c.get('live'),
+             'fill': fill_of(c, sol), 'age': v['age'], 'mcap': round(v['mcap'] or 0), 'risk': v['check']['risk'], 'tape': v['tape']['score'],
+             'pool0': c.get('pool'), 'coin': {k: c.get(k) for k in COIN_KEEP}}
+        st['next_id'] += 1
+        st['cash'] -= usd
+        st['positions'].append(p)
+        _log(st, now, 'AL', f'{p["symbol"]} · ${usd:.2f} · {f["venue"]} (etki %{f["impact"] * 100:.1f}) · '
+                            f'piyasa değeri ${(c.get("mcap_usd") or 0) / 1000:.1f}K · {v["brain"]["thoughts"][-1]}')
 
 
 def tick(st: dict | None, src, now: float | None = None) -> tuple[dict, dict]:
     now = now or time.time()
     if not st or st.get('v') != VERSION:
         st = new_state(now)
+    _upgrade(st)
     st['ticks'] += 1
     view = {'t': round(now), 'scout': {}, 'cands': [], 'blocked': None, 'errors': []}
     sol = src.sol_usd()
     if not sol:
         view['errors'] = ['SOL fiyatı alınamadı'] + list(getattr(src, 'errors', []))[:8]
+        view['again'] = True
         return st, view
     view['sol_usd'] = sol
+    closed_before = st['tot']['n']
 
-    # ---- Exit: manage open positions first
-    def fetch_pos(p):
-        c = src.coin(p['mint'])
-        ref = c or p['coin']                    # the stored coin still finds its trades and tells SOL from USD candles …
-        return c, src.candles(ref, sol), src.trades(ref)
-    for p, (c, ks, trs) in zip(list(st['positions']), parallel(fetch_pos, list(st['positions']))):
+    # ---- Exit: manage open positions first. The minutes nobody watched come before everything else (the free data source answers few requests)
+    def past(p):
+        c, hist = src.coin(p['mint']), None
+        if now - p['looked'] > C.GAP_S:
+            pools = [x for x in dict.fromkeys((p['pool0'], p['coin'].get('pool'), (c or {}).get('pool'))) if x] or [None]
+            hist = _join([src.minutes({**p['coin'], 'pool': x}, p['opened'] - C.TAPE_WINDOW_S, min(now, p['opened'] + C.MAX_HOLD_S + 120)) for x in pools])
+        return c, hist
+    was = list(st['positions'])
+    left = []
+    for p, (c, hist) in zip(was, parallel(past, was)):
         if c:
+            c = {**c, 'pool': c.get('pool') or p['coin'].get('pool')}       # the coin page does not name the pool of the curve
             p['coin'] = {k: c.get(k) for k in COIN_KEEP}
-        else:
-            c = {**p['coin'], **dict.fromkeys(('v_sol', 'v_tok', 'real_sol', 'mcap_usd', 'price_usd'))}   # … but its old reserves are not a price
-        cur = route.spot_usd(c, sol, ks)
+        else:                                   # the stored coin still finds its trades and tells SOL from USD candles, but its old reserves are not a price
+            c = {**p['coin'], **dict.fromkeys(('v_sol', 'v_tok', 'real_sol', 'mcap_usd', 'price_usd'))}
+        if hist and any([_act(st, p, a, c, [], sol, src, now) for a in exit_mod.replay(p, hist, [], [], now)]):
+            continue
+        left.append((p, c, hist))
+
+    def present(x):
+        return src.candles(x[0]['coin'], sol), src.trades(x[0]['coin'])
+    for (p, c, hist), (ks, trs) in zip(left, parallel(present, left)):
+        if now - p['looked'] > C.GAP_S and any([_act(st, p, a, c, ks, sol, src, now) for a in exit_mod.replay(p, hist, ks, trs, now)]):
+            continue
+        cur = route.spot_usd(c, sol, ks) or (hist[-1]['c'] if hist else None)
         if cur:
             p['last_px'] = cur
             p.pop('blind', None)
-        else:                                   # no source knows the price: since when, and for how many checks
+        else:                                   # no source knows the price: since when, and for how many looks
             p['blind'] = {'t': (p.get('blind') or {}).get('t', now), 'n': (p.get('blind') or {}).get('n', 0) + 1}
+        if now - p['looked'] > C.GAP_OK_S and cur:      # minutes no source can tell yet: a stop may lie in them, so wait for them
+            w = p['wait'] = {'t': (p.get('wait') or {}).get('t', now), 'n': (p.get('wait') or {}).get('n', 0) + 1}
+            if w['n'] <= C.WAIT[0] or now - w['t'] < C.WAIT[1]:
+                continue
+        p.pop('wait', None)
         # what came in since the last trade / candle actually read (a source that did not answer moves nothing on)
         new_trs = [t for t in trs if t['t'] and t['t'] >= p.get('last_tr', p['opened'])]
         tp_now = tape_mod.analyze(trs, ks, now) if trs else None
-        for a in exit_mod.evaluate(p, ks, new_trs, tp_now, cur, now):
-            if a['type'] == 'partial':
-                q = p['tokens'] * a['frac']
-                r = route.sell(c, q, sol, src, a['px'], ks, p['last_px'])
-                p['tokens'] -= q; p['got'] += r['usd']; st['cash'] += r['usd']
-                _log(st, now, 'KISMİ', f'{p["symbol"]} · {a["why"]} · {r["venue"]} · ${r["usd"]:.2f} · nakit ${st["cash"]:.2f}')
-            else:
-                r = route.sell(c, p['tokens'], sol, src, a['px'], ks, p['last_px'])
-                _close(st, p, r['usd'], a['why'], r['venue'], now)
-                break
-        if ks:
-            p['last_check'] = now
+        if any([_act(st, p, a, c, ks, sol, src, now) for a in exit_mod.evaluate(p, ks, new_trs, tp_now, cur, now)]):
+            continue
+        if cur:
+            p['looked'] = now
         p['last_tr'] = max([t['t'] for t in trs if t['t']] + [p.get('last_tr', p['opened'])])
+    if not st['positions'] and st['cash'] < C.MIN_STAKE_USD + C.TX_FEE_USD:
+        _new_account(st, now)
 
     # ---- day, equity, drawdown
     s0 = stats(st)
@@ -134,75 +301,30 @@ def tick(st: dict | None, src, now: float | None = None) -> tuple[dict, dict]:
     st['max_dd'] = max(st['max_dd'], (st['peak'] - s0['equity']) / st['peak'])
     st['seen'] = {m: t for m, t in st['seen'].items() if t > now - C.SCOUT_MAX_AGE_S - 600}
 
-    # ---- Scout
-    coins = src.new_coins()
-    cands, drop = scout.scan(coins, now, st['seen'], sol)
-    view['scout'] = {'listed': len(coins), 'passed': len(cands), 'dropped': drop}
-    stop = risk.blocked(st, s0['equity'])
-    view['blocked'] = stop
-    if not stop:
-        top = cands[:C.SCOUT_TOP_N]
-        for c in top:
-            st['seen'][c['mint']] = now
-
-        # ---- Check + Tape (+ the coin's fresh reserves when the list came from elsewhere)
-        def study(c):
-            full = src.coin(c['mint']) if c.get('src') != 'pump.fun' else None
-            c2 = {**c, **{k: v for k, v in (full or {}).items() if v is not None}}
-            trs, ks = src.trades(c2), src.candles(c2, sol)
-            if not c2.get('creator'):
-                c2['creator'] = check_mod.guess_creator(c2, trs)
-                c2['creator_guess'] = bool(c2['creator'])
-            return c2, trs, ks, src.creator_coins(c2.get('creator')), src.top_holders(c2['mint'])
-        for c, trs, ks, hist, hold in parallel(study, top):
-            if not trs:      # no trade list (source busy): look again next tick instead of judging blind
-                st['seen'].pop(c['mint'], None)
-                view['cands'].append({'mint': c['mint'], 'symbol': c.get('symbol') or c.get('name'), 'name': c.get('name'),
-                                      'mcap': c.get('mcap_usd'), 'age': round(c['age']), 'tape': None, 'check': None,
-                                      'brain': {'action': 'WAIT', 'score': 0, 'conf': 0, 'gate': 'işlem verisi alınamadı',
-                                                'thoughts': ['Veri: işlem listesi alınamadı, sonraki turda tekrar bakılacak']},
-                                      '_coin': c, '_ks': ks})
-                continue
-            tp = tape_mod.analyze(trs, ks, now, c.get('creator'))
-            ck = check_mod.analyze(c, trs, hist, hold)
-            dec = brain.decide(c, tp, ck)
-            view['cands'].append({'mint': c['mint'], 'symbol': c.get('symbol') or c.get('name'), 'name': c.get('name'),
-                                  'mcap': c.get('mcap_usd'), 'age': round(c['age']), 'live': c.get('live'),
-                                  'tape': tp, 'check': ck, 'brain': dec,
-                                  '_coin': c, '_ks': ks})
-
-        # ---- Risk + Route: best first
-        for v in sorted([v for v in view['cands'] if v['brain']['action'] == 'BUY'], key=lambda v: -v['brain']['score']):
-            eq = stats(st)['equity']
-            why = risk.blocked(st, eq)
-            if why:
-                v['brain']['thoughts'].append(f'Risk: {why}')
-                break
-            usd = risk.size(st, eq, v['brain']['conf'])
-            f = route.buy(v['_coin'], usd, sol, src, v['_ks'])
-            if not f:
-                v['brain']['thoughts'].append('Route: fiyat bulunamadı, işlem yapılmadı')
-                continue
-            c = v['_coin']
-            p = {'id': st['next_id'], 'mint': c['mint'], 'symbol': v['symbol'], 'name': c.get('name'), 'creator': c.get('creator'),
-                 'opened': now, 'last_check': now, 'entry': f['px'], 'tokens': f['tokens'], 'tokens0': f['tokens'],
-                 'cost': usd, 'got': 0.0, 'tp1': False, 'peak': f['px'], 'last_px': f['px'], 'venue': f['venue'],
-                 'score': v['brain']['score'], 'conf': v['brain']['conf'], 'thoughts': v['brain']['thoughts'], 'live': c.get('live'),
-                 'fill': fill_of(c, sol),
-                 'coin': {k: c.get(k) for k in COIN_KEEP}}
-            st['next_id'] += 1
-            st['cash'] -= usd
-            st['positions'].append(p)
-            _log(st, now, 'AL', f'{p["symbol"]} · ${usd:.2f} · {f["venue"]} (etki %{f["impact"] * 100:.1f}) · '
-                                f'piyasa değeri ${(c.get("mcap_usd") or 0) / 1000:.1f}K · {v["brain"]["thoughts"][-1]}')
+    # ---- Scout → Check + Tape → Brain → Risk → Route. One odd coin must not cost the exits booked above
+    try:
+        _enter(st, src, sol, view, now, s0['equity'])
+    except Exception as e:  # noqa: BLE001
+        view['broke'] = f'{type(e).__name__}: {e}'[:200]
     for v in view['cands']:
         v.pop('_coin', None); v.pop('_ks', None)
 
-    s = stats(st)
-    st['peak'] = max(st['peak'], s['equity'])
-    st['max_dd'] = max(st['max_dd'], (st['peak'] - s['equity']) / st['peak'])
+    # ---- the record: newest first / in the order of the events (a playback books things that happened minutes ago)
+    st['closed'] = sorted(st['closed'], key=lambda r: -r['closed'])[:C.KEEP_CLOSED]
+    st['log'] = sorted(st['log'], key=lambda e: e['t'])[-C.KEEP_LOG:]
+    eq = equity_of(st)
+    st['peak'] = max(st['peak'], eq)
+    st['max_dd'] = max(st['max_dd'], (st['peak'] - eq) / st['peak'])
+    s = view['stats'] = stats(st)
+    cv = st['curve']
+    if not cv or now - cv[-1][0] >= C.CURVE_EVERY_S or st['tot']['n'] != closed_before:
+        cv.append([round(now), round(s['total'], 3)])
+        if len(cv) > C.KEEP_CURVE:
+            del cv[1:C.KEEP_CURVE // 2:2]        # the older half gets coarser, the first point stays
     st['last'] = round(now)
-    view['stats'] = stats(st)
+    # something is missing because a source was busy: worth another look in a moment
+    view['again'] = any(p.get('wait') for p in st['positions']) or \
+        (not risk.blocked(st, s['equity']) and (getattr(src, 'busy', 0) > 0 or any(v['brain']['action'] == 'WAIT' for v in view['cands'])))
     view['sources'] = dict(getattr(src, 'used', {}))
     view['errors'] = list(getattr(src, 'errors', []))[:12]
     return st, view

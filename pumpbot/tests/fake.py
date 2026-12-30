@@ -31,11 +31,18 @@ def buys(now, n, sol=0.5, start=0, users=None, buy=True):
 class FakeSource(Source):
     def __init__(self):
         self.coins, self.trs, self.ks, self.hist, self.holders = {}, {}, {}, {}, {}
+        self.mins, self.asked = {}, []          # 1-minute history by pool or mint (nothing there: no answer), and what was asked for
 
     def sol_usd(self): return SOL
     def new_coins(self): return [dict(c) for c in self.coins.values()]
     def coin(self, mint): return dict(self.coins[mint]) if mint in self.coins else None
     def trades(self, coin): return self.trs.get(coin['mint'], [])
     def candles(self, coin, sol_usd): return self.ks.get(coin['mint'], [])
+
+    def minutes(self, coin, start, end):
+        key = coin.get('pool') or coin['mint']
+        self.asked.append((key, start, end))
+        ks = self.mins.get(key)
+        return None if ks is None else [k for k in ks if start - 60 < k['t'] <= end - 60]
     def creator_coins(self, creator): return self.hist.get(creator, [])
     def top_holders(self, mint): return self.holders.get(mint, [{'address': 'curve', 'amount': 7e8}] + [{'address': f'h{i}', 'amount': 1e7} for i in range(10)])

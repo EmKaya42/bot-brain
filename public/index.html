@@ -20,6 +20,7 @@
   --sans:-apple-system,BlinkMacSystemFont,"SF Pro Text","Inter","Segoe UI",Roboto,Helvetica,Arial,sans-serif;
 }
 *{box-sizing:border-box;margin:0;padding:0}
+[hidden]{display:none!important}
 html,body{height:100%}
 body{background:radial-gradient(1100px 700px at 15% -10%,#1f2a3c 0%,transparent 60%),radial-gradient(900px 600px at 105% 110%,#2a1b33 0%,transparent 60%),#090a0d;
   font-family:var(--sans);color:var(--txt);display:flex;align-items:center;justify-content:center;overflow:hidden;-webkit-font-smoothing:antialiased;font-size:12px}
@@ -337,7 +338,6 @@ tr.whyrow td{white-space:normal;font:500 11px/1.45 var(--sans);color:#cfd5de;bac
 .chbtn{display:block;width:100%;margin-top:8px;padding:8px 10px;border-radius:9px;border:1px solid rgba(90,169,255,.35);background:rgba(90,169,255,.08);color:#cfe3ff;font:700 11.5px var(--sans);cursor:pointer}
 .chbtn:active{background:rgba(90,169,255,.2)}
 .chmodal{position:fixed;inset:0;z-index:100;display:flex;align-items:center;justify-content:center;padding:18px;background:rgba(4,5,8,.72);-webkit-backdrop-filter:blur(6px);backdrop-filter:blur(6px)}
-.chmodal[hidden]{display:none}
 .chbox{width:min(1100px,100%);height:min(700px,100%);display:flex;flex-direction:column;background:#14161b;border:1px solid #2c3039;border-radius:14px;overflow:hidden;box-shadow:0 30px 80px rgba(0,0,0,.6)}
 .chhead{display:flex;align-items:center;gap:8px;padding:10px 12px;border-bottom:1px solid #23272e}
 .chhead b{font:800 17px var(--mono)}
@@ -349,7 +349,6 @@ tr.whyrow td{white-space:normal;font:500 11px/1.45 var(--sans);color:#cfd5de;bac
 .chwrap{position:relative;flex:1;min-height:0;margin:0 6px}
 #chWrap{position:absolute;inset:0}
 .chmsg{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;text-align:center;padding:20px;font:600 12px/1.5 var(--mono);color:var(--mut);background:#0f1115}
-.chmsg[hidden]{display:none}
 .chleg{display:flex;flex-wrap:wrap;gap:6px 14px;padding:8px 12px 10px;font:600 10.5px var(--mono);color:var(--mut)}
 .chleg i{display:inline-block;width:16px;height:3px;border-radius:2px;margin-right:5px;vertical-align:middle}
 .chleg i.e{background:#c7ccd5}.chleg i.s{background:var(--red)}.chleg i.h{background:var(--green)}.chleg .r{margin-left:auto;color:var(--dim)}

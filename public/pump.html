@@ -9,15 +9,16 @@
 <title>Pump.fun bot · bot-brain · sanal işlem</title>
 <style>
 :root{
-  --bg:#090a0d;--panel:#1a1d23;--line:#2a2f38;--txt:#e8eaef;--mut:#8f97a5;--dim:#5f6774;
+  --bg:#090a0d;--panel:#1a1d23;--line:#2a2f38;--txt:#e8eaef;--mut:#8f97a5;--dim:#717a89;
   --green:#3ddc97;--red:#ff5d5d;--yellow:#ffd166;--blue:#338ced;
   --mono:"SF Mono",ui-monospace,Menlo,Consolas,"JetBrains Mono","Roboto Mono",monospace;
   --sans:-apple-system,BlinkMacSystemFont,"SF Pro Text","Inter","Segoe UI",Roboto,Helvetica,Arial,sans-serif;
 }
 *{box-sizing:border-box;margin:0;padding:0}
+[hidden]{display:none!important}
 body{background:radial-gradient(1100px 700px at 15% -10%,#1f2a3c 0%,transparent 60%),var(--bg);background-attachment:fixed;font-family:var(--sans);color:var(--txt);font-size:12.5px;-webkit-font-smoothing:antialiased;min-height:100vh}
 .wrap{max-width:1300px;margin:0 auto;padding:14px}
-.top{display:flex;flex-wrap:wrap;align-items:center;gap:12px;margin-bottom:12px}
+.top{display:flex;flex-wrap:wrap;align-items:center;gap:10px;margin-bottom:12px}
 .brand b{font-size:15px;letter-spacing:1.4px;font-weight:800;display:block}.brand small{color:var(--mut);font-size:11px}
 .spacer{flex:1}
 .btn{white-space:nowrap;font:600 12px var(--sans);color:var(--txt);background:#23272f;border:1px solid #333944;border-radius:8px;padding:7px 12px;text-decoration:none;display:inline-flex;gap:6px;align-items:center;cursor:pointer}
@@ -27,77 +28,74 @@ body{background:radial-gradient(1100px 700px at 15% -10%,#1f2a3c 0%,transparent 
 .ph{display:flex;align-items:center;gap:8px;padding:10px 12px 8px;font:700 10px var(--mono);letter-spacing:1.3px;color:var(--mut);flex-wrap:wrap}
 .ph .sub{font:500 11px var(--sans);letter-spacing:0;color:var(--dim)}
 .note{padding:0 12px 12px;color:var(--mut);line-height:1.55;font-size:12px}
+.note + .note{border-top:1px solid #22262d;padding-top:10px}
+.state{border-color:rgba(61,220,151,.4);padding:12px}
+.state.warn{border-color:rgba(255,209,102,.5)}.state.bad{border-color:rgba(255,93,93,.5)}
+.state .row{display:flex;flex-wrap:wrap;align-items:baseline;gap:4px 12px}
+.state .row b{font:800 14px var(--sans);letter-spacing:.3px;color:var(--green)}.state.warn .row b{color:var(--yellow)}.state.bad .row b{color:var(--red)}
+.state .row span{font:500 11.5px var(--mono);color:var(--mut)}
+.state p{margin-top:6px;color:var(--mut);line-height:1.5;font-size:12px}
+.state p.err{color:var(--yellow);overflow-wrap:anywhere}
+.hero{display:grid;grid-template-columns:1fr 1fr;gap:8px;padding:2px 12px 10px}
+.hero small{display:block;font:700 9.5px var(--mono);letter-spacing:1px;color:var(--mut)}
+.hero b{display:block;font:700 26px var(--mono);letter-spacing:-.5px;margin:3px 0 2px}
+.hero span{font-size:11.5px;color:var(--mut);line-height:1.45;display:block}
+.hero i{font-style:normal}
+svg.eq{display:block;width:100%;height:84px}
+.axis{display:flex;justify-content:space-between;padding:4px 12px 10px;font:500 10.5px var(--mono);color:var(--dim)}
+.cards{display:grid;grid-template-columns:repeat(auto-fit,minmax(104px,1fr));gap:8px;padding:0 12px 12px}
+.card{background:#14171c;border:1px solid var(--line);border-radius:10px;padding:8px 10px}
+.card small{display:block;font:700 9px var(--mono);letter-spacing:.8px;color:var(--mut);margin-bottom:3px}
+.card b{font:700 15px var(--mono)}
 .tw{overflow:auto}
 table{width:100%;border-collapse:collapse}
-th{font:700 9.5px var(--mono);letter-spacing:1px;color:var(--mut);text-align:left;padding:6px 8px;border-bottom:1px solid var(--line);white-space:nowrap}
-td{padding:8px;border-bottom:1px solid #22262d;vertical-align:top}
+th{font:700 9.5px var(--mono);letter-spacing:.8px;color:var(--mut);text-align:left;padding:6px 8px;border-bottom:1px solid var(--line);white-space:nowrap}
+td{padding:8px;border-bottom:1px solid #22262d;vertical-align:top;overflow-wrap:anywhere}
+td small{display:block;color:var(--dim);font-size:10.5px;margin-top:2px}
 td.n,th.n{text-align:right;font-family:var(--mono);white-space:nowrap}
-tr.ctrl td{background:rgba(51,140,237,.06)}
-tr.row{cursor:pointer}tr.row:hover td{background:#1f232a}
-.nm b{display:block;font-size:12.5px}.nm small{color:var(--dim);font-size:11px;line-height:1.4;display:block;max-width:420px}
+td:first-child,th:first-child{padding-left:12px}td:last-child,th:last-child{padding-right:12px}
 .pos{color:var(--green)}.neg{color:var(--red)}.mut{color:var(--mut)}.dim{color:var(--dim)}
-.badge{font:700 9px var(--mono);letter-spacing:.8px;padding:2px 6px;border-radius:999px;border:1px solid #3a3f49;color:var(--mut);margin-left:6px;vertical-align:1px}
-.badge.lead{color:var(--green);border-color:rgba(61,220,151,.4)}
-.det td{background:#16191e;padding:10px 14px}
-.det .cols{display:grid;grid-template-columns:1fr 1fr;gap:16px}
-@media(max-width:760px){.det .cols{grid-template-columns:1fr}.hide-s,.hide-m{display:none}.nm small{max-width:none}}
-.mini{overflow-wrap:anywhere}
-.mini{font:500 11.5px var(--mono);line-height:1.7}
-.log{font:500 11.5px var(--mono);line-height:1.7;padding:0 12px 12px;max-height:360px;overflow:auto}
-.empty{color:var(--dim);padding:14px 12px}
-
-.cards{display:grid;grid-template-columns:repeat(auto-fit,minmax(118px,1fr));gap:8px;padding:0 12px 12px}
-.card{background:#14171c;border:1px solid var(--line);border-radius:10px;padding:9px 10px}
-.card small{display:block;font:700 9px var(--mono);letter-spacing:1px;color:var(--mut);margin-bottom:4px}
-.card b{font:700 16px var(--mono)}
+.mini{overflow-wrap:anywhere;font:500 11.5px var(--mono);line-height:1.7}
+.th{font:500 11.5px var(--sans);line-height:1.55;color:var(--mut)}
+.th div{margin-top:3px}
+.log{font:500 11.5px var(--mono);line-height:1.7;padding:0 12px 12px;max-height:360px;overflow:auto;overflow-wrap:anywhere}
+.empty{color:var(--dim);padding:4px 12px 14px}
+.more{display:block;width:100%;background:none;border:0;color:var(--blue);font:600 12px var(--sans);padding:10px;cursor:pointer}
 .pipe{display:flex;flex-wrap:wrap;gap:6px;padding:0 12px 12px;align-items:stretch}
-.mod{flex:1 1 130px;background:#14171c;border:1px solid var(--line);border-radius:10px;padding:8px 9px;position:relative}
+.mod{flex:1 1 130px;background:#14171c;border:1px solid var(--line);border-radius:10px;padding:8px 9px}
 .mod b{font:800 11px var(--mono);letter-spacing:1.2px;display:block;color:var(--blue)}
 .mod small{color:var(--dim);font-size:10.5px;display:block;margin-bottom:4px}
 .mod span{font:500 11.5px var(--mono);line-height:1.5;display:block;overflow-wrap:anywhere}
-.mod.on{border-color:rgba(61,220,151,.45)}.mod.warn{border-color:rgba(255,209,102,.45)}
-.ctl{display:flex;flex-wrap:wrap;gap:8px;padding:0 12px 12px}
-.btn.go{background:rgba(61,220,151,.12);border-color:rgba(61,220,151,.45);color:var(--green)}
-.btn.stop{background:rgba(255,93,93,.1);border-color:rgba(255,93,93,.45);color:var(--red)}
-.th{font:500 11.5px var(--sans);line-height:1.55;color:var(--mut)}
-.th div{margin-top:3px}
-.err{font:500 11px var(--mono);color:var(--yellow);padding:0 12px 10px;line-height:1.6;overflow-wrap:anywhere}
-svg.eq{display:block;width:100%;height:70px}
+.mod.on{border-color:rgba(61,220,151,.45)}
+details.src{padding:0 12px 12px;color:var(--dim);font-size:11.5px;line-height:1.55;overflow-wrap:anywhere}
+details.src summary{cursor:pointer}
 a.lk{color:var(--txt);text-decoration:none;border-bottom:1px dotted #555}
+em{font-style:normal;white-space:nowrap}
+#closed td:first-child{min-width:92px}#closed td:first-child small{white-space:nowrap}
+@media(max-width:480px){.mod{flex-basis:46%}.wide{display:none}}
 </style>
 </head>
 <body>
 <div class="wrap">
   <div class="top">
-    <div class="brand"><b>PUMP.FUN BOT</b><small>Scout → Check → Tape → Beyin → Risk → Route → Exit · sanal 15 $ ile</small></div>
-    <span class="tag">SANAL</span>
+    <div class="brand"><b>PUMP.FUN BOT</b><small>yeni çıkan meme coinlerde deneme</small></div>
+    <span class="tag">SANAL PARA</span>
     <div class="spacer"></div>
-    <span class="mut mono" id="upd">—</span>
-    <a class="btn" href="/lab.html">⚗ Lab</a>
+    <a class="btn wide" href="/lab.html">⚗ Lab</a>
     <a class="btn" href="/">← Kripto bot</a>
   </div>
 
-  <div class="panel">
-    <div class="ph">KONTROL <span class="sub" id="runinfo">durdu</span></div>
-    <div class="ctl">
-      <button class="btn go" id="run">▶ Başlat</button>
-      <button class="btn" id="once">Bir tur</button>
-      <button class="btn" id="exp">Dışa aktar</button>
-      <button class="btn stop" id="reset">Sıfırla</button>
-    </div>
-    <div class="note">Bot sadece bu sayfa açıkken çalışır: her 20 saniyede bir tur atar ve durumunu bu cihazda saklar. Gerçek emir yoktur; Route alım-satımı pump.fun eğrisinden (mezun coinlerde Jupiter teklifinden) ücretler, ağ ücreti ve gecikme payıyla hesaplar. Cüzdan veya anahtar kullanılmaz. Meme coinlerin çoğu sıfıra gider: buradaki sonuçlar gerçek parayla tekrarlanabilir demek değildir.</div>
-    <div class="err" id="errs"></div>
+  <div class="panel state warn" id="state">
+    <div class="row"><b id="alive">yükleniyor…</b><span id="when"></span></div>
+    <p>Telefon, bilgisayar ve bu sayfa kapalıyken de sunucuda çalışır. Sayfa kapalıyken 15 dakikada bir, açıkken yarım dakikada bir bakar. İki bakış arasında olanları sonradan dakika dakika okur: zarar durdur ve kâr al, o dakikanın fiyatıyla sayılır.</p>
+    <p class="err" id="err" hidden></p>
   </div>
 
   <div class="panel">
     <div class="ph">SONUÇ <span class="sub" id="since"></span></div>
+    <div class="hero" id="hero"></div>
+    <div id="chart" hidden><svg class="eq" id="eq" viewBox="0 0 300 84" preserveAspectRatio="none"></svg><div class="axis" id="axis"></div></div>
     <div class="cards" id="cards"></div>
-    <svg class="eq" id="eq" viewBox="0 0 300 70" preserveAspectRatio="none"></svg>
-  </div>
-
-  <div class="panel">
-    <div class="ph">BORU HATTI <span class="sub">son turda her modül ne yaptı</span></div>
-    <div class="pipe" id="pipe"></div>
   </div>
 
   <div class="panel">
@@ -106,130 +104,177 @@ a.lk{color:var(--txt);text-decoration:none;border-bottom:1px dotted #555}
   </div>
 
   <div class="panel">
-    <div class="ph">SON TURDA İNCELENEN COINLER <span class="sub">Check + Tape + Beyin kararı</span></div>
+    <div class="ph">KAPANAN İŞLEMLER <span class="sub" id="closedN"></span></div>
+    <div class="tw" id="closed"></div>
+    <button class="more" id="more" hidden></button>
+  </div>
+
+  <div class="panel" id="oldP" hidden>
+    <div class="ph">BİTEN HESAPLAR <span class="sub">15 $ bitince bot yeni bir 15 $ ile sürer</span></div>
+    <div class="tw" id="old"></div>
+  </div>
+
+  <div class="panel">
+    <div class="ph">BORU HATTI <span class="sub">son bakışta her modül ne yaptı</span></div>
+    <div class="pipe" id="pipe"></div>
+    <details class="src"><summary id="srcN">veri kaynakları</summary><div id="src"></div></details>
+  </div>
+
+  <div class="panel">
+    <div class="ph">SON BAKIŞTA İNCELENEN COINLER</div>
     <div id="cands"></div>
   </div>
 
   <div class="panel">
-    <div class="ph">KAPANAN İŞLEMLER</div>
-    <div class="tw" id="closed"></div>
+    <div class="ph">HANGİ COINLER DAHA İYİ GİTTİ <span class="sub">kapanan bütün işlemler, coinin alındığı andaki haline göre</span></div>
+    <div class="tw" id="groups"></div>
   </div>
 
   <div class="panel">
     <div class="ph">KAYIT</div>
     <div class="log" id="log"></div>
   </div>
+
+  <div class="panel">
+    <div class="ph">BİLGİ</div>
+    <div class="note">Gerçek emir yoktur, cüzdan ya da anahtar kullanılmaz. Alım satım pump.fun eğrisinden, eğriden çıkan coinlerde Jupiter teklifinden; ücret, ağ ücreti ve gecikme payı düşülerek hesaplanır. Meme coinlerin çoğu sıfıra gider: buradaki sonuç gerçek parayla tekrarlanabilir demek değildir. 15 $ biterse bot yeni bir 15 $ ile sürer; "ilk günden beri" sonucu biten hesapları da sayar.</div>
+    <div class="note" id="mine" hidden></div>
+    <div class="note"><button class="btn" id="exp">Kaydı indir</button></div>
+  </div>
 </div>
 <script>
-const KEY = 'pumpbot:v1', HKEY = 'pumpbot:eq', VKEY = 'pumpbot:view', EVERY = 20000;
+// The bot lives on the server (lib/pumpbot.js). This page shows its record and, while somebody looks at it, asks for a look every half minute.
+const EVERY = 30e3, CALM = 5 * 60e3, IDLE = 12 * 3600e3, FIRST = 12;
 const $ = id => document.getElementById(id);
 const esc = s => String(s ?? '').replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
-const usd = (x, d = 2) => x == null ? '—' : (x < 0 ? '−$' : '$') + Math.abs(x).toFixed(d);
-const cls = x => x > 0 ? 'pos' : x < 0 ? 'neg' : '';
-const pct = x => x == null ? '—' : (x >= 0 ? '+' : '−') + Math.abs(x * 100).toFixed(0) + '%';
-const hm = t => t ? new Date(t * 1000).toLocaleTimeString('tr-TR', { hour: '2-digit', minute: '2-digit', second: '2-digit' }) : '—';
-const dur = s => s < 90 ? Math.round(s) + ' sn' : s < 5400 ? Math.round(s / 60) + ' dk' : (s / 3600).toFixed(1) + ' sa';
+const say = s => esc(s).replace(/[−+]%[\d.,]+/g, '<em>$&</em>');                      // a sign stays on the line of its number
+const cut = (x, d) => { const r = +(+x).toFixed(d); return r === 0 ? 0 : r; };      // −0.001 $ is 0.00 $, without a sign
+const usd = x => x == null ? '—' : (cut(x, 2) < 0 ? '−$' : '$') + Math.abs(x).toFixed(2);
+const gain = x => x == null ? '—' : (cut(x, 2) > 0 ? '+' : '') + usd(x);
+const pct = x => x == null ? '—' : (cut(x * 100, 0) > 0 ? '+' : cut(x * 100, 0) < 0 ? '−' : '') + '%' + Math.abs(x * 100).toFixed(0);
+const mul = x => x == null ? '—' : '×' + x.toFixed(2);
+const cls = (x, d = 2) => x == null ? '' : cut(x, d) > 0 ? 'pos' : cut(x, d) < 0 ? 'neg' : '';
 const k$ = x => x == null ? '—' : '$' + (x / 1000).toFixed(1) + 'K';
-let state = JSON.parse(localStorage.getItem(KEY) || 'null'), view = JSON.parse(localStorage.getItem(VKEY) || 'null');
-let hist = JSON.parse(localStorage.getItem(HKEY) || '[]'), running = false, busy = false, timer = null, resets = 0;
-// The turns use the same free monthly allowance the main bot lives on (4 processor hours, one turn ~0.1 s), and a plan used up stops everything for 30 days.
-// So a page forgotten in a tab stops after 12 hours without a touch, and a month has 20,000 turns (four and a half days without a pause).
-const IDLE = 12 * 3600e3, MOST = 20000, UKEY = 'pumpbot:ay'; let touched = Date.now(), rest = '';
-const turn = () => { const m = new Date().toISOString().slice(0, 7), u = JSON.parse(localStorage.getItem(UKEY) || '{}'), n = (u.m === m ? u.n : 0) + 1; localStorage.setItem(UKEY, JSON.stringify({ m, n })); return n; };
-for (const e of ['pointerdown', 'keydown']) document.addEventListener(e, () => { touched = Date.now(); }, { passive: true });
+const dur = s => s < 90 ? Math.max(0, Math.round(s)) + ' sn' : s < 5400 ? Math.round(s / 60) + ' dk' : s < 48 * 3600 ? (s / 3600).toFixed(1) + ' sa' : Math.round(s / 86400) + ' gün';
+const day = t => new Date(t * 1000).toLocaleDateString('tr-TR', { day: 'numeric', month: 'short' });
+const hm = (t, sec) => new Date(t * 1000).toLocaleTimeString('tr-TR', { hour: '2-digit', minute: '2-digit', ...(sec ? { second: '2-digit' } : {}) });
+const at = t => (day(t) === day(now()) ? '' : day(t) + ' ') + hm(t);
+const saved = k => { try { return JSON.parse(localStorage.getItem(k) || 'null'); } catch { return null; } };
 
-async function step() {
-  if (busy) return; clearTimeout(timer);
-  if (running && Date.now() - touched > IDLE) rest = '12 saattir dokunulmadı, durdu'; else if (turn() > MOST) rest = 'bu ayın ücretsiz payı bitti, ay başında yeniden çalışır'; else rest = '';
-  if (rest) { running = false; render(); return; }
-  busy = true; $('runinfo').textContent = 'tur çalışıyor…';
-  const life = resets;   // a reset while this turn is on its way: its answer belongs to the old account
+let D = null, off = 0, err = '', busy = false, timer = null, all = false, touched = Date.now(), asked = 0;
+const now = () => (Date.now() + off) / 1000;                                         // the server's clock: the phone's own may be wrong
+const full = () => !!D && D.page.n >= D.page.most;                                   // the page's share of the month is used up
+const calm = () => Date.now() - touched > IDLE || full();                            // a page forgotten in a tab must not use the share up
+for (const e of ['pointerdown', 'keydown']) document.addEventListener(e, () => { const was = calm(); touched = Date.now(); if (was && !calm()) ask(); }, { passive: true });
+
+async function ask(look) {
+  if (busy) return; busy = true; clearTimeout(timer); asked = Date.now(); clock();
   try {
-    const r = await fetch('/api/pump', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ state }), signal: AbortSignal.timeout?.(70e3) });
-    const d = await r.json().catch(() => ({}));
-    if (life === resets) {
-      if (!r.ok || d.error || !d.view) throw new Error(d.error || 'HTTP ' + r.status);
-      if (d.state) { state = d.state; localStorage.setItem(KEY, JSON.stringify(state)); }
-      if (d.view.stats) { hist.push([d.view.t, d.view.stats.equity]); hist = hist.slice(-600); localStorage.setItem(HKEY, JSON.stringify(hist)); }
-      view = { ...d.view, stats: d.view.stats || view?.stats }; localStorage.setItem(VKEY, JSON.stringify(view));   // a turn that failed has no results: keep the last ones
-    }
-  } catch (e) { if (life === resets) view = { ...(view || {}), errors: ['bağlantı hatası: ' + (e.name === 'TimeoutError' ? 'sunucu cevap vermedi' : e.message)] }; }
+    const r = await fetch('/api/pumpbot' + (look ? '?tur=1' : ''), { cache: 'no-store', signal: AbortSignal.timeout?.(70e3) }), d = await r.json().catch(() => null);
+    if (!r.ok || d?.error || !d?.page) throw new Error(d?.error || 'HTTP ' + r.status);
+    if (!D || (d.t || 0) >= (D.t || 0)) D = d;                                       // an answer the network had kept for a moment is not newer than ours
+    off = d.now + 1000 * (r.headers.get('age') || 0) - Date.now(); err = '';
+  } catch (e) { err = e.name === 'TimeoutError' ? 'sunucu cevap vermedi' : e.message; }
   busy = false; render();
-  if (running) timer = setTimeout(step, EVERY);
+  if (document.hidden) return;                                                       // nobody is looking: the bot goes on without us
+  if (!look && !calm() && !err && now() * 1000 - (D.t || 0) > 25e3) return ask(true); // the record is on the screen at once, a fresh look follows
+  later();
 }
+function later() { clearTimeout(timer); timer = setTimeout(() => ask(!calm()), calm() ? CALM : EVERY); }
+document.addEventListener('visibilitychange', () => { if (document.hidden) return clearTimeout(timer); touched = Date.now(); if (Date.now() - asked > 5000) ask(); else later(); });
+
+// is it running, and when did it look?
+function clock() {
+  const t = D?.view?.t, age = t ? now() - t : 0;
+  const late = t && D.now / 1000 - t > 40 * 60, lost = err && (!D || now() - D.now / 1000 > 120);      // late: when the server answered; a page that slept has only an old answer
+  $('state').className = 'panel state' + (late ? ' bad' : !t || err || D.fail ? ' warn' : '');
+  $('alive').textContent = lost ? 'sunucuya ulaşılamıyor' : !D ? 'yükleniyor…' : !t ? 'ilk bakış bekleniyor' : late ? `● ${dur(age)} bakamadı` : '● 7/24 çalışıyor';
+  $('when').textContent = [t && `son bakış ${age > 3600 ? at(t) : hm(t, true)} · ${dur(age)} önce`, busy && D && 'bakıyor…'].filter(Boolean).join(' · ');
+}
+
+const coin = c => `<a class="lk" href="https://pump.fun/coin/${encodeURIComponent(c.mint)}" target="_blank" rel="noopener">${esc(c.symbol)}</a>`;
+const lines = l => `<div class="th">${(l || []).map(t => `<div>${say(t)}</div>`).join('')}</div>`;
 
 function render() {
-  $('runinfo').textContent = running ? `çalışıyor · her ${EVERY / 1000} sn` : rest || 'durdu';
-  $('run').textContent = running ? '■ Durdur' : '▶ Başlat'; $('run').className = 'btn ' + (running ? 'stop' : 'go');
-  $('upd').textContent = view?.t ? `son tur ${hm(view.t)}${view.ms ? ' · ' + (view.ms / 1000).toFixed(1) + ' sn' : ''}${view.sol_usd ? ' · SOL $' + view.sol_usd.toFixed(2) : ''}` : '—';
-  $('errs').innerHTML = (view?.errors || []).length ? 'Veri sorunları: ' + view.errors.map(esc).join(' · ') : '';
-  const st = state, s = view?.stats;
-  $('since').textContent = st ? `başlangıç ${new Date(st.started * 1000).toLocaleString('tr-TR')} · ${st.ticks} tur` : 'henüz başlamadı';
-  const cards = st ? [
-    ['NAKİT', usd(st.cash)], ['ÖZSERMAYE', s ? usd(s.equity) : usd(st.cash)], ['TOPLAM ÇARPAN', s ? '×' + s.multiple.toFixed(2) : '×1.00', s ? cls(s.multiple - 1) : ''],
-    ['K/Z', s ? usd(s.pnl) : '$0.00', s ? cls(s.pnl) : ''], ['KAZANMA ORANI', s?.win_rate == null ? '—' : '%' + s.win_rate.toFixed(0)],
-    ['İŞLEM', s ? `${s.trades} (${s.wins} kâr)` : '0'], ['EN İYİ', s?.best == null ? '—' : '×' + s.best.toFixed(2), s?.best == null ? '' : cls(s.best - 1)],
-    ['EN KÖTÜ', s?.worst == null ? '—' : '×' + s.worst.toFixed(2), s?.worst == null ? '' : cls(s.worst - 1)], ['MAKS. DÜŞÜŞ', s ? '%' + s.max_dd : '—'],
-    // label tests (ideas from the user's videos): win rate and average multiple per label
-    ...Object.entries(s?.groups || {}).map(([k, g]) => [k.toLocaleUpperCase('tr'), g.trades ? `${g.trades} işlem · %${g.win_rate.toFixed(0)} · ×${g.avg_mult.toFixed(2)}` : '—', g.trades ? cls(g.avg_mult - 1) : ''])] : [['NAKİT', '$15.00']];
-  $('cards').innerHTML = cards.map(([a, b, c]) => `<div class="card"><small>${a}</small><b class="${c || ''}">${b}</b></div>`).join('');
-  drawEq();
+  clock();
+  const st = D?.st, v = D?.view || {}, s = v.stats, notes = [];
+  if (err) notes.push(`Bağlantı hatası: ${err}. Birazdan yeniden denenecek.`);
+  if (D?.fail) notes.push(`Son ${D.fail.n > 1 ? D.fail.n + ' bakış' : 'bakış'} yapılamadı (${D.fail.why}). Hesap olduğu gibi duruyor, sonraki bakış kaldığı yerden sürer.`);
+  if (v.errors?.some(e => String(e).startsWith('SOL fiyatı'))) notes.push('SOL fiyatı alınamadı, sonraki bakışta yeniden denenecek.');
+  if (v.broke) notes.push(`Yeni coinler değerlendirilemedi (${v.broke}); açık pozisyonlar etkilenmedi.`);
+  if (full()) notes.push('Sayfanın bu ayki payı doldu: ay başına kadar sayfa açıkken de 15 dakikada bir bakılır.');
+  $('err').hidden = !notes.length; $('err').textContent = notes.join(' ');
+  if (!st) return;
 
-  const v = view || {}, sc = v.scout || {}, cs = v.cands || [];
-  const nBuy = cs.filter(c => c.brain.action === 'BUY').length, nRej = cs.filter(c => c.check && !c.check.ok).length, nTape = cs.filter(c => c.tape?.ok).length;
-  const lastAl = st?.log?.filter(e => e.k === 'AL').slice(-1)[0], lastSat = st?.log?.filter(e => e.k === 'SAT' || e.k === 'KISMİ').slice(-1)[0];
-  const drops = Object.entries(sc.dropped || {}).sort((a, b) => b[1] - a[1]).slice(0, 3).map(([k, n]) => `${n} ${k}`).join(', ');
-  const mods = [
-    ['SCOUT', 'yeni coinleri tarar', sc.listed != null ? `${sc.listed} coin listelendi → ${sc.passed} filtreyi geçti${drops ? ` (${drops})` : ''}` : '—', sc.passed],
-    ['CHECK', 'geliştirici + arz', cs.length ? `${cs.length} incelendi · ${nRej} riskli` : '—', cs.length],
-    ['TAPE', 'alım baskısı', cs.length ? `${nTape}/${cs.length} coinde güçlü alım` : '—', nTape],
-    ['BEYİN', 'puanlar, karar verir', cs.length ? `${nBuy} AL · ${cs.length - nBuy} PAS` : '—', nBuy],
-    ['RISK', 'büyüklük + limitler', v.blocked ? v.blocked : `serbest · işlem başı %12–18`, !v.blocked],
-    ['ROUTE', 'sanal alım-satım', lastAl ? `${hm(lastAl.t)} ${esc(lastAl.msg.split(' · ').slice(0, 3).join(' · '))}` : 'henüz işlem yok', !!lastAl],
-    ['EXIT', 'stop + kâr al', `${st?.positions?.length || 0} açık${lastSat ? ` · son: ${esc(lastSat.msg.split(' · ').slice(0, 2).join(' · '))}` : ''}`, (st?.positions?.length || 0) > 0]];
-  $('pipe').innerHTML = mods.map(([n, d, t, on]) => `<div class="mod ${on ? 'on' : ''}"><b>${n}</b><small>${d}</small><span>${t}</span></div>`).join('');
+  $('since').textContent = `başladı: ${day(st.started)} ${hm(st.started)} · ${st.ticks} bakış`;
+  const eq = s ? s.equity : st.cash, total = s ? s.total : 0, n = s?.trades || 0;
+  $('hero').innerHTML = `<div><small>HESAP</small><b>${usd(eq)}</b><span>${st.acc.n}. hesap · ${usd(st.start)} ile başladı</span><span><i class="${cls(eq / st.start - 1)}">${mul(eq / st.start)}</i>${s ? ` · en büyük düşüş %${s.max_dd.toFixed(0)}` : ''}</span></div>
+    <div><small>İLK GÜNDEN BERİ</small><b class="${cls(total)}">${gain(total)}</b><span>${n ? `${n} kapanan işlem · ${s.wins} kârlı` : 'henüz kapanan işlem yok'}</span>${st.old.length ? '<span>biten hesaplar dahil</span>' : ''}</div>`;
+  drawEq(st, v.t, total);
+  $('cards').innerHTML = [['NAKİT', usd(st.cash)], ['AÇIK', `${st.positions.length} / 3`], ['KAZANMA', s?.win_rate == null ? '—' : '%' + s.win_rate.toFixed(0)],
+    ['ORT. ÇARPAN', mul(s?.avg_mult), s?.avg_mult && cls(s.avg_mult - 1)], ['EN İYİ', mul(s?.best), s?.best != null && cls(s.best - 1)], ['EN KÖTÜ', mul(s?.worst), s?.worst != null && cls(s.worst - 1)]].map(([a, b, c]) => `<div class="card"><small>${a}</small><b class="${c || ''}">${b}</b></div>`).join('');
 
-  const P = st?.positions || [];
-  $('open').innerHTML = P.length ? P.map(p => {
-    const r = p.last_px / p.entry - 1, age = (view?.t || Date.now() / 1000) - p.opened;
-    return `<div class="note mini"><b><a class="lk" href="https://pump.fun/coin/${esc(p.mint)}" target="_blank" rel="noopener">${esc(p.symbol)}</a></b> · ${usd(p.cost)} yatırıldı · <span class="${cls(r)}">${pct(r)}</span> · zirve ${pct(p.peak / p.entry - 1)}${p.tp1 ? ' · yarısı kârla satıldı' : ''}${p.blind ? ` · <span class="neg">${dur((view?.t || Date.now() / 1000) - p.blind.t)} fiyat verisi yok</span>` : ''} · ${dur(age)} · ${esc(p.venue)}
-      <div class="th">${(p.thoughts || []).map(t => `<div>${esc(t)}</div>`).join('')}</div></div>`;
+  $('open').innerHTML = st.positions.length ? st.positions.map(p => {
+    const r = p.last_px / p.entry - 1;
+    return `<div class="note mini"><b>${coin(p)}</b> · ${usd(p.cost)} yatırıldı · <span class="${cls(r)}">${pct(r)}</span> · zirve ${pct(p.peak / p.entry - 1)}${p.tp1 ? ' · yarısı kârla satıldı' : ''} · ${dur(now() - p.opened)}${p.blind ? ` · <span class="neg">${dur(now() - p.blind.t)} fiyat verisi yok</span>` : p.wait ? ' · dakikalık fiyatlar bekleniyor' : ''} · ${esc(p.venue)}${lines(p.thoughts)}</div>`;
   }).join('') : '<div class="empty">açık pozisyon yok</div>';
 
-  $('cands').innerHTML = cs.length ? cs.map(c => `<div class="note mini"><b><a class="lk" href="https://pump.fun/coin/${esc(c.mint)}" target="_blank" rel="noopener">${esc(c.symbol)}</a></b> · ${k$(c.mcap)} · ${dur(c.age)}${c.live != null ? ` · 📺 canlı yayın (${c.live} izleyici)` : ''} · ${c.tape ? `tape ${c.tape.score} · risk ${c.check.risk}/100` : 'veri bekleniyor'} ·
-      <b class="${c.brain.action === 'BUY' ? 'pos' : 'mut'}">${c.brain.action === 'BUY' ? 'AL' : c.brain.action === 'WAIT' ? 'BEKLE' : 'PAS'}</b>
-      <div class="th">${c.brain.thoughts.map(t => `<div>${esc(t)}</div>`).join('')}</div></div>`).join('')
-    : `<div class="empty">${v.blocked ? 'yeni giriş kapalı: ' + esc(v.blocked) : 'bu turda incelenecek yeni coin yok'}</div>`;
-
-  const C = st?.closed || [];
-  $('closed').innerHTML = C.length ? `<table><tr><th>COIN</th><th class="n">GİRİŞ</th><th class="n">ÇARPAN</th><th class="n">K/Z</th><th>NEDEN</th><th class="n hide-s">SÜRE</th></tr>${C.slice(0, 60).map(c =>
-      `<tr><td>${esc(c.symbol)}</td><td class="n">${usd(c.cost)}</td><td class="n ${cls(c.mult - 1)}">×${c.mult.toFixed(2)}</td><td class="n ${cls(c.pnl)}">${usd(c.pnl)}</td><td class="mut">${esc(c.why)}</td><td class="n hide-s">${dur(c.hold_s)}</td></tr>`).join('')}</table>`
+  const C = st.closed;
+  $('closedN').textContent = n ? (n > C.length ? `toplam ${n}, son ${C.length} tanesi` : `${n} işlem`) : '';
+  $('closed').innerHTML = C.length ? `<table><tr><th>COIN</th><th class="n">YATAN</th><th class="n">ÇARPAN</th><th class="n">K/Z</th><th>NEDEN</th></tr>${(all ? C : C.slice(0, FIRST)).map(c =>
+      `<tr><td>${coin(c)}<small>${at(c.closed)}</small></td><td class="n">${usd(c.cost)}</td><td class="n ${cls(c.mult - 1)}">${mul(c.mult)}</td><td class="n ${cls(c.pnl)}">${gain(c.pnl)}</td><td class="mut">${say(c.why)}<small>${dur(c.hold_s)} tutuldu</small></td></tr>`).join('')}</table>`
     : '<div class="empty">henüz kapanan işlem yok</div>';
-  $('log').innerHTML = (st?.log || []).slice().reverse().slice(0, 120).map(e => `<div><span class="dim">${hm(e.t)}</span> <b class="${e.k === 'AL' ? 'pos' : e.k === 'SAT' ? '' : 'mut'}">${e.k}</b> ${esc(e.msg)}</div>`).join('') || '<div class="empty">kayıt yok</div>';
+  $('more').hidden = C.length <= FIRST; $('more').textContent = all ? 'kısalt' : `hepsini göster (${C.length})`;
+
+  $('oldP').hidden = !st.old.length;
+  $('old').innerHTML = `<table><tr><th>HESAP</th><th>TARİH</th><th class="n">İŞLEM</th><th class="n">SONUÇ</th></tr>${st.old.slice().reverse().map(o => `<tr><td>${o.n}. hesap</td><td class="mut">${day(o.from)} – ${day(o.to)}</td><td class="n">${o.trades}</td><td class="n neg">${usd(o.start)} → ${usd(o.end)}</td></tr>`).join('')}</table>`;
+
+  const sc = v.scout || {}, cs = v.cands || [], count = f => cs.filter(f).length, buys = count(c => c.brain.action === 'BUY'), last = (...k) => st.log.filter(e => k.includes(e.k)).at(-1), short = (e, m) => `${at(e.t)} ${say(e.msg.split(' · ').slice(0, m).join(' · '))}`;
+  const drops = Object.entries(sc.dropped || {}).sort((a, b) => b[1] - a[1]).slice(0, 3).map(([k, x]) => `${x} ${esc(k)}`).join(', '), b = last('AL'), e = last('SAT', 'KISMİ');
+  $('pipe').innerHTML = [
+    ['SCOUT', 'yeni coinleri tarar', sc.listed != null ? `${sc.listed} coin → ${sc.passed} filtreyi geçti${drops ? ` (${drops})` : ''}` : '—', sc.passed],
+    ['CHECK', 'geliştirici + arz', cs.length ? `${cs.length} incelendi · ${count(c => c.check && !c.check.ok)} riskli` : '—', cs.length],
+    ['TAPE', 'alım baskısı', cs.length ? `${count(c => c.tape?.ok)}/${cs.length} coinde güçlü alım` : '—', count(c => c.tape?.ok)],
+    ['BEYİN', 'puanlar, karar verir', cs.length ? `${buys} AL · ${cs.length - buys} PAS` : '—', buys],
+    ['RISK', 'büyüklük + limitler', v.blocked ? esc(v.blocked) : 'serbest · işlem başı hesabın %12–18\'i', !v.blocked],
+    ['ROUTE', 'sanal alım satım', b ? short(b, 3) : 'henüz işlem yok', !!b],
+    ['EXIT', 'stop + kâr al', `${st.positions.length} açık${e ? ` · son: ${short(e, 2)}` : ''}`, st.positions.length]].map(([a, d, t, on]) => `<div class="mod ${on ? 'on' : ''}"><b>${a}</b><small>${d}</small><span>${t}</span></div>`).join('');
+  const src = Object.entries(v.sources || {}), miss = v.errors || [];
+  $('srcN').textContent = `veri kaynakları: ${src.reduce((a, [, x]) => a + x, 0)} cevap${miss.length ? `, ${miss.length} istek cevapsız` : ''}`;
+  $('src').innerHTML = `<div>cevap veren: ${src.map(([k, x]) => `${esc(k)} ${x}`).join(' · ') || '—'}</div>${miss.length ? `<div>cevapsız: ${miss.map(esc).join(' · ')}</div>` : ''}${v.sol_usd ? `<div>SOL $${v.sol_usd.toFixed(2)}${v.ms ? ` · bakış ${(v.ms / 1000).toFixed(1)} sn sürdü` : ''}</div>` : ''}`;
+
+  $('cands').innerHTML = cs.length ? cs.map(c => `<div class="note mini"><b>${coin(c)}</b> · ${k$(c.mcap)} · ${dur(c.age)} önce çıktı${c.live != null ? ` · 📺 canlı yayın (${c.live} izleyici)` : ''} · ${c.tape ? `alım baskısı ${c.tape.score} · risk ${c.check.risk}/100` : 'veri bekleniyor'} ·
+      <b class="${c.brain.action === 'BUY' ? 'pos' : 'mut'}">${c.brain.action === 'BUY' ? 'AL' : c.brain.action === 'WAIT' ? 'BEKLE' : 'PAS'}</b>${lines(c.brain.thoughts)}</div>`).join('')
+    : `<div class="empty">${v.blocked ? 'yeni alım kapalı: ' + esc(v.blocked) : 'bu bakışta incelenecek yeni coin yok'}</div>`;
+
+  $('groups').innerHTML = `<table><tr><th>COIN</th><th class="n">İŞLEM</th><th class="n">KAZANMA</th><th class="n">ORT. ÇARPAN</th></tr>${Object.entries(s?.groups || {}).map(([k, g]) =>
+    `<tr><td>${esc(k)}</td><td class="n">${g.trades}</td><td class="n">${g.trades ? '%' + g.win_rate.toFixed(0) : '—'}</td><td class="n ${g.trades ? cls(g.avg_mult - 1) : ''}">${mul(g.avg_mult)}</td></tr>`).join('')}</table>`;
+  $('log').innerHTML = st.log.slice().reverse().map(x => `<div><span class="dim">${at(x.t)}</span> <b class="${x.k === 'AL' ? 'pos' : x.k === 'YENİ' ? 'neg' : x.k === 'SAT' ? '' : 'mut'}">${esc(x.k)}</b> ${say(x.msg)}</div>`).join('') || '<div class="empty">kayıt yok</div>';
 }
 
-function drawEq() {
-  const h = hist.filter(x => x[1] != null);
-  if (h.length < 2) { $('eq').innerHTML = ''; return; }
-  const ys = h.map(x => x[1]), lo = Math.min(...ys, 15), hi = Math.max(...ys, 15), sp = hi - lo || 1;
-  const pts = h.map((x, i) => `${(i / (h.length - 1) * 300).toFixed(1)},${(66 - (x[1] - lo) / sp * 62).toFixed(1)}`).join(' ');
-  const base = (66 - (15 - lo) / sp * 62).toFixed(1), last = ys[ys.length - 1];
-  $('eq').innerHTML = `<line x1="0" x2="300" y1="${base}" y2="${base}" stroke="#3a3f49" stroke-dasharray="3 3" vector-effect="non-scaling-stroke"/>
-    <polyline fill="none" stroke="${last >= 15 ? '#3ddc97' : '#ff5d5d'}" stroke-width="1.6" vector-effect="non-scaling-stroke" points="${pts}"/>`;
+// dollars won or lost since the first day, used-up accounts included
+function drawEq(st, t, total) {
+  const h = [...st.curve]; if (t && (!h.length || t > h.at(-1)[0])) h.push([t, total]);
+  $('chart').hidden = h.length < 2 || h.at(-1)[0] <= h[0][0]; if ($('chart').hidden) return;
+  const ys = h.map(x => x[1]), lo = Math.min(...ys, 0), hi = Math.max(...ys, 0), sp = hi - lo || 1, t0 = h[0][0], T = h.at(-1)[0] - t0, y = v => (80 - (v - lo) / sp * 76).toFixed(1);
+  $('eq').innerHTML = `<line x1="0" x2="300" y1="${y(0)}" y2="${y(0)}" stroke="#3a3f49" stroke-dasharray="3 3" vector-effect="non-scaling-stroke"/>
+    <polyline fill="none" stroke="${total >= 0 ? '#3ddc97' : '#ff5d5d'}" stroke-width="1.6" vector-effect="non-scaling-stroke" points="${h.map(([x, v]) => `${((x - t0) / T * 300).toFixed(1)},${y(v)}`).join(' ')}"/>`;
+  $('axis').innerHTML = `<span>${at(t0)}</span><span>en iyi ${gain(hi)} · en kötü ${gain(lo)}</span><span>${at(h.at(-1)[0])}</span>`;
 }
 
-$('run').onclick = () => { running = !running; touched = Date.now(); clearTimeout(timer); if (running) step(); else render(); };
-$('once').onclick = () => step();
-$('reset').onclick = () => {
-  if (!confirm('Sanal hesap 15 $ ile baştan başlasın mı? Tüm işlem geçmişi silinir.')) return;
-  resets++; state = null; view = null; hist = []; [KEY, VKEY, HKEY].forEach(k => localStorage.removeItem(k)); render();
-};
+$('more').onclick = () => { all = !all; render(); };
+// what this device kept while the bot still lived in the page (until 30 December 2026)
+const mine = saved('pumpbot:v1'), mineView = saved('pumpbot:view');
+if (mine?.ticks) {
+  const c = mine.closed || [], eq = mineView?.stats?.equity ?? mine.cash;
+  $('mine').hidden = false; $('mine').textContent = `Bu cihazda eski bir deneme duruyor (bot o zaman yalnız sayfa açıkken çalışıyordu): ${usd(eq)} · ${mine.ticks} tur · ${c.length} kapanan işlem, ${c.filter(x => x.pnl > 0).length} kârlı. Artık ilerlemiyor; "Kaydı indir" onu da indirir.`;
+}
 $('exp').onclick = () => {
-  const blob = new Blob([JSON.stringify({ state, view, hist }, null, 1)], { type: 'application/json' });
+  const blob = new Blob([JSON.stringify({ sunucu: D, cihaz: mine }, null, 1)], { type: 'application/json' });
   const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = `pumpbot-${new Date().toISOString().slice(0, 16)}.json`; a.click();
 };
-document.addEventListener('visibilitychange', () => { if (running && document.visibilityState === 'visible' && !busy) { clearTimeout(timer); step(); } });
-render();
+setInterval(() => { if (!document.hidden) clock(); }, 1000);
+ask();
 </script>
 </body>
 </html>

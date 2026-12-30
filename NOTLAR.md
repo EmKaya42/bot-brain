@@ -503,7 +503,7 @@ Karar: tek dönem, kanıt zayıf → laboratuvara **binInv** defteri ("Binance a
 - 6 modül (Scout, Tape, Check, Risk, Route, Exit) + Beyin, Python (`pumpbot/`, `api/pump.py`), panel `/pump.html`. Ayrıntı: `pumpbot/README.md`.
 - Kurallar gereği sanal: Route gerçek emir göndermez; fiyat bağlanma eğrisi matematiği veya Jupiter teklifiyle hesaplanır.
 - Grok/AI tarzı karar kural tabanlı; model çağrısı (xAI anahtarı) eklenmedi.
-- Durum tarayıcıda. Sebebi: Blob ücretsiz planı ayda 2.000 yazma; her 12 sn'lik tur yazsa ana botun deposu kilitlenir. Bot sadece panel açıkken çalışır; 15 dk'lık cron pump.fun için çok yavaş.
+- Durum tarayıcıda. Sebebi: Blob ücretsiz planı ayda 2.000 yazma; her 12 sn'lik tur yazsa ana botun deposu kilitlenir. Bot sadece panel açıkken çalışır; 15 dk'lık cron pump.fun için çok yavaş. (30 Ara'da değişti: kaydı sunucuda, 7/24 çalışıyor; son bölümlerdeki "Pump botu artık 7/24".)
 - Testler: 11 test, sahte piyasa (`pumpbot/tests`).
 
 ### Pump botu canlı veri (20 Ara, gece)
@@ -2356,3 +2356,24 @@ Aynı gün 06:36: haber listesinde puanın sebebi artık Türkçe ("liquidat" �
 - **Kendi hatam:** ilk çalıştırmada "haber sitesi" dediğim listede 5.572 tweet, 846 Reddit ve 2.230 Binance Square yazısı kalmıştı; süzgecin sonucuna değil sayısına bakmıştım. Doğru listeyle aynı kural yeniden çalıştırıldı, sonuç aynı (−%0,04 → −%0,02).
 - **Uzun deneme** (okunamayan haber ve coin adları motora girdikten sonra, 30 Ara 16:08–16:10 UTC): hiç kullanılmamış 1201–1216 tohumlarıyla 48 uydurma piyasa, 39 temiz, 9'unda çok az işlem oldu, 0 uyuşmazlık.
 - **OKX'in kripto listesine de bakıldı** (287 coin): dolara ya da altına bağlı tek coin USDC (sepette zaten atlanıyor, günlük hacmi 53 bin $ olduğu için sinyallere de girmiyor); altın, gümüş, hisse ve Bitcoin fonu kontratları başka sınıfta, bota hiç gelmiyor.
+
+## Pump botu artık 7/24 (30 Ara, 19:34–21:15 UTC; kullanıcı: "Bot 7/24 açık olsun")
+Ana bot zaten 7/24 çalışıyordu. Yalnız sayfası açıkken çalışan tek bot pump botuydu; kullanıcı o sayfayı mesajdan birkaç dakika önce açmıştı. Kaydı telefonun içindeydi, her 20 saniyede bir tur atıyordu.
+
+**Seçilen yol:** kayıt sunucuda (`lib/pumpbot.js`), bakışı ana botun kontrolünün sonu başlatıyor (`api/cron.js`), sayfa açıkken sayfa (`api/pumpbot?tur=1`, 30 saniyede bir).
+- Ayrı bir zamanlama olmadı: ücretsiz planın ayda 5.000 çalıştırmasının 3.160'ı kullanılıyor, 15 dakikada bir çalışan ikinci görev sığmaz. Sürekli açık bir işlem (Daemon) için de hesapta yer yoktu.
+- **Asıl zorluk seyrek bakmak.** Çıkış kuralları 20 saniyede bir bakan bot için yazılmıştı: 5 dakikalık süre durağı, ilk 2 dakikanın erken stopu. Aynı kod 15 dakikada bir bakınca başka bir bot olur (her pozisyon 15. dakikada, o anki fiyattan kapanır). Çözüm: aradaki dakikalar GeckoTerminal'in 1 dakikalık mumlarıyla sırayla geriye oynatılıyor (`exit.replay`), her çıkış kendi dakikasının fiyatını ve saatini alıyor. Mumun içinde önce stop sayılıyor. Giriş kuralları ve miktarlar değişmedi.
+- Dakikaları hiçbir kaynakta olmayan pozisyon bekler (3 bakış ve 25 dakika), fiyatı hiç gelmeyen son fiyattan kapanır (3 bakış ve 40 dakika). Kesintide körlemesine işlem yok.
+- 15 $ bitince (1,01 $'ın altı, açık pozisyon yok) yeni bir 15 $ başlıyor. Biten hesaplar sayfada tek tek duruyor, "ilk günden beri" hepsinin toplamı: yeni hesap zararı saklamaz.
+- **Ana bot güvende:** pump en sonda, ana botun sonucu kaydedildikten sonra; kendi 150 saniyelik sınırı var, kontrol 2 dakikadan uzun sürdüyse o tur hiç bakmıyor; hatası yalnız `[pump]` satırı.
+- **Harcama (hesap):** kalıcı kopya 8 saatte bir (ayda ~95 yazma), bakış başına ~40 ms işlemci. Açık sayfaya ayda 12.000 bakış ayrıldı (~100 saat); 12 saat dokunulmayan ve payı biten sayfa 5 dakikada bir yalnız okur. Bellek toplamı ayda ~190 GB-saat (sınır 360), işlemci ~2,2 saat (sınır 4).
+- **Beklenti:** gidiş dönüş masrafı ~%5,5; memecoinlerin çoğu kaybettiriyor. Hesabın zamanla erimesi beklenen sonuç. Uydurma, kaybettiren bir piyasada 15 $ 136 işlemde, yaklaşık bir haftada bitti.
+
+**Testler:** Python tarafında 54, kayıt tarafında 18 durum; sayfa 11 örnek kayıtla iki boyda, bütün sayılar ikinci kez hesaplanarak. İki uydurma gün gerçek Python fonksiyonuyla baştan sona oynandı (kesintiler, geç gelen dakikalar, biten hesap). Çıkış kuralları `test_replay.py`'de ikinci kez yazılı. Bilerek konan hatalar: Python 46'nın 46'sı, kayıt 49'un 49'u, sayfa 77'nin 77'si, `saglik.mjs` 55'in 55'i görüldü.
+
+**Testlerin ve resimlerin bulduğu kendi hatalarım:**
+- Adında yarım emoji olan tek bir coin bütün bakışları durdururdu (dışarıdan gelen serbest metin; ders 15'in aynısı, bu kez yazarken unuttum).
+- Olmayan "hepsini göster (0)" düğmesi görünüyordu: `hidden` özelliği, `display` yazan bir stil kuralına yenilir. Aynı kusur ana paneldeki boş sepet kartında da vardı. Artık her sayfada `[hidden]{display:none!important}` ve bunu isteyen bir test var.
+- En büyük düşüş bir bakış geç yazılıyordu (önce sonuç hesaplanıp sonra zirve güncelleniyordu).
+- Kırmızı duran testlerle yapılan bozma denemesi hiçbir şey göstermez: ilk turu o yüzden baştan yaptım (ders 12). Yeşil tabanda üç hata görülmedi (en kötü işlem, tutma süresi, bakış sayısı), denetimler keskinleştirildi.
+- Test dosyasının başına koyduğum bir `import`, deponun ayarını test onu yazmadan okuttu: aynı dosyadaki iki başka durum kırmızı oldu. Yalnız kendi durumumu çalıştırdığım için görmedim, bütün testler gösterdi.

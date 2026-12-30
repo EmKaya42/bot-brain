@@ -1,14 +1,17 @@
 """Pump.fun paper bot, one tick per request. PAPER ONLY: no wallet, no keys, no transaction is ever sent.
 
-POST {"state": {...} | null}  → runs Exit → Scout → Check/Tape → Brain → Risk → Route, returns {"state", "view"}.
-     The panel (/pump.html) keeps the state in the browser and calls this every few seconds while it is open.
+POST {"state": {...} | null}  → runs Exit → Scout → Check/Tape → Brain → Risk → Route, returns {"state", "view"}. The body may be gzipped.
+     Nothing is kept here. The record is kept and the ticks are made by lib/pumpbot.js: after every check of the main bot (api/cron.js), and every
+     half minute while somebody has the page open (api/pumpbot.js).
 GET  ?dry=1                   → one tick on a fresh state (nothing kept).
 GET  ?probe=1                 → which data sources answer from this server (pump.fun, GeckoTerminal, Solana RPC, Jupiter).
 """
+import gzip
 import json
 import os
 import sys
 import time
+import zlib
 from http.server import BaseHTTPRequestHandler
 from urllib.parse import urlparse, parse_qs
 
@@ -103,12 +106,26 @@ def probe():
     return out
 
 
+def unpack(raw: bytes) -> bytes:
+    """the body as it is, or unzipped when it begins like a gzip file (never more than MAX_BODY: a small file can hold a huge one)"""
+    if raw[:2] != b'\x1f\x8b':
+        return raw
+    d = zlib.decompressobj(31)
+    out = d.decompress(raw, MAX_BODY)
+    if d.unconsumed_tail or not d.eof:
+        raise ValueError('gzip')
+    return out
+
+
 class handler(BaseHTTPRequestHandler):
     def _send(self, code, obj):
-        body = json.dumps(obj, ensure_ascii=False, default=str).encode('utf-8')
+        body = json.dumps(obj, ensure_ascii=False, default=str, allow_nan=False).encode('utf-8', 'replace')     # NaN is no JSON: better an error than a broken record
         self.send_response(code)
         self.send_header('Content-Type', 'application/json; charset=utf-8')
         self.send_header('Cache-Control', 'no-store')
+        if len(body) > 2000 and 'gzip' in (self.headers.get('Accept-Encoding') or ''):
+            body = gzip.compress(body, 6)
+            self.send_header('Content-Encoding', 'gzip')
         self.end_headers()
         self.wfile.write(body)
 
@@ -134,14 +151,15 @@ class handler(BaseHTTPRequestHandler):
         if n > MAX_BODY:
             return self._send(413, {'error': 'durum çok büyük'})
         try:
-            body = json.loads(self.rfile.read(n) or b'{}')
-        except ValueError:
+            raw = unpack(self.rfile.read(n)) or b'{}'
+            state = json.loads(raw).get('state')
+        except (ValueError, AttributeError, zlib.error):
             return self._send(400, {'error': 'geçersiz JSON'})
         t0 = time.time()
         src = LiveSource(t0 + C.TICK_BUDGET_S)
         try:
-            st, view = tick(body.get('state'), src, t0)
-        except Exception as e:  # noqa: BLE001  a bad tick must not lose the user's state
-            return self._send(200, {'state': body.get('state'), 'view': {'errors': [f'tur hatası: {type(e).__name__}: {e}']}})
-        view['ms'] = round((time.time() - t0) * 1000)
-        return self._send(200, {'state': st, 'view': view})
+            st, view = tick(state, src, t0)
+            view['ms'] = round((time.time() - t0) * 1000)
+            return self._send(200, {'state': st, 'view': view})
+        except Exception as e:  # noqa: BLE001  a bad tick must not cost the record: it goes back as it came (`state` may be half changed)
+            return self._send(200, {'state': json.loads(raw).get('state'), 'view': {'errors': [f'tur hatası: {type(e).__name__}: {e}']}})

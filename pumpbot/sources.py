@@ -14,6 +14,8 @@ and park themselves for 15 minutes after a "not here" answer, so they cost nothi
   trade:   {t (unix s), buy (bool), sol (float SOL), tokens (float whole tokens), user, sig}
   candle:  {t, o, h, l, c, v}  price in USD per whole token, 1-minute candles, oldest first
 """
+import functools
+import math
 import time
 from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime
@@ -31,9 +33,15 @@ PUMP_HDR = {'Origin': 'https://pump.fun', 'Referer': 'https://pump.fun/'}
 
 def _num(x, d=None):
     try:
-        return float(x)
+        v = float(x)
     except (TypeError, ValueError):
         return d
+    return v if math.isfinite(v) else d          # "NaN" and "Infinity" are numbers for float(), not for us
+
+
+def _txt(x, n):
+    """a name out of somebody's coin: no control characters, no half emoji, no signs that turn the text around"""
+    return ''.join(ch if ch.isprintable() else ' ' if ch.isspace() else '' for ch in str(x or ''))[:n].strip()
 
 
 def _ts(x):
@@ -55,7 +63,7 @@ def norm_pump_coin(c: dict, sol_usd: float | None) -> dict:
     if mcap is None and v_sol and v_tok and sol_usd:
         mcap = curve.mcap_sol(int(v_sol), int(v_tok)) * sol_usd
     return {
-        'mint': c.get('mint'), 'name': (c.get('name') or '')[:40], 'symbol': (c.get('symbol') or '')[:16],
+        'mint': c.get('mint'), 'name': _txt(c.get('name'), 40), 'symbol': _txt(c.get('symbol'), 16),
         'creator': c.get('creator'), 'created': _ts(c.get('created_timestamp')), 'mcap_usd': mcap,
         'v_sol': int(v_sol) if v_sol else None, 'v_tok': int(v_tok) if v_tok else None,
         'real_sol': int(c['real_sol_reserves']) if c.get('real_sol_reserves') else None,
@@ -94,6 +102,20 @@ DEAD_FOR_S = 15 * 60
 COOL_429_S = 15
 
 
+def safe(empty=None):
+    """An answer that is not what we expect counts as no answer: one odd source must not cost the look, with the exits of the open positions in it."""
+    def deco(fn):
+        @functools.wraps(fn)
+        def f(self, *a):
+            try:
+                return fn(self, *a)
+            except Exception as e:  # noqa: BLE001
+                self.errors.append(f'{fn.__name__}: beklenmeyen cevap ({type(e).__name__})')
+                return empty() if empty else None
+        return f
+    return deco
+
+
 def _num_code(e) -> int | None:
     try:
         return int(str(e).split()[0])
@@ -106,6 +128,7 @@ class LiveSource(Source):
         self.deadline = deadline or time.time() + 40
         self.errors: list[str] = []
         self.used: dict[str, int] = {}
+        self.busy = 0                     # requests refused, or not even sent, because a host had asked us to slow down
         self._sol = None
 
     def _get(self, name, url, headers=None, kind=None, ttl=0):
@@ -115,6 +138,7 @@ class LiveSource(Source):
             return _CACHE[url][1]
         for k in (kind, name):
             if k and _DEAD.get(k, 0) > now:
+                self.busy += k == name
                 return None
         if now > self.deadline:
             self.errors.append(f'{name}: süre doldu')
@@ -125,6 +149,7 @@ class LiveSource(Source):
             code = _num_code(e)
             if code == 429:
                 _DEAD[name] = now + COOL_429_S
+                self.busy += 1
             elif kind and code in (400, 403, 404, 410, 451, 530):
                 _DEAD[kind] = now + DEAD_FOR_S
             self.errors.append(f'{name}: {e}')
@@ -136,6 +161,16 @@ class LiveSource(Source):
                 for key in sorted(_CACHE, key=lambda u: _CACHE[u][0])[:200]:
                     _CACHE.pop(key, None)
         return r
+
+    def _each(self, name, fn, rows):
+        """fn of every row; a row that is not what we expect is left out, not the whole list"""
+        out = []
+        for x in rows if isinstance(rows, list) else []:
+            try:
+                out.append(fn(x))
+            except Exception as e:  # noqa: BLE001
+                self.errors.append(f'{name}: beklenmeyen satır ({type(e).__name__})')
+        return [x for x in out if x is not None]
 
     def _rpc(self, method, params):
         if _DEAD.get('solana-rpc', 0) > time.time():
@@ -156,6 +191,7 @@ class LiveSource(Source):
         return None
 
     # --- prices
+    @safe()
     def sol_usd(self):
         if self._sol:
             return self._sol
@@ -171,6 +207,7 @@ class LiveSource(Source):
         return px
 
     # --- Scout data
+    @safe(list)
     def new_coins(self):
         sol = self.sol_usd()
         r = self._get('pump.fun', f'{PUMP}/coins?offset=0&limit=50&sort=created_timestamp&order=DESC&includeNsfw=false',
@@ -178,7 +215,7 @@ class LiveSource(Source):
         if isinstance(r, dict):
             r = r.get('coins') or r.get('data')
         if isinstance(r, list) and r:
-            return [norm_pump_coin(c, sol) for c in r if c.get('mint')]
+            return self._each('pump.fun', lambda c: norm_pump_coin(c, sol) if c.get('mint') else None, r)
         coins = self._gt_new_pools(sol)
         live = {c['mint']: c for c in self._live_coins(sol)}
         for c in coins:                       # label GeckoTerminal coins that are streaming right now
@@ -191,9 +228,7 @@ class LiveSource(Source):
         claimed the livestream coins are the place to be; the bot records it per trade so we can measure that."""
         r = self._get('pump.fun', f'{PUMP}/coins/currently-live?offset=0&limit=60&includeNsfw=false', PUMP_HDR,
                       kind='pump-live', ttl=30)
-        if not isinstance(r, list):
-            return []
-        return [norm_pump_coin(c, sol) for c in r if c.get('mint') and not c.get('complete')]
+        return self._each('pump.fun', lambda c: norm_pump_coin(c, sol) if c.get('mint') and not c.get('complete') else None, r)
 
     def _gt_new_pools(self, sol):
         """Newest pump.fun pools (a minute or two of launches per page) plus the busiest pump.fun pools of the day,
@@ -202,29 +237,33 @@ class LiveSource(Source):
                [f'{GT}/networks/solana/dexes/pump-fun/pools?page=1&sort=h24_tx_count_desc&include=base_token,dex']
         out, seen = [], set()
         for r in parallel(lambda u: self._get('geckoterminal', u, ttl=30), urls, workers=3):
-            toks = {t.get('id'): t.get('attributes', {}) for t in (r or {}).get('included', []) if t.get('type') == 'token'}
-            for p in (r or {}).get('data', []):
+            r = r if isinstance(r, dict) else {}
+            toks = dict(self._each('geckoterminal', lambda t: (t['id'], t.get('attributes') or {}) if t.get('type') == 'token' else None, r.get('included')))
+
+            def pool(p):
                 rel = p.get('relationships', {})
                 if (rel.get('dex', {}).get('data') or {}).get('id') not in ('pump-fun', 'pumpfun'):
-                    continue
+                    return None
                 a = p.get('attributes', {})
                 tid = (rel.get('base_token', {}).get('data') or {}).get('id') or ''
                 mint = tid.replace('solana_', '')
                 if not mint or mint in seen:
-                    continue
-                seen.add(mint)
+                    return None
                 px_sol = _num(a.get('base_token_price_native_currency'))
                 cs = curve.state_from_price(px_sol) or {}
                 mcap = (curve.mcap_sol(cs['v_sol'], cs['v_tok']) * sol) if cs and sol else (
                     _num(a.get('market_cap_usd')) or _num(a.get('fdv_usd')))
-                out.append({'mint': mint, 'name': (a.get('name') or '').split(' / ')[0][:40],
-                            'symbol': (toks.get(tid, {}).get('symbol') or '')[:16],
-                            'creator': None, 'created': _ts(a.get('pool_created_at')), 'mcap_usd': mcap,
-                            'v_sol': cs.get('v_sol'), 'v_tok': cs.get('v_tok'), 'real_sol': cs.get('real_sol'),
-                            'complete': False, 'socials': None, 'live': None, 'pool': a.get('address'),
-                            'price_usd': _num(a.get('base_token_price_usd')), 'src': 'geckoterminal'})
+                c = {'mint': mint, 'name': _txt((a.get('name') or '').split(' / ')[0], 40), 'symbol': _txt(toks.get(tid, {}).get('symbol'), 16),
+                     'creator': None, 'created': _ts(a.get('pool_created_at')), 'mcap_usd': mcap,
+                     'v_sol': cs.get('v_sol'), 'v_tok': cs.get('v_tok'), 'real_sol': cs.get('real_sol'),
+                     'complete': False, 'socials': None, 'live': None, 'pool': a.get('address'),
+                     'price_usd': _num(a.get('base_token_price_usd')), 'src': 'geckoterminal'}
+                seen.add(mint)
+                return c
+            out += self._each('geckoterminal', pool, r.get('data'))
         return out
 
+    @safe()
     def coin(self, mint):
         r = self._get('pump.fun', f'{PUMP}/coins/{mint}', PUMP_HDR, kind='pump-coin', ttl=5)
         if isinstance(r, dict) and r.get('mint'):
@@ -240,8 +279,8 @@ class LiveSource(Source):
         on_curve = p.get('dexId') in ('pumpfun', 'pump-fun')
         cs = (curve.state_from_price(_num(p.get('priceNative'))) or {}) if on_curve else {}
         info = p.get('info') or {}
-        return {'mint': mint, 'name': ((p.get('baseToken') or {}).get('name') or '')[:40],
-                'symbol': ((p.get('baseToken') or {}).get('symbol') or '')[:16], 'creator': None,
+        return {'mint': mint, 'name': _txt((p.get('baseToken') or {}).get('name'), 40),
+                'symbol': _txt((p.get('baseToken') or {}).get('symbol'), 16), 'creator': None,
                 'created': _ts(p.get('pairCreatedAt')), 'mcap_usd': _num(p.get('marketCap')) or _num(p.get('fdv')),
                 'v_sol': cs.get('v_sol'), 'v_tok': cs.get('v_tok'), 'real_sol': cs.get('real_sol'),
                 'complete': not on_curve, 'socials': min(3, len(info.get('socials') or []) + len(info.get('websites') or [])),
@@ -249,24 +288,24 @@ class LiveSource(Source):
                 'src': 'dexscreener'}
 
     # --- Tape data
+    @safe(list)
     def trades(self, coin):
         r = self._get('pump.fun', f'{PUMP}/trades/all/{coin["mint"]}?limit=200&offset=0&minimumSize=0', PUMP_HDR,
                       kind='pump-trades', ttl=6)
         if isinstance(r, list) and r:
-            return sorted((norm_pump_trade(t) for t in r), key=lambda x: x['t'] or 0)
+            return sorted(self._each('pump.fun', norm_pump_trade, r), key=lambda x: x['t'] or 0)
         pool = coin.get('pool') or self._gt_pool(coin['mint'])
         if not pool:
             return []
         r = self._get('geckoterminal', f'{GT}/networks/solana/pools/{pool}/trades', ttl=15)
-        out = []
-        for d in (r or {}).get('data', []):
+
+        def trade(d):
             a = d.get('attributes', {})
             buy = a.get('kind') == 'buy'
             sol = _num(a.get('from_token_amount') if buy else a.get('to_token_amount'), 0)
             tok = _num(a.get('to_token_amount') if buy else a.get('from_token_amount'), 0)
-            out.append({'t': _ts(a.get('block_timestamp')), 'buy': buy, 'sol': sol, 'tokens': tok,
-                        'user': a.get('tx_from_address'), 'sig': a.get('tx_hash')})
-        return sorted(out, key=lambda x: x['t'] or 0)
+            return {'t': _ts(a.get('block_timestamp')), 'buy': buy, 'sol': sol, 'tokens': tok, 'user': a.get('tx_from_address'), 'sig': a.get('tx_hash')}
+        return sorted(self._each('geckoterminal', trade, (r or {}).get('data')), key=lambda x: x['t'] or 0)
 
     def _gt_pool(self, mint):
         r = self._get('geckoterminal', f'{GT}/networks/solana/tokens/{mint}/pools?page=1', ttl=600)
@@ -274,6 +313,7 @@ class LiveSource(Source):
         return pools[0].get('attributes', {}).get('address') if pools else None
 
     # --- K-line
+    @safe(list)
     def candles(self, coin, sol_usd):
         r = self._get('pump.fun', f'{PUMP}/candlesticks/{coin["mint"]}?offset=0&limit=120&timeframe=1', PUMP_HDR,
                       kind='pump-candles', ttl=6)
@@ -285,6 +325,7 @@ class LiveSource(Source):
         # no candle service: build the 1-minute K-line from the trade list (same trades the Tape reads; cached)
         return candles_from_trades(self.trades(coin), sol_usd)
 
+    @safe()
     def minutes(self, coin, start, end):
         """The finished 1-minute candles (USD per token) from start to end out of GeckoTerminal's history, oldest first. Minutes without a trade
         are missing. None = no answer (that is not the same as "nothing happened")."""
@@ -296,10 +337,11 @@ class LiveSource(Source):
         rows = (((r or {}).get('data') or {}).get('attributes') or {}).get('ohlcv_list')
         if not isinstance(rows, list):
             return None
-        ks = [{'t': int(k[0]), 'o': _num(k[1]), 'h': _num(k[2]), 'l': _num(k[3]), 'c': _num(k[4]), 'v': _num(k[5], 0)} for k in rows if len(k) > 5]
+        ks = self._each('geckoterminal', lambda k: {'t': int(k[0]), 'o': _num(k[1]), 'h': _num(k[2]), 'l': _num(k[3]), 'c': _num(k[4]), 'v': _num(k[5], 0)}, rows)
         return sorted((k for k in ks if k['o'] and k['h'] and k['l'] and k['c'] and start - 60 < k['t'] <= end - 60), key=lambda k: k['t'])
 
     # --- Check data
+    @safe()
     def creator_coins(self, creator):
         if not creator:
             return None
@@ -312,6 +354,7 @@ class LiveSource(Source):
         return [{'mint': c.get('mint'), 'complete': bool(c.get('complete')), 'created': _ts(c.get('created_timestamp')),
                  'mcap_usd': _num(c.get('usd_market_cap'))} for c in r]
 
+    @safe()
     def top_holders(self, mint):
         vals = (self._rpc('getTokenLargestAccounts', [mint]) or {}).get('value')
         if not isinstance(vals, list):
@@ -319,6 +362,7 @@ class LiveSource(Source):
         return [{'address': v.get('address'), 'amount': _num(v.get('uiAmount'), 0)} for v in vals]
 
     # --- Route data
+    @safe()
     def quote(self, in_mint, out_mint, amount_raw):
         r = self._get('jupiter', f'{JUP}/swap/v1/quote?inputMint={in_mint}&outputMint={out_mint}&amount={int(amount_raw)}&slippageBps=2500')
         if not r or not r.get('outAmount'):

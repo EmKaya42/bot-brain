@@ -80,14 +80,17 @@ def test_route_buy_sell_costs():
 
 
 def _pos(entry=1.0, opened=NOW - 30):
-    return {'entry': entry, 'tp1': False, 'peak': entry, 'opened': opened, 'last_check': opened, 'creator': 'DEV', 'tokens': 10}
+    return {'entry': entry, 'tp1': False, 'peak': entry, 'opened': opened, 'creator': 'DEV', 'tokens': 10}
 
 
 def test_exit_rules():
     k = lambda t, o, h, l, c: {'t': t, 'o': o, 'h': h, 'l': l, 'c': c, 'v': 1}
     p = _pos(opened=NOW - 300)
-    a = ex.evaluate(p, [k(NOW - 240, 1, 1.05, 0.7, 0.75)], [], None, 0.75, NOW)
-    assert a[0]['type'] == 'close' and abs(a[0]['px'] - 0.82) < 1e-9            # stop hit inside the candle: filled at −18%
+    a = ex.evaluate(p, [k(NOW - 240, 1, 1.05, 0.7, 0.9)], [], None, 0.9, NOW)
+    assert a[0]['type'] == 'close' and abs(a[0]['px'] - 0.82) < 1e-9            # stop hit inside the candle, price came back: filled at −18%
+    for o, c, px in ((1, 0.75, 0.75), (0.6, 0.9, 0.6), (0.6, 0.02, 0.02)):      # fell through it: nobody gets out at −18% on the way down
+        a = ex.evaluate(_pos(opened=NOW - 300), [k(NOW - 240, o, 1.05, 0.01, c)], [], None, c, NOW)
+        assert a[0]['type'] == 'close' and abs(a[0]['px'] - px) < 1e-9, (o, c, a)
     p = _pos(opened=NOW - 300)
     a = ex.evaluate(p, [k(NOW - 240, 1, 1.7, 1.0, 1.65)], [], None, 1.65, NOW)
     assert a[0]['type'] == 'partial' and p['tp1'] and p['peak'] == 1.7
@@ -100,3 +103,7 @@ def test_exit_rules():
     assert a[0]['why'] == 'geliştirici sattı'
     a = ex.evaluate(_pos(opened=NOW - C.TIME_STOP_S - 5), [], [], None, 1.05, NOW)
     assert 'süre doldu' in a[0]['why']
+
+
+def test_a_sign_stands_before_the_percent():
+    assert [C.pct(x) for x in (0.07, -0.18, 0.004, -0.004, 0, -1, 2.5)] == ['+%7', '−%18', '%0', '%0', '%0', '−%100', '+%250']

@@ -77,7 +77,8 @@ def test_livestream_label_follows_the_trade():
     move(src.coins['good'], -6)
     st, view = tick(st, src, NOW + 30)
     assert st['closed'][0]['live'] == 80
-    assert view['stats']['live']['trades'] == 1 and view['stats']['not_live']['trades'] == 0
+    g = view['stats']['groups']
+    assert g['📺 canlı yayınlı']['trades'] == 1 and g['yayınsız']['trades'] == 0
 
 
 def test_curve_fill_label_and_groups():

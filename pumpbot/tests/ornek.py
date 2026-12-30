@@ -1,11 +1,12 @@
-"""Prints samples of what the panel (public/pump.html) gets to see, one per line, for scripts/test/sayfa.mjs: {"name", "now", "state", "view"}.
-Run: python3 -m pumpbot.tests.ornek"""
+"""Prints samples of what the bot leaves behind after a look, one per line, for the tests of the panel (scripts/test/sayfa.mjs) and of the health check
+(saglik.mjs): {"name", "now", "state", "view"}. Run: python3 -m pumpbot.tests.ornek"""
 import json
 
 from pumpbot import config as C
 from pumpbot.pipeline import new_state, tick
 from .fake import FakeSource, buys, make_coin, move
-from .test_gaps import blind, candle
+from .test_days import run
+from .test_gaps import blind, candle, opened
 from .test_pipeline import NOW, market
 
 
@@ -52,6 +53,22 @@ def samples():
     src.ks = {'good': [candle(t + 60, e, e * 1.1, e, e * 1.1)]}
     st, view = tick(st, src, t + 80)
     yield 'sadece mum', t + 80, st, view
+    src = market()                                                        # two coins whose trades nobody tells: judged at the next look
+    src.trs = {}
+    st, view = tick(None, src, NOW)
+    assert [v['brain']['action'] for v in view['cands']] == ['WAIT'] * 2
+    yield 'islemsiz', NOW, st, view
+    src, st, _ = opened()                                                 # a quarter of an hour later nobody can tell the minutes in between
+    src.errors, src.used = ['geckoterminal: HTTP 429', 'solana-rpc: HTTP 403'], {'jupiter': 3, 'dexscreener': 2}
+    st, view = tick(st, src, NOW + 900)
+    assert st['positions'][0]['wait'] and view['again']
+    yield 'bekliyor', NOW + 900, st, view
+    # days on the server: a losing run that uses an account up (more trades than the list keeps), and a winning one
+    for name, seed, days, bad in (('yeni hesap', 21, 9, True), ('iyi gunler', 5, 3, False)):
+        end = {}
+        _, st, done, _ = run(seed, days, bad=bad, check=[lambda src, st, view, now, done, new: end.update(view=view, now=now)])
+        assert len(done) > C.KEEP_CLOSED and len(st['old']) == bad, (name, len(done), st['old'])
+        yield name, end['now'], st, end['view']
 
 
 if __name__ == '__main__':

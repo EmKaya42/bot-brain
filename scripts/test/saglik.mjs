@@ -4,16 +4,22 @@
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
-import { mkdtempSync, readFileSync, rmSync } from 'node:fs';
+import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { examine, open, dueStocks } from '../saglik.mjs';
+import { examine, open, dueStocks, py } from '../saglik.mjs';
+import { pumpAnswer } from '../../lib/pumpbot.js';
 
 const MIN = 6e4, HOUR = 36e5, DAY = 864e5, ROOT = join(import.meta.dirname, '../..');
 const own = process.env.KAYIT ? null : mkdtempSync(join(process.env.TMPDIR || tmpdir(), 'saglik-')), DIR = process.env.KAYIT || own;
 if (own) for (const [f, a] of [['motor', ['3', '1']], ['hisse', ['130', '1']], ['opsiyon', []]]) spawnSync(process.execPath, [join(import.meta.dirname, f + '.mjs'), ...a], { cwd: ROOT, env: { ...process.env, KAYIT: DIR, V: '' }, stdio: 'ignore' });
+if (own) writeFileSync(join(DIR, 'pump.jsonl'), spawnSync('python3', ['-B', '-m', 'pumpbot.tests.ornek'], { cwd: ROOT, encoding: 'utf8' }).stdout || '');
 const read = f => { const o = JSON.parse(readFileSync(join(DIR, f), 'utf8')), data = o.state || o; return { kind: data.markets ? 'stocks' : data.lab ? 'state' : 'options', name: f, data, now: o.now }; };
 const FULL = read('ana_dolu.json'), LAST = read('ana_son.json'), STOCKS = read('borsa_son.json'), OPT = read('defter_acik.json');
+// the pump bot: what /api/pumpbot says after each of the samples (none without Python)
+const PUMPS = Object.fromEntries((existsSync(join(DIR, 'pump.jsonl')) ? readFileSync(join(DIR, 'pump.jsonl'), 'utf8') : '').split('\n').filter(Boolean).map(JSON.parse).map(d => {
+  const data = JSON.parse(JSON.stringify(pumpAnswer({ t: d.now, st: d.state, view: d.view.stats ? d.view : { errors: d.view.errors, again: true }, page: { m: '2026-12', n: 7 }, writes: { m: '2026-12', n: 3 }, persistedAt: d.now - HOUR }))), now = d.now + 5000; return [d.name, { kind: 'pump', name: 'pump ' + d.name, data: { ...data, now }, now }];
+}));
 if (own) rmSync(own, { recursive: true, force: true });
 assert.ok(FULL.data.positions.length >= 2 && Object.keys(FULL.data.basket.pos).length > 8 && LAST.data.closed.length > 3, 'test: örnek kayıtlar boş');
 
@@ -136,6 +142,38 @@ const cases = {
     ['65 dakika', d => { d.data.data.audit.t = d.data.data.lastRun = d.now - 65 * MIN; }, null], ['66 dakika', d => { d.data.data.lastRun = d.now - 66 * MIN; }, /66 dakikadır bakılmadı/], ['denetim eski', d => { d.data.data.audit.t = d.now - 66 * MIN; }, /kendini denetlemedi/], ['denetim yok', d => { d.data.data.audit = null; }, /kendini denetlemedi/], ['denetim sorun buldu', d => { d.data.data.audit.now = ['ic15: abc']; }, /opsiyon denetimi: ic15: abc/],
     ['defter eksik', d => { d.data.data.books.pop(); }, /2 opsiyon defteri/], ['sermaye', d => { d.data.data.books[0].eqLive = null; }, /opsiyon ic15: sermaye/], ['yon 30 işlem', d => { d.data.data.books[2].trades = 30; }, { looks: /opsiyon yon: 30 işlem/ }], ['yon 29 işlem', d => { d.data.data.books[2].trades = 29; }, null], ['ic25 300 işlem (kararı geçmiş veride verildi, 92)', d => { d.data.data.books[1].trades = 300; }, null], ['veri hatası', d => { d.data.data.errors = { BTC: 'HTTP 500' }; }, { notes: /opsiyon verisi BTC: HTTP 500/ }],
   ]),
+  'pump botu': () => {
+    if (!Object.keys(PUMPS).length) return 'python3 yok';
+    assert.deepEqual([py('MAX_HOLD_S'), py('HARD_SL'), py('KEEP_CLOSED'), py('PUMP_FEE'), py('MAX_OPEN')], [2700, -0.18, 100, 0.0125, 3]); assert.throws(() => py('YOK'), /config.py: YOK/);
+    // untouched records raise nothing; a first look without prices is no record
+    let fine = 0; for (const [name, d] of Object.entries(PUMPS)) { const r = examine([d], {}, 0); if (!d.data.view.stats) { assert.deepEqual(r.bad, ['pump botu: kayıt yok (SOL fiyatı alınamadı)'], name); continue; } assert.deepEqual([r.bad, r.notes, r.looks], [[], [], []], name); assert.ok(r.n >= 12); fine++; } assert.ok(fine >= 9, 'örnek sayısı ' + fine);
+    const say = JSON.stringify({ ...PUMPS.ilk.data, seen: 1 }), o = open('p', say); assert.deepEqual([o.kind, o.now], ['pump', PUMPS.ilk.now]); assert.equal(open('p', JSON.stringify({ now: 5, t: null, view: null, st: null, page: { n: 0 } })).kind, 'pump');
+    const S = f => d => f(d.data.st, d.data, d), P = f => d => f(d.data.st.positions[0], d.data), sec = PUMPS.ilk.now / 1000, one = PUMPS.ilk, many = PUMPS['iyi gunler'], few = PUMPS.zararlar; assert.ok(one.data.st.positions.length === 1 && many.data.st.closed.length === 100 && few.data.st.closed.length === 7);
+    each([one], [
+      ['40 dakika', d => { d.data.view.t = sec - 40 * 60; d.data.st.positions[0].opened = d.data.view.t; }, null], ['41 dakika', d => { d.data.view.t = sec - 41 * 60; d.data.st.positions[0].opened = d.data.view.t; }, /^pump botu: 41 dakikadır tam bakış yok \(nedeni yazılmamış\)$/], ['nedeni belli', d => { d.data.view.t = sec - 41 * 60; d.data.st.positions[0].opened = d.data.view.t; d.data.view.errors = ['SOL fiyatı alınamadı']; }, /tam bakış yok \(SOL fiyatı alınamadı\)$/],
+      ['kayıt yok', d => { d.data.st = null; }, /pump botu: kayıt yok/], ['bir bakış yapılamadı', d => { d.data.fail = { n: 2, t: 1, why: 'HTTP 502' }; }, { notes: /^pump botu: son bakış yapılamadı \(HTTP 502\)$/ }], ['üç bakış', d => { d.data.fail = { n: 3, t: 1, why: 'HTTP 502' }; }, /^pump botu: son 3 bakış yapılamadı \(HTTP 502\)$/], ['kod hatası', d => { d.data.view.broke = 'KeyError: x'; }, /değerlendirilemedi: KeyError: x$/],
+      ['nakit 0,02 fazla', S(s => { s.cash += 0.02; }), /hesap .* yazıyor|ilk günden beri|işlemi olmayan/], ['nakit 0,005 fazla', S(s => { s.cash += 0.005; }), null], ['sayaçta kâr', S(s => { s.tot.pnl += 0.02; }), /işlemi olmayan −0.02 \$|listede 0 kapanan/], ['toplam', S((s, d) => { d.view.stats.total += 0.02; }), /^pump botu: ilk günden beri/], ['hesap', S((s, d) => { d.view.stats.equity += 0.02; }), /^pump botu: hesap/],
+      ['yarısının parası iki kez', P(p => { p.got += 0.02; }), /^pump botu: işlemi olmayan −0.02 \$$/],
+      ['4 pozisyon', S((s, d) => { while (s.positions.length < 4) s.positions.push({ ...s.positions[0], id: 90 + s.positions.length, mint: 'M' + s.positions.length, cost: 1e-9, got: 0, tokens: 1e-12 }); }), /^pump botu: 4 açık pozisyon \(sınır 3\)$/], ['aynı coin', S(s => { s.positions.push({ ...s.positions[0], id: 91, cost: 1e-9, got: 0, tokens: 1e-12 }); }), /aynı coinde iki pozisyon/],
+      ['45 dakika açık', P((p, d) => { p.opened = d.view.t - 2700; }), null], ['46 dakika açık', P((p, d) => { p.opened = d.view.t - 2760; }), /GOOD.*: 46 dakikadır açık$/], ['dakikaları bekliyor', P((p, d) => { p.opened = d.view.t - 2760; p.wait = { t: sec - 60 * 60, n: 3 }; }), null], ['bir saatten uzun bekliyor', P(p => { p.wait = { t: sec - 61 * 60, n: 5 }; }), /dakikalık fiyatları 61 dakikadır bekliyor$/],
+      ['fiyatı yok', P((p, d) => { p.opened = d.view.t - 5400; p.blind = { t: sec - 90 * 60, n: 2 }; }), null], ['fiyatı 91 dakikadır yok', P(p => { p.blind = { t: sec - 91 * 60, n: 9 }; }), /fiyatı 91 dakikadır bilinmiyor/],
+      ...[[0.819, /fiyatı stopun altında/], [0.821, null]].map(([x, want]) => ['fiyat girişin ' + x + ' katı', P((p, d) => { const was = p.tokens * p.last_px * 0.9875; p.last_px = p.entry * x; const v = p.tokens * p.last_px * 0.9875 - was; d.view.stats.equity += v; d.view.stats.total += v; }), want]),
+      ['eğri', S(s => { s.curve = [[2, 0], [1, 0]]; }), /eğrinin noktaları sırasız/], ['200 kayıt', d => { d.data.writes.n = 200; }, null], ['201 kayıt', d => { d.data.writes.n = 201; }, /bu ay 201 kalıcı kayıt/], ['sayaç yok', d => { d.data.writes = null; }, /bu ay undefined kalıcı kayıt/], ['kalıcı kayıt 9 saatlik', d => { d.data.persistedAt = d.now - 9 * HOUR; }, null], ['kalıcı kayıt 10 saatlik', d => { d.data.persistedAt = d.now - 10 * HOUR; }, /kalıcı kayıt 10 saattir/],
+      ['sayfanın payı %80', d => { d.data.page.n = 9600; }, null], ['sayfanın payı bitiyor', d => { d.data.page.n = 9601; }, { notes: /12000 bakışın 9601 tanesini/ }],
+    ]);
+    each([few], [['listede eksik', S(s => { s.closed.pop(); }), /listede 6 kapanan işlem .*, sayaçta 7/], ['listedeki kâr başka', S(s => { s.closed[3].pnl += 0.02; }), /listede 7 kapanan işlem/], ['sayaç bir fazla', S(s => { s.tot.n++; }), /listede 7 kapanan işlem .*, sayaçta 8/]]);
+    each([many], [['dolu listenin sayacı küçük', S(s => { s.tot.n = 99; s.tot.g = {}; }), /listede 100 kapanan işlem .*, sayaçta 99/]]);
+    // two records of the same bot
+    const later = (f, base = few, mins = 60) => { const x = structuredClone(base), y = structuredClone(base); y.now += mins * MIN; y.data.now = y.now; y.data.t += mins * MIN; y.data.view.t += mins * 60; y.data.persistedAt += mins * MIN; y.data.st.ticks += Math.round(mins / 15); f(y.data.st, x.data.st, y.data); return examine([y, x], {}, 0).bad; };
+    assert.deepEqual(later(() => {}), []); assert.deepEqual(later(s => { s.ticks -= 2; }), []); assert.match(later(s => { s.ticks -= 3; }).join('|'), /^pump botu: 3 bakış eksik \(\d\d-\d\d .* → .*\)$/); assert.deepEqual(later(s => { s.ticks -= 6; }, few, 600), [], '40 bakışın 6 tanesi'); assert.match(later(s => { s.ticks -= 7; }, few, 600).join(), /7 bakış eksik/);
+    assert.match(later(s => { s.started += 1; }).join('|'), /^pump botu: kayıt baştan başlamış \([^|]*$/); assert.match(later(s => { s.ticks -= 5; }).join('|'), /^pump botu: kayıt geriye gitmiş \([^|]*$/);
+    assert.match(later(s => { s.closed[2] = { ...s.closed[2], id: 99 }; }).join('|'), /^pump botu: G<4> kayboldu \([^|]*$/); assert.match(later(s => { const c = s.closed[2]; s.closed[2] = { ...c, opened: c.opened - 60 }; }).join('|'), /^pump botu: G<4> değişti \([^|]*$/); assert.match(later((s, was) => { was.closed[0].pnl -= 0.001; }).join('|'), /^pump botu: G<6> değişti \([^|]*$/);
+    assert.deepEqual(later(() => {}, one, 30), [], 'açık pozisyon hâlâ açık'); assert.match(later(s => { s.positions = []; }, one, 30).join('|'), /pump botu: GOOD kayboldu \([^|]*$/);
+    // a full list pushes the oldest out: they have not vanished
+    const add = k => (s, was) => { const rows = Array.from({ length: k }, (_, i) => ({ ...s.closed[0], id: 5000 + i, pnl: 0 })); s.closed = [...rows, ...s.closed].slice(0, 100); s.tot.n += k; };
+    assert.deepEqual(later(add(5), many), []); assert.deepEqual(later(add(150), many), []); assert.match(later((s, was) => { add(5)(s, was); s.closed.splice(50, 1); s.closed.push({ ...s.closed[0], id: 7000, pnl: 0 }); }, many).join('|'), /^pump botu: \S+ kayboldu \([^|]*$/);
+    assert.deepEqual(later(s => { s.closed.unshift({ ...s.closed[0], id: 0, pnl: 0 }); s.tot.n++; }), [], 'yeni kapanan işlem');
+  },
   'sayfalar ve cevaplar': () => {
     const lab = readFileSync(join(ROOT, 'public/lab.html'), 'utf8'), wrap = (text, o = {}) => JSON.stringify({ success: true, status: 200, text, headers: { date: 'Thu, 24 Dec 2026 14:42:01 GMT', ...o.headers }, ...o.top }), head = { headers: { 'content-disposition': 'inline; filename="lab.html"' } };
     const page = open('x', wrap(lab, head)); assert.deepEqual([page.kind, page.name, page.now], ['page', 'lab.html', Date.UTC(2026, 11, 24, 14, 42, 1)]); assert.deepEqual(examine([page], {}, 0).bad, []); assert.match(examine([open('x', wrap(lab.replace('SANAL', 'sanal'), head))], {}, 0).bad.join(), /canlı sayfa lab.html repodakinden farklı/);

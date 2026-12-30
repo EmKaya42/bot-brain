@@ -1,9 +1,10 @@
 // Is the live bot healthy? Looked at from outside. The bot checks its own books after every check (lib/denetim.js); this script looks at what it cannot
 // see itself: whether it runs at all, whether the panel shows its newest check, whether it runs with this repository's settings, what happened to the
 // account between two saved answers, the free limits, and whether one of the thresholds that need a decision has been reached.
-// Save the answers (Vercel MCP web_fetch_vercel_url) of /api/state?tick=0&r=<n>, /api/stocks?r=<n>, /api/turev?t=defter&r=<n> and of any page, then:
+// Save the answers (Vercel MCP web_fetch_vercel_url) of /api/state?tick=0&r=<n>, /api/stocks?r=<n>, /api/turev?t=defter&r=<n>, /api/pumpbot?r=<n> and of any
+// page, then:
 //   node scripts/saglik.mjs <file> [<file> …] [lab.html=<etag of the live page> …]
-// Several saved states may be given: neighbours in time are compared (nothing may disappear, every change of the balance has a trade behind it).
+// Several saved states (and records of the pump bot) may be given: neighbours in time are compared (nothing may disappear, every change of the balance has a trade behind it).
 // Exit code 1 when something is wrong. "Not there" counts as wrong too: a field that vanished must not look like a passed check.
 import { createHash } from 'node:crypto';
 import { readFileSync } from 'node:fs';
@@ -17,6 +18,9 @@ const MIN = 6e4, HOUR = 36e5, DAY = 864e5, PUBLIC = join(import.meta.dirname, '.
 const sum = (l, f) => l.reduce((a, x) => a + f(x), 0), at = t => t ? new Date(t).toISOString().slice(5, 16).replace('T', ' ') : '?';
 const same = (a, b) => { const f = x => JSON.stringify(x, (_, v) => v && typeof v === 'object' && !Array.isArray(v) ? Object.fromEntries(Object.entries(v).sort()) : v); return f(a) === f(b); };
 const usd = v => `${v < 0 ? '−' : ''}${Math.abs(v).toFixed(2)} $`;
+// the pump bot's settings are written in Python: 45 * 60 is 2,700
+const PY = readFileSync(join(import.meta.dirname, '../pumpbot/config.py'), 'utf8');
+export const py = k => { const m = PY.match(new RegExp(`^${k} = (-?[\\d.]+(?: \\* [\\d.]+)*)`, 'm')); if (!m) throw new Error('pumpbot/config.py: ' + k); return m[1].split('*').reduce((a, x) => a * x, 1); };
 
 // Thresholds that need a decision; take a line out when it has been decided (NOTLAR.md, CLAUDE.md "Laboratuvardan ana bota terfi").
 const LOOK = { dc60: 30 };                                                   // the others are decided: past data (Research 99, 101, 102), `genis`, `w20` and `short5` on 30 Dec 2026
@@ -34,9 +38,9 @@ export function open(name, text) {
   const sent = Date.parse(head.date || '') || null;
   if (typeof data === 'string') return { kind: 'page', name: /filename="([^"]+)"/.exec(head['content-disposition'] || '')?.[1] || 'index.html', data, now: sent };
   if (data.error) return { kind: 'fail', name, why: data.error };
-  const kind = data.markets ? 'stocks' : data.t === 'defter' ? 'options' : data.lab && data.positions ? 'state' : null;
+  const kind = data.markets ? 'stocks' : data.t === 'defter' ? 'options' : data.lab && data.positions ? 'state' : data.page && 'st' in data ? 'pump' : null;
   if (!kind) throw new Error(`${name}: ne olduğu anlaşılmadı (${Object.keys(data).slice(0, 6)})`);
-  return { kind, name, data, now: data.serverTime || data.at || sent, src: head['x-kayit'] };
+  return { kind, name, data, now: data.serverTime || data.at || data.now || sent, src: head['x-kayit'] };
 }
 
 // The main bot, newest state
@@ -161,6 +165,46 @@ function options(o, now, { ok, note, look }) {
   for (const [k, v] of Object.entries(d.errors || {})) note(`opsiyon verisi ${k}: ${v}`);
 }
 
+// The pump.fun paper bot (lib/pumpbot.js): a look after every check of the main bot, and every half minute while its page is open. Its own times are in seconds.
+const pumpSays = x => 'pump botu: ' + x;
+function pump(d, now, { ok, note }) {
+  const { st, view: v } = d, s = v?.stats, say = pumpSays, ago = t => Math.round((now / 1000 - t) / 60), why = d.fail?.why || v?.errors?.[0] || 'nedeni yazılmamış';
+  ok(st && s, say(`kayıt yok (${why})`)); if (!st || !s) return;
+  ok(ago(v.t) <= 40, say(`${ago(v.t)} dakikadır tam bakış yok (${why})`));
+  ok(!(d.fail?.n >= 3), say(`son ${d.fail?.n} bakış yapılamadı (${why})`)); if (d.fail?.n < 3) note(say(`son bakış yapılamadı (${why})`));
+  ok(!v.broke, say(`yeni coinler değerlendirilemedi: ${v.broke}`));
+  // the money, counted once more
+  const worth = st.cash + sum(st.positions, p => p.tokens * p.last_px * (1 - py('PUMP_FEE'))), gap = st.cash - st.start + st.acc.before + sum(st.positions, p => p.cost - p.got) - st.tot.pnl, listed = sum(st.closed, c => c.pnl), all = worth - st.start + st.acc.before;
+  ok(Math.abs(worth - s.equity) <= 0.01, say(`hesap ${usd(s.equity)} yazıyor, nakit ve pozisyonlar ${usd(worth)} ediyor`));
+  ok(Math.abs(all - s.total) <= 0.01, say(`ilk günden beri ${usd(s.total)} yazıyor, kayıt ${usd(all)} diyor`));
+  ok(Math.abs(gap) <= 0.01 + 1e-4 * st.tot.n, say(`işlemi olmayan ${usd(gap)}`));
+  ok(st.closed.length < py('KEEP_CLOSED') ? st.tot.n === st.closed.length && Math.abs(listed - st.tot.pnl) <= 0.01 : st.tot.n >= st.closed.length, say(`listede ${st.closed.length} kapanan işlem (${usd(listed)}), sayaçta ${st.tot.n} (${usd(st.tot.pnl)})`));
+  // the positions: after a look nothing is left open that a rule should have closed, unless no source knows its price or its minutes
+  ok(st.positions.length <= py('MAX_OPEN'), say(`${st.positions.length} açık pozisyon (sınır ${py('MAX_OPEN')})`));
+  ok(new Set(st.positions.map(p => p.mint)).size === st.positions.length, say('aynı coinde iki pozisyon'));
+  for (const p of st.positions) {
+    const x = m => say(`${p.symbol}: ${m}`), known = !p.wait && !p.blind, held = v.t - p.opened;
+    ok(!known || held <= py('MAX_HOLD_S'), x(`${Math.round(held / 60)} dakikadır açık`));
+    ok(!known || p.last_px > p.entry * (1 + py('HARD_SL')), x('fiyatı stopun altında, hâlâ açık'));
+    ok(!(p.blind && ago(p.blind.t) > 90), x(`fiyatı ${ago(p.blind?.t)} dakikadır bilinmiyor, hâlâ açık`));
+    ok(!(p.wait && ago(p.wait.t) > 60), x(`dakikalık fiyatları ${ago(p.wait?.t)} dakikadır bekliyor`));
+  }
+  ok(st.curve.every((x, i) => !i || x[0] >= st.curve[i - 1][0]), say('eğrinin noktaları sırasız'));
+  // its share of the free plan: a lasting copy every 8 hours, looks for the open page
+  ok(d.writes?.n <= 200, say(`bu ay ${d.writes?.n} kalıcı kayıt (beklenen ~95)`));
+  ok(now - d.persistedAt <= 9 * HOUR, say(`kalıcı kayıt ${Math.round((now - d.persistedAt) / HOUR)} saattir yapılmadı`));
+  if (d.page.n > 0.8 * d.page.most) note(say(`açık sayfa bu ayki ${d.page.most} bakışın ${d.page.n} tanesini kullandı`));
+}
+function pumpBetween(a, b, { ok }) {
+  const A = a.st, B = b.st, span = `${at(a.t)} → ${at(b.t)}`, say = x => pumpSays(`${x} (${span})`); if (!A || !B) return;
+  ok(A.started === B.started, say('kayıt baştan başlamış')); if (A.started !== B.started) return;
+  const due = (b.t - a.t) / (15 * MIN), miss = due - (B.ticks - A.ticks), more = B.tot.n - A.tot.n, keep = py('KEEP_CLOSED');
+  ok(B.ticks >= A.ticks && more >= 0, say('kayıt geriye gitmiş')); if (B.ticks < A.ticks || more < 0) return;
+  ok(miss < 2.5 + 0.1 * due, say(`${Math.round(miss)} bakış eksik`));
+  const now = new Map([...B.closed, ...B.positions].map(p => [p.id, p]));                               // the list keeps the newest 100
+  if (more < keep) for (const x of [...A.positions, ...A.closed.slice(0, keep - more)]) { const y = now.get(x.id); ok(y && y.opened === x.opened && (x.pnl === undefined || x.pnl === y.pnl), say(`${x.symbol} ${y ? 'değişti' : 'kayboldu'}`)); }
+}
+
 // docs: answers from open(). etags: { 'lab.html': '…' }. Returns { bad, notes, looks, n: rules looked at }.
 export function examine(docs, etags = {}, time = Date.now()) {
   const bad = [], notes = [], looks = []; let n = 0;
@@ -169,6 +213,8 @@ export function examine(docs, etags = {}, time = Date.now()) {
   for (const d of docs) if (d.kind === 'fail') say.ok(false, `${d.name}: ${d.why}`);
   if (newest) main(newest.data, newest.now, say);
   states.slice(1).forEach((d, i) => between(states[i].data, d.data, say));
+  const pumps = docs.filter(d => d.kind === 'pump').sort((a, b) => a.data.t - b.data.t); if (pumps.length) pump(pumps.at(-1).data, pumps.at(-1).now, say);
+  pumps.slice(1).forEach((d, i) => pumpBetween(pumps[i].data, d.data, say));
   for (const d of docs) {
     if (d.kind === 'stocks') stocks(d.data, d.now, say);
     if (d.kind === 'options') options(d.data, d.now, say);

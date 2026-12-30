@@ -3,11 +3,12 @@
 **Sadece sanal.** Cüzdan, özel anahtar veya API anahtarı yok; hiçbir işlem imzalanmaz veya gönderilmez.
 
 ## Boru hattı (`pipeline.tick`)
-1. **Exit** (`exit.py`): önce açık pozisyonlar yönetilir. İki kontrol arasındaki 1 dk K-line mum mum yürünür.
+1. **Exit** (`exit.py`): önce açık pozisyonlar yönetilir. İki bakış arasındaki 1 dk K-line mum mum yürünür. Son bakış 90 saniyeden eskiyse o dakikalar geriye oynatılır (`replay`): her biten dakika sırayla okunur, stop, kâr al ve süre durağı o dakikanın fiyatıyla ve saatiyle işler, sanki bot o an bakıyormuş gibi. Mumun içinde önce stop sayılır (temkinli okuma).
    - Zarar durdur −%18.
    - İlk 2 dk'da alıcılar çekiliyorsa erken stop −%10.
    - +%35'te yarısı satılır ve stop başa başa çekilir; kalan kısım zirveden −%20 iz süren stopla kapanır.
-   - Fiyat hiçbir kaynaktan gelmiyorsa karar verilmez, panel "fiyat verisi yok" yazar. Hem 10 dakika hem 15 kontrol boyunca hiç gelmezse son görülen fiyattan, yüksek masrafla kapatılır.
+   - Fiyat hiçbir kaynaktan gelmiyorsa karar verilmez, panel "fiyat verisi yok" yazar. 15 bakış ve 10 dakika (sayfa açıkken) ya da 3 bakış ve 40 dakika (kapalıyken) boyunca hiç gelmezse son görülen fiyattan, yüksek masrafla kapatılır.
+   - Geçen dakikalar hiçbir kaynakta yoksa pozisyon bekler; 3 bakış ve 25 dakika sonra o anki fiyatla değerlendirilir.
    - 5 dk'da +%10'un altındaysa süre dolar; en uzun tutma 45 dk.
    - Neden bu kadar erken: MadeOnSol'un 65 sinyallik ölçümünde (28 Ağu 2026) zirve medyan 1,45× ve ~4 dk sonra; 1 saat sonra medyan 0,33×.
    - Geliştirici satarsa pozisyon hemen kapanır.
@@ -30,7 +31,7 @@
    - En fazla 3 açık pozisyon.
    - Günde −%35 olunca yeni giriş yok.
 7. **Route** (`route.py`): alım-satım fiyatı pump.fun bağlanma eğrisinden kesin hesapla bulunur. Mezun coinde Jupiter teklifi, o da yoksa son fiyat + kayma kullanılır. Hesaba katılan masraflar:
-   - Ücret %1 + %1.
+   - Ücret %1,25 + %1,25.
    - İşlem başı 0,01 $ ağ ücreti.
    - %1,5 gecikme payı.
 
@@ -46,14 +47,18 @@
 Bir kaynak çökerse tur devam eder; hata panelde görünür.
 
 ## Çalıştırma
-- Panel: `/pump.html`. Sayfa açıkken 20 sn'de bir `POST /api/pump {state}` gönderir; durum tarayıcıda (localStorage) saklanır.
-- Kaynak kontrolü: `GET /api/pump?probe=1`.
-- Testler: `python3 -m pytest -q pumpbot/tests` (sahte piyasa, ağ gerekmez).
+Bot 30 Aralık 2026'dan beri 7/24 çalışıyor; sayfa, telefon ya da bilgisayar açık olmasa da.
+- `POST /api/pump {state}` bir bakış yapar ve yeni durumu geri verir; kendisi hiçbir şey saklamaz (`GET ?dry=1`, `?probe=1`, `?urls=1`: kaynak denemesi).
+- Kaydı `lib/pumpbot.js` tutar ve bakışları başlatır: ana botun her kontrolünden sonra (15 dakikada bir, `api/cron.js`), sayfa açıkken yarım dakikada bir (`GET /api/pumpbot?tur=1`). `GET /api/pumpbot` yalnız okur. Dışarıdan kayıt gönderilemez, sıfırlanamaz.
+- Her bakış ortak belleğe, 8 saatte bir kalıcı depoya yazılır. Bozuk sayı taşıyan ya da kaydın devamı olmayan cevap reddedilir, kayıt olduğu gibi kalır.
+- Hesap 1 $'lık alımın altına düşüp açık pozisyonu da kalmayınca yeni bir 15 $ ile sürer; biten hesaplar sayfada tek tek, toplam sonuç "ilk günden beri" diye yazılır.
+- Kayıttaki para her bakışta yeniden sayılır (`gap`): nakit ve pozisyonların maliyeti = başlangıç + kapanan işlemler.
+- Testler: `python3 -B -m pumpbot.tests` (sahte piyasa, ağ gerekmez), kayıt ve sayfa `npm test -- pump`. Çıkış kuralları `test_replay.py`'de ikinci kez yazılı: kural değişince ikisi de değişir.
 
 ## Veri kaynakları (Aralık 2026 denemesi)
 Vercel sunucusundan denendi: pump.fun'un herkese açık API'si artık yalnızca `coins/currently-live` (canlı yayın yapan, çoğu eski coinler) veriyor; yeni coin listesi, işlemler, mumlar ve geliştirici geçmişi 404 dönüyor. Genel Solana RPC'leri bulut adreslerini reddediyor. Bu yüzden:
-- Scout: GeckoTerminal `new_pools` (ilk 3 sayfa) + günün en çok işlem gören pump.fun havuzları. Piyasa değeri sınırları SOL cinsinden (34–220 SOL), SOL fiyatı ne olursa olsun geçerli. Eğri rezervleri fiyattan hesaplanır (`curve.state_from_price`, k sabit).
-- Tape ve K-line: GeckoTerminal havuz işlemleri; 1 dakikalık mumlar işlemlerden üretilir.
+- Scout: GeckoTerminal `new_pools` (ilk 3 sayfa) + günün en çok işlem gören pump.fun havuzları. Piyasa değeri sınırları SOL cinsinden (34–330 SOL), SOL fiyatı ne olursa olsun geçerli. Eğri rezervleri fiyattan hesaplanır (`curve.state_from_price`, k sabit).
+- Tape ve K-line: GeckoTerminal havuz işlemleri; 1 dakikalık mumlar işlemlerden üretilir. İki bakış arası uzunsa GeckoTerminal'in 1 dakikalık geçmişi.
 - Coin ayrıntısı ve sosyal hesaplar: DexScreener.
 - Check: geliştirici cüzdanı, açılış anındaki ilk alımdan tahmin edilir; sahip dağılımı işlemlerden hesaplanır (cüzdanlar arası transferler görünmez). Geliştiricinin önceki coinleri okunamıyor.
 - Route: eğri matematiği, gerekirse Jupiter teklifi.
@@ -63,3 +68,4 @@ Vercel sunucusundan denendi: pump.fun'un herkese açık API'si artık yalnızca 
 - pump.fun ücreti işlem başı %1,25 (%0,95 platform + %0,30 coin sahibi).
 - Ağustos 2026: 1,03 milyon coin, %1,8'i mezun oldu (MadeOnSol).
 - arXiv 2610.39458: erken alıcı gruplarını takip eden biri 32 ayarın hepsinde kaybetti, rastgele girişten iyi değildi; geç alıcıların nakit akışı eksi. Aynı verinin hatalı değerlendirmeyle kâr gibi görünebildiğini de gösteriyor. Sanal sonuçlara bu gözle bakılmalı.
+- Bir gidiş dönüşün masrafı ~%5,5 (ücret, gecikme payı, kayma). Bir coin bu kadar kazandırmadan işlem kârda sayılmaz; hesabın zamanla erimesi beklenen sonuçtur.

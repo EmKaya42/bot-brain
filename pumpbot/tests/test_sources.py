@@ -1,0 +1,210 @@
+"""LiveSource with made-up answers in place of the internet: what a busy, dead or odd service does to a look. And the server function around it."""
+import gzip
+import json
+
+from pumpbot import config as C, net, sources
+from pumpbot.pipeline import new_state, stats, tick
+from pumpbot.sources import LiveSource, _txt
+from .fake import FakeSource, SOL
+from .test_gaps import blind
+from .test_pipeline import NOW, market
+
+
+class Web:
+    """answers[part of the address] = a value, an HTTP code, or a function of the address; everything else is 404. asked: every address"""
+    def __init__(self, **k):
+        self.answers, self.asked = {}, []
+
+    def get(self, url, headers=None):
+        self.asked.append(url)
+        for part, a in self.answers.items():
+            if part in url:
+                a = a(url) if callable(a) else a
+                if isinstance(a, int):
+                    raise net.HttpError(f'{a} x')
+                return json.loads(json.dumps(a))
+        raise net.HttpError('404 yok')
+
+    def post(self, url, body):
+        raise net.HttpError('403 rpc')
+
+    def __enter__(self):
+        self.was = sources.get_json, sources.post_json
+        sources.get_json, sources.post_json = self.get, self.post
+        sources._CACHE.clear(), sources._DEAD.clear()
+        self.answers['jup.ag/price'] = {sources.SOL_MINT: {'usdPrice': SOL}}
+        return self
+
+    def __exit__(self, *a):
+        sources.get_json, sources.post_json = self.was
+        sources._CACHE.clear(), sources._DEAD.clear()
+
+
+def rows(*ks):
+    return {'data': {'attributes': {'ohlcv_list': list(ks)}}}
+
+
+def test_the_minutes_of_the_history():
+    with Web() as w:
+        w.answers['/ohlcv/minute'] = rows([240, 3, 3, 3, 3, 1], [180, 2, '2.5', 2, 2, 1], [120, 1, 1, 1, 1, 1], [60, 1, 1, 1, 1, 1], [300, 9, 9, 9, 9, 1])
+        ks = LiveSource().minutes({'mint': 'M', 'pool': 'P1'}, 130, 305)
+        assert [(k['t'], k['h']) for k in ks] == [(120, 1), (180, 2.5), (240, 3)], ks      # not what ended before the start, not the running minute
+        assert w.asked == [f'{sources.GT}/networks/solana/pools/P1/ohlcv/minute?aggregate=1&limit=4&before_timestamp=305&currency=usd&token=base'], w.asked
+        w.answers['/ohlcv/minute'] = rows([180, 'NaN', 2, 2, 2, 1], [240, 1, 1, 1, 1, None], [300], 'x', [360, 0, 1, 1, 1, 1])
+        s = LiveSource()
+        ks = s.minutes({'mint': 'M', 'pool': 'P2'}, 0, 900)
+        assert [k['t'] for k in ks] == [240] and ks[0]['v'] == 0 and len(s.errors) == 2, (ks, s.errors)       # NaN and zero are no prices; two rows are no rows
+        for odd in ({}, [], None, {'data': []}, {'data': {'attributes': {'ohlcv_list': None}}}, 500, 'x'):    # no answer is not "nothing happened"
+            w.answers['/ohlcv/minute'] = odd
+            sources._CACHE.clear()
+            assert LiveSource().minutes({'mint': 'M', 'pool': 'P3'}, 0, 900) is None, odd
+        w.answers['/ohlcv/minute'] = rows()
+        sources._CACHE.clear()
+        assert LiveSource().minutes({'mint': 'M', 'pool': 'P3'}, 0, 900) == []                               # this is
+        assert LiveSource().minutes({'mint': 'M', 'pool': None}, 0, 900) is None                             # no pool known, and none found
+
+
+def test_a_host_that_says_slow_down_is_left_alone_for_a_while():
+    clock = [1000.0]
+    was, sources.time.time = sources.time.time, lambda: clock[0]
+    try:
+        with Web() as w:
+            w.answers['geckoterminal'] = 429
+            s = LiveSource(1e9)
+            assert s.trades({'mint': 'A', 'pool': 'P'}) == [] and s.busy == 1
+            n = len(w.asked)
+            assert s.trades({'mint': 'B', 'pool': 'Q'}) == [] and s.busy == 2                    # not even asked
+            assert [u for u in w.asked[n:] if 'gecko' in u] == []
+            clock[0] += sources.COOL_429_S + 1
+            w.answers['geckoterminal'] = {'data': []}
+            assert LiveSource(1e9).trades({'mint': 'B', 'pool': 'Q'}) == [] and 'gecko' in w.asked[-1]
+            s = LiveSource(1e9)                                                                  # the pump.fun calls are parked: "gone" is not "busy"
+            assert s.coin('M') is None and s.busy == 0
+            s = LiveSource(clock[0] - 1)                                                         # no time left
+            assert s.trades({'mint': 'C', 'pool': 'R'}) == [] and s.errors == ['geckoterminal: süre doldu'], s.errors
+    finally:
+        sources.time.time = was
+
+
+def pool(mint, name, **more):
+    return {'attributes': {'name': name + ' / SOL', 'address': 'P' + mint, 'pool_created_at': '2026-12-30T10:00:00Z', 'base_token_price_native_currency': '0.00000005',
+                           'base_token_price_usd': '0.0000075', 'fdv_usd': '7500', **more},
+            'relationships': {'dex': {'data': {'id': 'pump-fun'}}, 'base_token': {'data': {'id': 'solana_' + mint}}}}
+
+
+def test_one_odd_coin_does_not_empty_the_list():
+    with Web() as w:
+        w.answers['new_pools'] = {'data': [pool('A', 'Alpha'), None, {'attributes': None}, pool('B', 'Be\u202eta\u0007\n x'), pool('C', 'C', pool_created_at=[1]), pool('A', 'twice')],
+                                  'included': [{'type': 'token', 'id': 'solana_A', 'attributes': {'symbol': 'AL\ud83d'}}, {'type': 'token', 'id': 'solana_B', 'attributes': None}, 5]}
+        w.answers['currently-live'] = [{'mint': 'L', 'name': 7, 'num_participants': 'x', 'is_currently_live': True}, {'mint': 'B', 'num_participants': 12, 'is_currently_live': True}, 'odd']
+        s = LiveSource()
+        cs = {c['mint']: c for c in s.new_coins()}
+        assert set(cs) == {'A', 'B'}, cs
+        assert (cs['A']['name'], cs['A']['symbol'], cs['B']['name'], cs['B']['symbol'], cs['B']['live']) == ('Alpha', 'AL', 'Beta  x', '', 12), cs
+        assert abs(cs['A']['mcap_usd'] / 7500 - 1) < 0.01 and cs['A']['pool'] == 'PA'
+        assert len(s.errors) >= 5 and any('beklenmeyen satır' in e for e in s.errors), s.errors
+        for odd in ([], 'x', 5, {'data': 'x', 'included': {}}, {'data': None}):                  # the whole answer is odd: the others still count
+            sources._CACHE.clear()
+            w.answers['new_pools'] = odd
+            assert [c['mint'] for c in LiveSource().new_coins()] == ['B'], odd
+    assert _txt('  a\u2028b\ud83d\x00c🚀 ', 40) == 'a bc🚀' and _txt(None, 5) == '' and _txt(12345678, 5) == '12345'
+
+
+def test_an_odd_source_counts_as_silent():
+    with Web() as w:
+        w.answers.update({'dexscreener': {'pairs': [{'baseToken': {'address': 'M'}, 'priceNative': {}, 'info': 5}]}, '/trades': {'data': 3}, 'swap/v1/quote': {'outAmount': 'x'}})
+        s = LiveSource()
+        assert s.coin('M') is None and s.trades({'mint': 'M', 'pool': 'P'}) == [] and s.candles({'mint': 'M', 'pool': 'P'}, SOL) == [] and s.quote('a', 'b', 5) is None
+        assert s.creator_coins('X') is None and s.top_holders('M') is None and s.top_holders('N') is None
+        assert any(e.startswith('coin: beklenmeyen cevap') for e in s.errors), s.errors
+        w.answers['jup.ag/price'] = {sources.SOL_MINT: {'usdPrice': 'NaN'}}                      # "NaN" is not a price of SOL: the next source is asked
+        w.answers['data-api.binance'] = {'symbol': 'SOLUSDT', 'price': '151.5'}
+        sources._CACHE.clear()
+        assert LiveSource().sol_usd() == 151.5
+
+
+def test_an_odd_coin_does_not_cost_the_exits():
+    """what the entries choke on must not keep the open positions from being closed, look after look"""
+    src = market()
+    st, _ = tick(None, src, NOW)
+    assert len(st['positions']) == 1
+    e = st['positions'][0]['entry']
+    blind(src)
+    src.mins = {'good': [{'t': NOW // 60 * 60 + 60 * i, 'o': e, 'h': e, 'l': e * 0.5, 'c': e * 0.5, 'v': 1} for i in range(1, 9)]}
+
+    class Odd(type(src)):
+        def new_coins(self): return [{'mint': 'x', 'created': 'gestern'}]
+    src.__class__ = Odd
+    st, view = tick(st, src, NOW + 900)
+    assert not st['positions'] and st['closed'][0]['why'].startswith('zarar durdur') and view['broke'] and view['stats']['trades'] == 1 and abs(view['stats']['gap']) < 1e-3, view
+
+
+def test_more_looks_only_when_they_can_bring_something():
+    src = market()
+    st, view = tick(None, src, NOW)
+    assert view['again'] is False
+    src.busy = 1                                                       # a list or a trade list did not come
+    st, view = tick(st, src, NOW + 30)
+    assert view['again'] is True
+    st['day']['eq'] = 1000                                             # the limit of the day: nothing can be bought anyway
+    st, view = tick(st, src, NOW + 60)
+    assert view['blocked'] and view['again'] is False
+    st, view = tick(st, FakeSource(), NOW + 1200)                      # the minutes of an open position are missing
+    assert view['again'] is False and st['positions'][0].get('blind')  # no price either: nothing to wait for
+    blind(src)
+    src.ks = {'good': [{'t': (NOW + 1200) // 60 * 60, 'o': 1e-5, 'h': 1e-5, 'l': 1e-5, 'c': 1e-5, 'v': 1}]}
+    src.trs = {'good': [{'t': NOW + 1200, 'buy': True, 'sol': 1, 'tokens': 1, 'user': 'U', 'sig': str(i)} for i in range(C.TRADES_CUT)]}
+    st, view = tick(st, src, NOW + 1230)
+    assert st['positions'][0].get('wait') and view['again'] is True
+
+    class Dead(FakeSource):
+        def sol_usd(self): return None
+    _, view = tick(new_state(NOW), Dead(), NOW)
+    assert view['again'] is True and 'stats' not in view
+
+
+def test_an_old_record_goes_on():
+    """the state of a page from before 30 December 2026 (its trades beyond the newest 300 are gone, their result is in the cash)"""
+    old = {'v': 1, 'start': 15.0, 'started': NOW - 9e5, 'cash': 11.0, 'closed': [
+        {'id': 7, 'mint': 'a', 'symbol': 'A', 'opened': NOW - 900, 'closed': NOW - 600, 'cost': 2.0, 'got': 1.0, 'pnl': -1.0, 'mult': 0.5, 'why': 'x', 'hold_s': 300, 'score': 71, 'live': None, 'fill': 20.0}],
+        'positions': [{'id': 8, 'mint': 'good', 'symbol': 'G', 'name': 'G', 'creator': 'DEV', 'opened': NOW - 40, 'last_check': NOW - 20, 'entry': 5e-6, 'tokens': 4e5, 'tokens0': 4e5, 'cost': 2.0, 'got': 0.0,
+                       'tp1': False, 'peak': 5e-6, 'last_px': 5e-6, 'venue': 'v', 'score': 70, 'conf': 0.6, 'thoughts': [], 'live': None, 'fill': 20.0, 'coin': {'mint': 'good', 'pool': 'POOL'}}],
+        'log': [], 'seen': {}, 'day': {'d': None, 'eq': None}, 'peak': 15.0, 'max_dd': 0.0, 'ticks': 40, 'last': NOW - 20, 'next_id': 9}
+    src = market()
+    src.trs['good'] = []
+    st, view = tick(json.loads(json.dumps(old)), src, NOW)
+    s = view['stats']
+    assert st['ticks'] == 41 and st['acc']['n'] == 1 and s['trades'] == 1 and abs(s['gap']) < 1e-3 and abs(st['tot']['pnl'] + 2.0) < 1e-3, (st['tot'], s)
+    p = st['positions'][0]
+    assert p['pool0'] == 'POOL' and p['looked'] == NOW and s == stats(st)
+
+
+# ---- the server function
+def test_the_function_never_gives_back_a_broken_record():
+    from .sunucu import ask, load
+    api, src = load(), market()
+    src.coins['good']['symbol'] = 'G\ud83d'
+    api.LiveSource = lambda end: src
+    api.time = type('T', (), {'time': staticmethod(lambda: NOW)})
+
+    def post(state, raw=None, **h):
+        code, heads, body = ask(api, 'POST', '/api/pump', h, raw if raw is not None else json.dumps({'state': state}).encode())
+        return code, heads, json.loads(gzip.decompress(body) if heads.get('Content-Encoding') == 'gzip' else body)
+    code, heads, d = post(None)
+    assert code == 200 and d['state']['ticks'] == 1 and d['state']['positions'][0]['symbol'] == 'G?' and 'Content-Encoding' not in heads, d     # half an emoji is no reason to stop
+    st = d['state']
+    code, heads, z = post(None, gzip.compress(json.dumps({'state': st}).encode()), **{'Accept-Encoding': 'gzip, deflate'})
+    assert code == 200 and z['state']['ticks'] == 2 and heads['Content-Encoding'] == 'gzip'
+    for raw in (b'{"state"', b'[1]', b'5', b'\x1f\x8bxx', gzip.compress(b'{}')[:-6], gzip.compress(b' ' * (api.MAX_BODY + 9)), b'\xff\xfe'):
+        assert post(None, raw)[0] == 400, raw[:20]
+    assert ask(api, 'POST', '/api/pump', {'Content-Length': str(api.MAX_BODY + 1)}, b'x')[0] == 413
+    # an error in the middle of a look, or a number that is none: the record comes back as it went in
+    for broken in ('coin', 'cash'):
+        s = market()
+        if broken == 'coin':
+            s.coin = lambda mint: 1 / 0
+        else:
+            s.sol_usd = lambda: float('inf')
+        api.LiveSource = lambda end, s=s: s
+        code, _, d = post(st)
+        assert code == 200 and d['state'] == st and d['view']['errors'][0].startswith('tur hatası: ') and 'stats' not in d['view'], (broken, d['view'])

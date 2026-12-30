@@ -26,12 +26,15 @@ if (own) {
   const node = (...a) => start(process.execPath, a.map((x, i) => (i ? x : `scripts/test/${x}`)));
   await Promise.all([node('motor.mjs', '3', '1'), node('hisse.mjs', '130', '1'), node('opsiyon.mjs'), node('turev.mjs'), start('python3', ['-m', 'pumpbot.tests.ornek'], 'pump.jsonl')]);
 }
+// the storage reads its setting once, when it is loaded: here every record is a local file, also for the answers of api/ below
+const FILE = join(DIR, `acik-${process.pid}.json`); Object.assign(process.env, { LOCAL_STORE: '1', LOCAL_STORE_FILE: FILE, LOCAL_STOCKS_FILE: FILE });
+const { pumpAnswer } = await import('../../lib/pumpbot.js');
 const read = name => JSON.parse(readFileSync(join(DIR, name + '.json'), 'utf8')), copy = x => structuredClone(x);
 const pump = existsSync(join(DIR, 'pump.jsonl')) ? Object.fromEntries(readFileSync(join(DIR, 'pump.jsonl'), 'utf8').split('\n').filter(Boolean).map(l => { const d = JSON.parse(l); return [d.name, d]; })) : {};
 
 // ---- helpers
 // Every free text of a sample gets a piece of HTML at its end. If a page puts it on the screen as HTML, dom.mjs builds an <img onerror> from it.
-const EVIL = ` <img src=x onerror="hata()">&"'`, FREE = new Set(['reason', 'msg', 'title', 'why', 'text', 'past', 'name', 'src', 'desc', 'outlook', 'prot', 'lastError', 'err', 'rateNote', 'asOf', 'thoughts', 'symbol', 'veto']);
+const EVIL = ` <img src=x onerror="hata()">&"'`, FREE = new Set(['reason', 'msg', 'title', 'why', 'text', 'past', 'name', 'src', 'desc', 'outlook', 'prot', 'lastError', 'err', 'rateNote', 'asOf', 'thoughts', 'symbol', 'veto', 'errors', 'venue', 'blocked', 'broke']);
 function evil(x, key) {
   if (typeof x === 'string') return FREE.has(key) ? x + EVIL : x;
   if (Array.isArray(x)) return x.map(y => evil(y, key)); if (!x || typeof x !== 'object') return x;
@@ -77,6 +80,19 @@ T['telefon kuralları: sonra gelen genel bir kural onları ezmez'] = () => {
   };
   for (const f of PAGES) assert.deepEqual(cancelled(readFileSync(join(PUBLIC, f), 'utf8')), [], f);
   assert.deepEqual(cancelled('<style>' + '.a{top:0}'.repeat(31) + '@media(max-width:600px){.b{font-size:9px;gap:1px}.c{gap:2px}}.b{font:700 17px x;gap:1px}@media(max-width:500px){.c{gap:9px}}</style>'), ['.b { font-size: 9px } ← font: 700 17px x']);
+};
+// A thing the page hides stays hidden: `.more{display:block}` had shown a button that was not there (30 Dec 2026)
+T['gizlenen şey gizli kalır: hiçbir kural onu yeniden göstermez'] = () => {
+  const weight = s => [(s.match(/#[\w-]+/g) || []).length, (s.match(/\.[\w-]+|\[[^\]]+\]/g) || []).length, s.split(/\s+/).filter(x => /^[a-z]/i.test(x)).length], above = (a, b) => { for (let i = 0; i < a.length; i++) if (a[i] !== b[i]) return a[i] > b[i]; return true; };
+  const visible = (file, html) => {
+    const p = new Page(file, { answer: () => new Promise(() => {}) }), rules = [...html.matchAll(/<style>([\s\S]*?)<\/style>/g)].map(m => m[1]).join('').replace(/\/\*[\s\S]*?\*\//g, '').replace(/@[^{]*\{((?:[^{}]*\{[^{}]*\})*)[^{}]*\}/g, '$1').matchAll(/([^{}]+)\{([^{}]*)\}/g);
+    const display = [...rules].flatMap(([, sel, body], i) => { const v = body.match(/(?:^|;)\s*display\s*:\s*([^;!]+)(!important)?/); return v ? sel.split(',').map(s => s.trim()).filter(s => !/[:>+~]/.test(s)).map(s => ({ s, v: v[1].trim(), rank: [v[2] ? 1 : 0, ...weight(s), i] })) : []; });
+    const ids = new Set([...html.matchAll(/\$\('([\w-]+)'\)\.hidden = /g)].map(m => m[1])), out = [];
+    for (const e of p.document.walk()) if (e.hidden || ids.has(e.id)) { e.hidden = true; const best = display.filter(r => e.matches(r.s)).reduce((a, r) => (!a || above(r.rank, a.rank) ? r : a), null); if (best && best.v !== 'none') out.push(`${e.tag}#${e.id}.${e.className}: ${best.s} { display: ${best.v} }`); }
+    return [out, ids.size];
+  };
+  const all = {}; for (const f of PAGES) { const [out, n] = visible(f, readFileSync(join(PUBLIC, f), 'utf8')); assert.deepEqual(out, [], f + ': gizlenen şey görünür'); all[f] = n; } assert.ok(all['index.html'] >= 2 && all['pump.html'] >= 5, 'gizlenen şey sayısı ' + JSON.stringify(all));
+  assert.deepEqual(visible('pump.html', readFileSync(join(PUBLIC, 'pump.html'), 'utf8').replace('[hidden]{display:none!important}', ''))[0], ['button#more.more: .more { display: block }']);
 };
 const ana = (s, now, opt = {}) => new Page('index.html', { now, answer: url => (url.startsWith('api/state') ? s : new Error('no answer')), ...opt });
 async function everything(p, clicks, what) { for (const [name, sel, n = 99] of clicks) { const l = typeof sel === 'string' ? p.$$(sel) : sel(); for (const el of l.slice(0, n)) { await p.click(el); p.scan(`${what} · ${name}`); } } }
@@ -256,8 +272,8 @@ T['ana panel: kontrolün yaşı ve kendi kendini denetleme'] = async () => {
 
 // ---- what a page left open costs: the site runs on a free plan (4 processor hours, 10 GB, a million cache units a month), and a plan used up stops the
 // bot for 30 days. The real answers of api/ with their real Cache-Control header, behind a made-up CDN.
-const FILE = join(DIR, `acik-${process.pid}.json`), at = async (t, f) => { const real = Date.now; Date.now = () => t; try { return await f(); } finally { Date.now = real; } };
-const site = async name => { Object.assign(process.env, { LOCAL_STORE: '1', LOCAL_STORE_FILE: FILE, LOCAL_STOCKS_FILE: FILE }); return (await import(pathToFileURL(join(process.env.API || join(ROOT, 'api'), name)).href)).GET; };
+const at = async (t, f) => { const real = Date.now; Date.now = () => t; try { return await f(); } finally { Date.now = real; } };
+const site = async name => (await import(pathToFileURL(join(process.env.API || join(ROOT, 'api'), name)).href)).GET;
 const record = (state, t) => ({ ...state, learn: null, lab: null, seenNews: [], lastTick: t }), maxAge = r => +(/\bs-maxage=(\d+)/.exec(r.headers.get('cache-control'))?.[1] ?? 0);
 T['site cevapları: kayıt değişemeyeceği sürece saklanır, hata hiç saklanmaz'] = async () => {
   const GET = await site('state.js'), { now, state } = read('ana_son'), S = 1e3, get = (GET, st) => { writeFileSync(FILE, typeof st === 'string' ? st : JSON.stringify(st)); return at(now, () => GET(new Request('https://a/api/state?tick=0'))); };
@@ -427,32 +443,120 @@ T['türev paneli: geç gelen cevap yeni sekmeyi bozmaz, başarısız yenileme es
 };
 
 // ---- pump.fun
-T['pump paneli: her durum, düğmeler, hatalar'] = async () => {
+// what the server says after a look (lib/pumpbot.js): `kept` changes the record, `say` the answer
+const month = t => new Date(t).toISOString().slice(0, 7);
+const pumpSays = ({ now, state, view }, kept = {}, say = {}) => ({ ...pumpAnswer({ t: now, st: state, view: view.stats ? view : { errors: view.errors, again: true }, page: { m: month(now), n: 7 }, writes: { m: month(now), n: 3 }, persistedAt: now - 3600e3, ...kept }), now, ...say });
+const pumpConf = readFileSync(join(ROOT, 'pumpbot/config.py'), 'utf8'), C = k => { const m = pumpConf.match(new RegExp(`^${k} = (-?[\\d.]+)`, 'm')); assert.ok(m, 'config.py: ' + k); return +m[1]; }, total = l => l.reduce((a, x) => a + x, 0);
+const seenErr = p => (p.$('#err').hidden ? '' : p.text('#err')), day = t => new Date(t * 1000).toLocaleDateString('tr-TR', { day: 'numeric', month: 'short' }), ACT = { BUY: 'AL', PASS: 'PAS', WAIT: 'BEKLE' };
+
+T['pump paneli: her durum, iki boyda, sayılar bir kez daha hesaplanır'] = async () => {
   if (!Object.keys(pump).length) return 'python3 yok, örnek yapılamadı';
-  for (const [name, d] of Object.entries(pump)) for (const width of [412, 1400]) {
-    const e = evil({ state: d.state, view: d.view }), p = new Page('pump.html', { now: d.now, width, saved: { 'pumpbot:v1': JSON.stringify(e.state), 'pumpbot:view': JSON.stringify(e.view), 'pumpbot:eq': JSON.stringify([[1, 15], [2, d.view.stats?.equity ?? 15]]) }, answer: () => e }); await p.pass(100); clean(p, name);
-    assert.equal(p.$$('#open .note').length, d.state.positions.length); assert.equal(p.$$('#closed table tr').length, d.state.closed.length ? d.state.closed.length + 1 : 0); assert.equal(p.$$('#cands .note').length, d.view.cands.length);
-    assert.equal(/fiyat verisi/.test(p.text('#open')), d.state.positions.some(x => x.blind), name + ': veri beklendiği yazmalı');
+  const seen = {}; for (const [name, d] of Object.entries(pump)) for (const width of [412, 1400]) {
+    const st = d.state, s = d.view.stats, p = new Page('pump.html', { now: d.now + 4000, width, answer: (u, o, page) => ({ ...evil(pumpSays(d)), now: page.now }) }); await p.pass(100); clean(p, name); const count = x => { seen[x] = (seen[x] || 0) + 1; };
+    const eq = st.cash + total(st.positions.map(x => x.tokens * x.last_px * (1 - C('PUMP_FEE')))), all = eq - st.start + st.acc.before, L = st.closed, hero = p.$$('#hero b').map(e => num(e.textContent)), card = Object.fromEntries(p.$$('#cards .card').map(e => [e.querySelector('small').textContent, e.querySelector('b').textContent]));
+    near(hero[0], eq, 0.0051, name + ': hesap'); near(hero[1], all, 0.0051, name + ': ilk günden beri'); assert.match(p.text('#hero'), new RegExp(`${st.acc.n}\\. hesap · \\$15\\.00 ile başladı\\s*×${(eq / 15).toFixed(2)}${s ? ' · en büyük düşüş %' + (st.max_dd * 100).toFixed(0) : ''}`)); assert.equal(/biten hesaplar dahil/.test(p.text('#hero')), st.old.length > 0); if (Math.abs(eq / 15 - 1) > 0.006) assert.equal(p.$('#hero i').className, eq > 15 ? 'pos' : 'neg'); near(num(card['NAKİT']), st.cash, 0.0051, name + ': nakit'); assert.equal(card['AÇIK'], `${st.positions.length} / ${C('MAX_OPEN')}`);
+    if (all < -0.005) { assert.ok(p.$$('#hero b')[1].classList.contains('neg') && p.text('#hero').includes('−$'), name); count('zararda'); } if (all > 0.005) { assert.ok(p.$$('#hero b')[1].classList.contains('pos') && /BERİ\+\$/.test(p.text('#hero')), p.text('#hero')); count('kârda'); }
+    if (!s) { assert.equal(p.text('#alive'), 'ilk bakış bekleniyor'); assert.equal(p.text('#when'), ''); assert.match(seenErr(p), /SOL fiyatı alınamadı/); count('fiyatsız'); }
+    else { assert.equal(p.text('#alive'), '● 7/24 çalışıyor'); assert.match(p.text('#when'), /^son bakış \d\d:\d\d:\d\d · 4 sn önce$/); assert.equal(seenErr(p), ''); assert.equal(p.$('#state').className, 'panel state'); }
+    const n = st.tot.n, won = L.filter(c => c.pnl > 0).length;
+    if (n) {
+      const o = st.tot, m = L.map(c => c.mult); if (n === L.length) { assert.equal(o.w, won); near(o.sum, total(m), 0.001 * n, 'toplam çarpan'); assert.equal(o.best, Math.max(...m)); assert.equal(o.worst, Math.min(...m)); } else assert.ok(n > L.length && L.length === C('KEEP_CLOSED') && o.best >= Math.max(...m) && o.worst <= Math.min(...m));
+      assert.equal(card['KAZANMA'], '%' + (o.w / n * 100).toFixed(0)); assert.match(p.text('#hero'), new RegExp(`${n} kapanan işlem · ${o.w} kârlı`)); near(+card['ORT. ÇARPAN'].slice(1), o.sum / n, 0.0055, 'ortalama çarpan'); near(+card['EN İYİ'].slice(1), o.best, 0.0051, 'en iyi'); near(+card['EN KÖTÜ'].slice(1), o.worst, 0.0051, 'en kötü'); if (o.best > o.worst) count('en iyi ve en kötü ayrı');
+    }
+    assert.equal(p.text('#since'), `başladı: ${day(st.started)} ${new Date(st.started * 1000).toLocaleTimeString('tr-TR', { hour: '2-digit', minute: '2-digit' })} · ${st.ticks} bakış`);
+    if (!n) { assert.equal(card['KAZANMA'], '—'); assert.match(p.text('#hero'), /henüz kapanan işlem yok/); }
+    // open positions
+    const open = p.$$('#open .note'); assert.equal(open.length, st.positions.length, name); st.positions.forEach((x, i) => { const t = open[i].textContent, r = Math.round((x.last_px / x.entry - 1) * 100); assert.ok(t.startsWith(x.symbol) && t.includes(`$${x.cost.toFixed(2)} yatırıldı`) && t.includes(`${r > 0 ? '+' : r < 0 ? '−' : ''}%${Math.abs(r)}`), t); assert.equal(/fiyat verisi yok/.test(t), !!x.blind, name); assert.equal(/dakikalık fiyatlar bekleniyor/.test(t), !!x.wait && !x.blind, name); assert.equal(/yarısı kârla satıldı/.test(t), x.tp1, name);
+      count(x.blind ? 'fiyatı bilinmeyen' : x.wait ? 'dakika bekleyen' : 'açık'); if (x.tp1) count('yarısı satılan'); });
+    // closed trades: twelve at first, all of them after a touch
+    const rows = () => p.$$('#closed tr').slice(1).map(r => r.querySelectorAll('td')), line = i => rows()[i].map(e => e.textContent), days = () => rows().forEach((r, i) => { const t = r[0].textContent, today = day(L[i].closed) === day(p.now / 1000); assert.equal(t.includes(day(L[i].closed)), !today, t); count(today ? 'bugün kapanan' : 'başka gün kapanan'); const h = L[i].hold_s, why = r[4].textContent; assert.ok(why.startsWith(L[i].why) && why.replace(/^.*\D(?=\d+ (sn|dk) tutuldu$)/, '') === (h < 90 ? Math.round(h) + ' sn' : Math.round(h / 60) + ' dk') + ' tutuldu', why); }); assert.equal(rows().length, Math.min(12, L.length));
+      // a sign and its number stay on one line (−%18 had been cut in two on the phone)
+      const signs = () => { const n = l => l.reduce((a, e) => a + (e.textContent.match(/[−+]%\d/g) || []).length, 0), whole = p.$$('#closed em, #log em, #cands em, #open .th em, #pipe em'); assert.equal(n(whole), whole.length); assert.equal(n(p.$$('#closed td.mut, #log, #cands .th, #open .th, #pipe')), whole.length, name + ': işaret sayısından ayrılabilir'); if (whole.length) count('işaretli yüzde'); }; signs(); assert.equal(p.$('#more').hidden, L.length <= 12);
+    if (L.length > 12) { await p.click('#more'); assert.equal(rows().length, L.length); days(); clean(p, name + ' bütün işlemler'); signs();  near(total(rows().map(r => num(r[3].textContent))), total(L.map(c => c.pnl)), 0.005 * L.length, 'K/Z sütunu'); await p.click('#more'); assert.equal(rows().length, 12); count('uzun liste'); }
+    if (L.length) { const [coin, cost, mult, pnl, why] = line(0), c = L[0]; assert.ok(coin.startsWith(c.symbol), coin); near(num(cost), c.cost, 0.0051, 'yatan'); near(+mult.slice(1), c.mult, 0.0051, 'çarpan'); near(num(pnl), c.pnl, 0.0051, 'K/Z'); assert.ok(why.startsWith(c.why), why); days(); assert.equal(p.text('#closedN'), n > L.length ? `toplam ${n}, son ${L.length} tanesi` : `${n} işlem`); }
+    // used-up accounts, groups, record, candidates, pipeline
+    assert.equal(p.$('#oldP').hidden, !st.old.length); if (st.old.length) { const o = st.old.at(-1), t = p.$$('#old tr')[1].textContent; assert.equal(p.$$('#old tr').length, st.old.length + 1); assert.ok(t.startsWith(`${o.n}. hesap`) && t.endsWith(`${o.trades}$${o.start.toFixed(2)} → $${o.end.toFixed(2)}`), t); count('biten hesap'); }
+    const groups = p.$$('#groups tr').slice(1).map(r => r.querySelectorAll('td').map(e => e.textContent)); if (s) { assert.equal(groups.length, 11); assert.equal(total(groups.slice(0, 2).map(g => +g[1])), n, 'etiketler'); groups.forEach(([k, t, w, m]) => { const g = s.groups[k]; assert.equal(+t, g.trades); assert.equal(w, g.trades ? '%' + g.win_rate.toFixed(0) : '—'); assert.equal(m, g.trades ? '×' + g.avg_mult.toFixed(2) : '—'); }); }
+    const log = p.$$('#log div').filter(e => !e.classList.contains('empty')); assert.equal(log.length, st.log.length); if (log.length) assert.ok(log[0].textContent.includes(st.log.at(-1).msg) && log.at(-1).textContent.includes(st.log[0].msg), 'kaydın sırası');
+    const cands = p.$$('#cands .note'); assert.equal(cands.length, d.view.cands.length); d.view.cands.forEach((c, i) => assert.ok(cands[i].textContent.startsWith(c.symbol) && cands[i].textContent.includes(ACT[c.brain.action]) && cands[i].textContent.includes(c.brain.thoughts[0].slice(0, 60)), cands[i].textContent)); for (const c of d.view.cands) count(c.brain.action); d.view.cands.forEach((c, i) => assert.equal(/veri bekleniyor/.test(cands[i].textContent), !c.tape));
+    const mods = p.$$('#pipe .mod').map(e => e.textContent); assert.deepEqual(mods.map(t => t.match(/^[A-ZİI]+/)[0].slice(0, 4)), ['SCOU', 'CHEC', 'TAPE', 'BEYİ', 'RISK', 'ROUT', 'EXIT']); if (d.view.blocked) { assert.ok(mods[4].includes(d.view.blocked)); count('alım kapalı'); } else if (s) assert.ok(mods[4].includes(`%${C('STAKE_PCT') * 100}–${C('STAKE_PCT_HIGH') * 100}`), mods[4]);
+    const src = d.view.errors.length; assert.equal(/istek cevapsız/.test(p.text('#srcN')), src > 0); for (const e of d.view.errors) assert.ok(p.text('#src').includes(e)); if (src) count('cevapsız kaynak');
+    // the line since the first day: every point inside the picture, the last one at the right edge; the zero line between them
+    const pts = [...(p.$('#eq polyline')?.attrs.get('points') || '').matchAll(/([-\d.]+),([-\d.]+)/g)].map(m => [+m[1], +m[2]]); assert.equal(pts.length, p.$('#chart').hidden ? 0 : pts.length, name + ': gizli eğri'); assert.equal(pts.length, !s || st.curve.length + (d.view.t > st.curve.at(-1)[0]) < 2 ? 0 : st.curve.length + (d.view.t > st.curve.at(-1)[0]), name + ': eğri');
+    if (pts.length) { assert.ok(pts.every(([x, y], i) => x >= 0 && x <= 300 && y >= 0 && y <= 84 && (!i || x >= pts[i - 1][0]))); assert.equal(pts.at(-1)[0], 300); const end = d.view.t > st.curve.at(-1)[0] ? s.total : st.curve.at(-1)[1], ys = [...st.curve.map(x => x[1]), end, 0]; const lo = Math.min(...ys), hi = Math.max(...ys), y = v => 80 - (v - lo) / (hi - lo) * 76; near(+p.$('#eq line').attrs.get('y1'), y(0), 0.06, 'sıfır çizgisi'); near(+p.$('#eq line').attrs.get('y2'), y(0), 0.06, 'sıfır çizgisi'); near(pts.at(-1)[1], y(end), 0.06, 'son nokta'); near(pts[0][1], y(st.curve[0][1]), 0.06, 'ilk nokta'); count('eğri'); }
+    if (width < 900) assert.equal(p.asked.length, 1, 'taze kayıt: hemen yeni bakış istenmez');
   }
-  const { now, state, view } = pump.ilk; let a = { state, view }, sent = null; const p = new Page('pump.html', { now, answer: (url, o) => { sent = JSON.parse(o.body); return a; } }); await p.pass(100); assert.match(p.text('#since'), /henüz başlamadı/); clean(p, 'boş');
-  await p.click('#run', 100); assert.equal(sent.state, null); assert.match(p.text('#run'), /Durdur/); assert.equal(p.$$('#open .note').length, 1); await p.pass(41e3); assert.equal(p.asked.length, 3, '20 saniyede bir'); assert.equal(sent.state.cash, state.cash);
-  a = new Error('ağ yok'); await p.pass(20e3); assert.match(p.text('#errs'), /bağlantı hatası: ağ yok/); assert.equal(p.$$('#open .note').length, 1, 'ağ hatasında durum kaybolmaz'); a = failed('durum çok büyük'); await p.pass(20e3); assert.match(p.text('#errs'), /durum çok büyük/); clean(p, 'hatalar');
-  a = { state, view }; await p.pass(20e3); assert.equal(p.text('#errs'), ''); await p.click('#run'); const n = p.asked.length; await p.pass(60e3); assert.equal(p.asked.length, n, 'durunca sormaz'); await p.click('#once', 100); assert.equal(p.asked.length, n + 1);
-  // a turn without prices has no results: the last ones stay on the screen instead of "equity = cash"
-  const eq = p.text('#cards'); assert.match(eq, new RegExp('ÖZSERMAYE\\$' + view.stats.equity.toFixed(2))); a = { state, view: { errors: ['tur hatası: X'] } }; await p.click('#once', 100); assert.match(p.text('#errs'), /tur hatası: X/); assert.equal(p.text('#cards'), eq); a = { state, view }; await p.click('#once', 100);
-  // "one turn" while the bot runs must not start a second loop
-  await p.click('#run', 100); for (let i = 0; i < 3; i++) await p.click('#once', 100); const n2 = p.asked.length; await p.pass(60e3); assert.equal(p.asked.length, n2 + 3, 'dakikada üç tur'); await p.click('#run'); await p.pass(30e3);
-  // a reset while a turn is on its way: its late answer must not bring the old account back
-  let send; const gone = () => ['v1', 'view', 'eq'].every(k => !p.store.has('pumpbot:' + k)); a = new Promise(r => { send = r; }); await p.click('#once', 100); await p.click('#reset', 100); send({ state, view }); await p.pass(1000); assert.match(p.text('#since'), /henüz başlamadı/); assert.ok(gone()); a = { state, view }; await p.click('#once', 100); assert.equal(sent.state, null); assert.equal(p.$$('#open .note').length, 1); clean(p, 'tur sırasında sıfırlama');
-  a = new Promise(() => {}); await p.click('#once', 100); await p.pass(80e3); assert.match(p.text('#errs'), /sunucu cevap vermedi/); a = { state, view }; await p.click('#once', 100); assert.equal(p.text('#errs'), '');
-  await p.click('#exp'); assert.equal(JSON.parse(p.saved.text).state.cash, state.cash); await p.click('#reset'); assert.ok(gone()); assert.match(p.text('#since'), /henüz başlamadı/); clean(p, 'sıfırlama');
-  // forgotten in a tab: after 12 hours without a touch it stops, and says why
-  await p.click('#run', 100); await p.sleep(11 * 3600e3); p.fire('pointerdown'); await p.sleep(11 * 3600e3); await p.pass(41e3); assert.match(p.text('#runinfo'), /çalışıyor/); await p.sleep(2 * 3600e3); await p.pass(1000); assert.match(p.text('#runinfo'), /12 saattir dokunulmadı/); assert.match(p.text('#run'), /Başlat/);
-  const n3 = p.asked.length; await p.pass(120e3); assert.equal(p.asked.length, n3); await p.click('#run', 100); assert.match(p.text('#runinfo'), /çalışıyor/); await p.pass(21e3); assert.equal(p.asked.length, n3 + 2); await p.click('#run'); assert.equal(p.text('#runinfo'), 'durdu'); clean(p, 'unutulan sayfa');
-  // its share of the month: 20,000 turns, every try counts, a new month starts again
-  const used = () => JSON.parse(p.store.get('pumpbot:ay')); assert.deepEqual(used(), { m: new Date(p.now).toISOString().slice(0, 7), n: p.asked.length }); p.store.set('pumpbot:ay', JSON.stringify({ ...used(), n: 19999 })); const n4 = p.asked.length;
-  await p.click('#run', 100); assert.equal(p.asked.length, n4 + 1); assert.match(p.text('#runinfo'), /çalışıyor/); await p.pass(20e3); assert.equal(p.asked.length, n4 + 1); assert.match(p.text('#runinfo'), /bu ayın ücretsiz payı bitti/); assert.match(p.text('#run'), /Başlat/);
-  await p.click('#once', 100); await p.click('#run', 100); assert.equal(p.asked.length, n4 + 1); assert.match(p.text('#run'), /Başlat/); await p.sleep(31 * 86400e3); await p.click('#run', 100); assert.equal(p.asked.length, n4 + 2); assert.equal(used().n, 1); await p.click('#run'); clean(p, 'aylık pay');
+  for (const x of ['zararda', 'kârda', 'fiyatsız', 'fiyatı bilinmeyen', 'dakika bekleyen', 'açık', 'yarısı satılan', 'uzun liste', 'biten hesap', 'BUY', 'PASS', 'WAIT', 'bugün kapanan', 'başka gün kapanan', 'alım kapalı', 'cevapsız kaynak', 'eğri', 'işaretli yüzde', 'en iyi ve en kötü ayrı']) assert.ok(seen[x] >= 2, 'örneklerde olmayan durum: ' + x);
+  assert.equal(C('START_USD'), 15, 'sayfa 15 $ yazıyor');
+};
+
+// the server's rule: a look when the last one is 25 seconds ago; the record otherwise
+function pumpServer(d, ago = 0) {
+  const s = { t: d.now - ago, looks: 0, fail: null, n: 7, most: 12000, slow: null, wrong: 0, broken: null, alone: false };      // alone: only the looks of the main bot's check, every 15 minutes
+  s.answer = (url, o, p) => {
+    assert.match(url, /^\/api\/pumpbot(\?tur=1)?$/); assert.ok(!o.method || o.method === 'GET', 'sayfa sunucuya bir şey göndermez'); if (s.broken) return s.broken;
+    const now = p.now - s.wrong; if (s.alone) s.t = Math.max(s.t, Math.floor(now / 900e3) * 900e3); if (url.includes('tur') && now - s.t >= 25e3 && s.n < s.most) { s.t = now; s.looks++; s.n++; }
+    const a = pumpSays({ ...d, view: { ...d.view, t: Math.round((s.old ?? s.t) / 1000) } }, { t: s.t, fail: s.fail, page: { m: month(now), n: s.n } }, { now }); a.page.most = s.most;
+    return url.includes('tur') && s.slow ? s.slow.then(() => a) : a;
+  }; return s;
+}
+const [REC, LOOK] = ['/api/pumpbot', '/api/pumpbot?tur=1'];
+T['pump paneli: kayıt hemen görünür, sayfa açıkken yarım dakikada bir bakılır, gizliyken hiç'] = async () => {
+  if (!pump.ilk) return 'python3 yok'; const d = pump.ilk, s = pumpServer(d, 600e3); let go; s.slow = new Promise(r => { go = r; });
+  const p = new Page('pump.html', { now: d.now, answer: s.answer }); await p.pass(3000); assert.deepEqual(p.asked, [REC, LOOK], 'önce kayıt, eskiyse ardından bakış'); assert.equal(p.$$('#open .note').length, 1, 'bakış sürerken kayıt görünür'); assert.match(p.text('#when'), /10 dk önce · bakıyor…$/); clean(p, 'bakış sürüyor');
+  go(); await p.pass(1000); assert.match(p.text('#when'), /· [1-5] sn önce$/); assert.equal(s.looks, 1); s.slow = null;
+  await p.pass(10 * 60e3); assert.ok(s.looks >= 19 && s.looks <= 21, '10 dakikada ' + s.looks + ' bakış'); assert.ok(p.asked.slice(2).every(u => u === LOOK)); assert.equal(p.asked.length, s.looks + 1, 'boşa giden istek yok');
+  const hide = on => { p.document.hidden = on; p.fire('visibilitychange'); }; hide(true); const n = p.asked.length; await p.pass(20 * 60e3); assert.equal(p.asked.length, n, 'gizliyken sormaz');
+  s.old = p.now - 5 * 60e3; hide(false); assert.doesNotMatch(p.text('#alive'), /bakamadı/); await p.settle(); assert.deepEqual(p.asked.slice(n), [REC, LOOK], 'yeniden görününce hemen'); s.old = undefined;
+  // a page that slept for hours has an old answer; that is not a bot that did not look
+  hide(true); await p.sleep(13 * 3600e3); p.document.hidden = false; await p.pass(1000); assert.equal(p.text('#alive'), '● 7/24 çalışıyor'); p.fire('visibilitychange'); await p.settle(); assert.equal(p.asked.at(-1), LOOK, 'yeniden açmak da dokunmaktır'); assert.match(p.text('#when'), /· [0-2] sn önce$/); clean(p, 'uyandı');
+  // hidden for a moment, also while a look is under way: one loop goes on, not two and not none
+  let k = p.asked.length; hide(true); await p.pass(1000); hide(false); await p.pass(100); assert.equal(p.asked.length, k); await p.pass(60e3); assert.equal(p.asked.length, k + 2, 'tek döngü');
+  s.slow = new Promise(r => { go = r; }); await p.pass(30e3); k = p.asked.length; hide(true); go(); await p.pass(1000); s.slow = null; await p.pass(120e3); assert.equal(p.asked.length, k); hide(false); await p.pass(100); assert.deepEqual(p.asked.slice(k), [REC, LOOK]); await p.pass(60e3); assert.equal(p.asked.length, k + 4);
+  for (const back of [500, 8000]) {      // hidden and opened again while a look is under way: no second question, and afterwards nothing is left behind that asks in the dark
+    s.slow = new Promise(r => { go = r; }); await p.pass(30e3); k = p.asked.length; hide(true); await p.pass(back); hide(false); await p.pass(1000); assert.equal(p.asked.length, k); go(); await p.pass(1000); s.slow = null; assert.equal(p.asked.length, k); await p.pass(60e3); assert.equal(p.asked.length, k + 2, 'bakış sırasında gizlenip açılınca');
+    s.slow = new Promise(r => { go = r; }); await p.pass(30e3); hide(true); hide(false); go(); await p.pass(100); s.slow = null; k = p.asked.length; hide(true); await p.pass(60e3); assert.equal(p.asked.length, k, 'gizliyken unutulmuş bir zamanlayıcı'); hide(false); await p.pass(100);
+  }
+  clean(p, 'döngü');
+};
+T['pump paneli: unutulan sayfa ve biten pay seyrek sorar'] = async () => {
+  if (!pump.ilk) return 'python3 yok'; const d = pump.ilk, s = pumpServer(d), p = new Page('pump.html', { now: d.now, answer: s.answer }); await p.pass(1000);
+  const during = async ms => { const [n, l] = [p.asked.length, s.looks]; await p.pass(ms); return [p.asked.slice(n), s.looks - l]; };
+  await p.sleep(11 * 3600e3); p.fire('pointerdown'); await p.sleep(11 * 3600e3); await p.pass(1000); let [asked, looks] = await during(300e3); assert.equal(asked.length, 10); assert.equal(looks, 10, 'dokunulan sayfa bakmayı sürdürür');
+  s.alone = true; await p.sleep(2 * 3600e3); await p.pass(31e3); [asked, looks] = await during(3600e3); assert.ok(asked.length >= 11 && asked.length <= 13 && asked.every(u => u === REC), '12 saat dokunulmadı: ' + asked.length); assert.equal(looks, 0); assert.equal(p.text('#alive'), '● 7/24 çalışıyor'); clean(p, 'unutuldu'); s.alone = false;
+  let go; const answer = s.answer; s.answer = null; p.answer = (...a) => new Promise(r => { go = () => r(answer(...a)); }); await p.pass(300e3); const w = p.asked.length; p.fire('pointerdown'); await p.pass(1000); p.fire('keydown'); await p.pass(1000); assert.equal(p.asked.length, w, 'cevap beklerken dokunmak ikinci bir istek göndermez'); p.answer = answer; go(); await p.pass(100); assert.deepEqual(p.asked.slice(w), [LOOK]); await p.sleep(12.1 * 3600e3); await p.pass(31e3); assert.equal(p.asked.at(-1), REC);
+  p.fire('pointerdown'); await p.pass(100); assert.deepEqual(p.asked.slice(-2), [REC, LOOK], 'dokununca hemen'); [asked, looks] = await during(300e3); assert.equal(looks, 10); let k = p.asked.length; p.fire('pointerdown'); p.fire('keydown'); await p.pass(100); assert.equal(p.asked.length, k, 'her dokunuş bir istek değildir');
+  // the page's share of the month
+  s.n = s.most; s.alone = true; await p.pass(31e3); assert.match(seenErr(p), /bu ayki payı doldu/); [asked, looks] = await during(3600e3); assert.ok(asked.length >= 11 && asked.length <= 13 && asked.every(u => u === REC), 'pay bitti: ' + asked.length); assert.equal(looks, 0); assert.equal(p.text('#alive'), '● 7/24 çalışıyor'); p.fire('pointerdown'); await p.pass(1000); assert.equal(p.asked.at(-1), REC); clean(p, 'pay bitti');
+  s.n = 0; s.alone = false; await p.pass(301e3); assert.equal(seenErr(p), ''); [asked, looks] = await during(300e3); assert.equal(looks, 10, 'yeni ay'); clean(p, 'yeni ay');
+};
+T['pump paneli: hatalar ekranı silmez, sorun açıkça yazar'] = async () => {
+  if (!pump.ilk) return 'python3 yok'; const d = pump.ilk, s = pumpServer(d), p = new Page('pump.html', { now: d.now, answer: s.answer }); await p.pass(1000); const kept = () => assert.equal(p.$$('#open .note').length, 1, 'ekran silindi');
+  for (const [broken, text] of [[new Error('ağ yok'), /Bağlantı hatası: ağ yok/], [{ status: 502, data: { error: 'depo okunamadı' } }, /depo okunamadı/], [{ status: 504, raw: '<html>An error' }, /HTTP 504/], [{ status: 200, raw: 'null' }, /HTTP 200/], [{ status: 200, data: {} }, /HTTP 200/]]) {
+    s.broken = broken; const n = p.asked.length; await p.pass(30e3); assert.match(seenErr(p), text); assert.equal(p.$('#state').className, 'panel state warn'); assert.equal(p.text('#alive'), '● 7/24 çalışıyor'); kept(); clean(p, String(text)); assert.equal(p.asked.length, n + 1); s.broken = null; await p.pass(31e3); assert.equal(seenErr(p), ''); assert.equal(p.$('#state').className, 'panel state');
+  }
+  s.broken = new Error('ağ yok'); await p.pass(200e3); assert.equal(p.text('#alive'), 'sunucuya ulaşılamıyor'); assert.ok(p.asked.length < 25); kept(); s.broken = new Promise(() => {}); await p.pass(120e3); assert.match(seenErr(p), /sunucu cevap vermedi/); s.broken = null; await p.pass(101e3); assert.equal(p.text('#alive'), '● 7/24 çalışıyor'); assert.equal(seenErr(p), '');
+  // a look that failed, several of them, and none for 40 minutes
+  s.fail = { n: 1, t: d.now, why: '55 saniyede cevap gelmedi' }; await p.pass(31e3); assert.match(seenErr(p), /^Son bakış yapılamadı \(55 saniyede cevap gelmedi\)/); assert.equal(p.$('#state').className, 'panel state warn'); s.fail.n = 3; await p.pass(31e3); assert.match(seenErr(p), /^Son 3 bakış yapılamadı/); s.fail = null;
+  s.old = p.now - 39 * 60e3; await p.pass(31e3); assert.equal(p.text('#alive'), '● 7/24 çalışıyor'); s.old = p.now - 41 * 60e3; await p.pass(31e3); assert.equal(p.text('#alive'), '● 42 dk bakamadı'); assert.equal(p.$('#state').className, 'panel state bad'); s.old = p.now - 5 * 3600e3; await p.pass(31e3); assert.match(p.text('#alive'), /^● 5\.0 sa bakamadı$/); clean(p, 'bakamadı'); s.old = undefined; await p.pass(31e3); assert.equal(p.$('#state').className, 'panel state');
+  // new coins could not be judged; the first visit of all; no server at the first visit
+  const e = pumpServer({ ...d, view: { ...d.view, broke: 'KeyError: x' } }), q = new Page('pump.html', { now: d.now, answer: e.answer }); await q.pass(500); assert.match(seenErr(q), /Yeni coinler değerlendirilemedi \(KeyError: x\)/); clean(q, 'broke');
+  let a = { ...pumpAnswer(null), now: d.now }; const r = new Page('pump.html', { now: d.now, answer: () => a }); await r.pass(500); assert.equal(r.text('#alive'), 'ilk bakış bekleniyor'); assert.deepEqual(r.asked, [REC, LOOK]); clean(r, 'boş kayıt'); a = { ...pumpAnswer(null), now: d.now, fail: { n: 1, t: 1, why: 'HTTP 500' } }; await r.pass(31e3); assert.match(seenErr(r), /HTTP 500/); a = pumpSays(d); await r.pass(31e3); assert.equal(r.$$('#open .note').length, 1); clean(r, 'ilk bakış geldi');
+  const z = new Page('pump.html', { now: d.now, answer: () => new Error('ağ yok') }); await z.pass(1000); assert.equal(z.text('#alive'), 'sunucuya ulaşılamıyor'); assert.match(seenErr(z), /ağ yok/); await z.pass(60e3); assert.equal(z.asked.length, 3); clean(z, 'ilk ziyarette ağ yok');
+};
+T['pump paneli: telefonun saati, ağdaki kopya, geç gelen eski cevap'] = async () => {
+  if (!pump.ilk) return 'python3 yok'; const d = pump.ilk;
+  for (const wrong of [-3 * 3600e3, 0, 3 * 3600e3]) { const s = pumpServer(d, 600e3); s.wrong = wrong; const p = new Page('pump.html', { now: d.now + wrong, answer: s.answer }); await p.pass(3400); assert.match(p.text('#when'), /· 3 sn önce$/, 'saat farkı ' + wrong); assert.equal(s.looks, 1); await p.pass(300e3); assert.equal(s.looks, 11); assert.match(p.text('#open'), / · 5 dk · /); clean(p, 'saat ' + wrong); }
+  // the network kept the answer for 15 seconds
+  const p = new Page('pump.html', { now: d.now + 15e3, answer: () => ({ status: 200, data: pumpSays(d), headers: { age: '15' } }) }); await p.pass(200); assert.match(p.text('#when'), /· 15 sn önce$/); assert.equal(p.asked.length, 1);
+  // two kept copies: the one of the record may be older than the look we already have
+  const now = d.now, old = pumpSays(d), fresh = pumpSays({ ...d, now: now + 30e3, state: { ...d.state, cash: 12.34 }, view: { ...d.view, t: d.view.t + 30 } }); let a = fresh; const q = new Page('pump.html', { now: now + 30e3, answer: () => a }); await q.pass(100); assert.match(q.text('#cards'), /\$12\.34/); a = old; await q.pass(30e3); assert.match(q.text('#cards'), /\$12\.34/, 'eski cevap ekrandakini geri aldı'); clean(q, 'eski cevap');
+};
+T['pump paneli: cihazda kalan eski deneme durur, kayıt indirilir'] = async () => {
+  if (!pump.ilk) return 'python3 yok'; const d = pump.ilk, old = { ticks: 12, cash: 9.5, positions: [], closed: [{ pnl: 1 }, { pnl: -2 }, { pnl: -0.5 }] }, saved = { 'pumpbot:v1': JSON.stringify(old), 'pumpbot:view': JSON.stringify({ stats: { equity: 11.25 } }), 'pumpbot:eq': '[[1,15]]', 'pumpbot:ay': '{"m":"2026-12","n":9}' };
+  const p = new Page('pump.html', { now: d.now, answer: pumpServer(d).answer, saved: { ...saved } }); await p.pass(500); assert.equal(p.$('#mine').hidden, false); assert.match(p.text('#mine'), /\$11\.25 · 12 tur · 3 kapanan işlem, 1 kârlı/); await p.click('#exp'); const out = JSON.parse(p.saved.text); assert.equal(out.sunucu.st.cash, d.state.cash); assert.equal(out.cihaz.cash, 9.5); assert.deepEqual(Object.fromEntries(p.store), saved, 'cihazdaki kayda dokunulmaz'); clean(p, 'eski deneme');
+  for (const v of [{}, { 'pumpbot:v1': '{bozuk' }, { 'pumpbot:v1': 'null' }, { 'pumpbot:v1': '{"ticks":0}' }]) { const q = new Page('pump.html', { now: d.now, answer: pumpServer(d).answer, saved: v }); await q.pass(500); assert.equal(q.$('#mine').hidden, true); await q.click('#exp'); assert.ok(JSON.parse(q.saved.text).sunucu); clean(q, JSON.stringify(v)); }
+  const no = new Page('pump.html', { now: d.now, answer: pumpServer(d).answer }); no.window.localStorage.getItem = () => { throw new Error('SecurityError'); }; await no.pass(500); clean(no, 'depo kapalı');
 };
 
 await run('sayfalar', T);

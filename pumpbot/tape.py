@@ -37,7 +37,7 @@ def analyze(trades: list, candles: list, now: float, creator: str | None = None)
     if big or big_sell:
         why.append(f'büyük para: {len(big)} alış ≥{C.TAPE_BIG_BUY_SOL:g} SOL, {len(big_sell)} satış')
     if mom3 is not None:
-        why.append(f'K-line 3 dk: %{mom3 * 100:+.0f}' + (f', hacim ×{vol_trend:.1f}' if vol_trend else ''))
+        why.append(f'K-line 3 dk: {C.pct(mom3)}' + (f', hacim ×{vol_trend:.1f}' if vol_trend else ''))
     if dev_sold:
         why.append('geliştirici satış yapmış')
     return {'ok': ok, 'score': round(score, 1), 'buys': len(buys), 'sells': len(sells), 'share': round(share, 3),

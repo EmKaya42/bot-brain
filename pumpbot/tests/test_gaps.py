@@ -79,10 +79,11 @@ def test_an_outage_never_books_a_total_loss():
     paid = p['cost']
     kept = blind(src)
     s = 0
-    while s < C.NO_DATA_S:                                      # up to ten minutes without any answer: wait
+    wait = C.NO_DATA[0][1]
+    while s < wait:                                             # up to ten minutes without any answer: wait
         s += 20
         st, _ = tick(st, src, NOW + s)
-        assert len(st['positions']) == 1 or s >= C.NO_DATA_S, s
+        assert len(st['positions']) == 1 or s >= wait, s
     for _ in range(3):
         s += 20
         st, _ = tick(st, src, NOW + s)
@@ -92,20 +93,34 @@ def test_an_outage_never_books_a_total_loss():
     assert kept
 
 
+def test_a_coin_that_vanished_is_sold_after_an_hour_of_silent_looks():
+    """the same with a look every quarter of an hour (and a second one right after it)"""
+    src, st, p = opened()
+    blind(src)
+    for s in (900, 920, 1800, 1820, 2700, 2720):
+        st, _ = tick(st, src, NOW + s)
+        assert len(st['positions']) == 1, s
+    st, _ = tick(st, src, NOW + 3600)
+    assert not st['positions'] and st['closed'][0]['why'].startswith('45 dk fiyat verisi yok') and 0.85 < st['closed'][0]['mult'] < 0.95, st['closed']
+
+
 def test_one_silent_reading_after_a_long_pause_closes_nothing():
     src, st, p = opened()
     kept = blind(src)
-    st, _ = tick(st, src, NOW + 20)                             # the panel is closed here …
-    st, _ = tick(st, src, NOW + 1200)                           # … and opened again 20 minutes later, still silent
+    st, _ = tick(st, src, NOW + 20)                             # nobody looks after this …
+    st, _ = tick(st, src, NOW + 1200)                           # … for 20 minutes, and then the sources are still silent
     assert len(st['positions']) == 1
     src.coins, src.trs, src.ks = kept
+    e = p['entry']
+    src.mins = {'good': [candle(NOW + 60 * i, e, e * 1.02, e * 0.98, e) for i in range(20)]}
     st, _ = tick(st, src, NOW + 1220)
-    assert 'blind' not in (st['positions'] or [{}])[0] and st['closed'][0]['why'].startswith('süre doldu')
+    assert not st['positions'] and st['closed'][0]['why'].startswith('süre doldu')
+    assert st['closed'][0]['closed'] == NOW + C.TIME_STOP_S and st['closed'][0]['hold_s'] == C.TIME_STOP_S      # closed in its own minute, not now
 
 
 def test_a_running_candle_is_judged_once():
     """the low before the target was hit must not trigger the higher stop at the next check, a new low must"""
-    p = {'entry': 1.0, 'tp1': False, 'peak': 1.0, 'opened': NOW - 300, 'last_check': NOW - 60, 'creator': 'DEV', 'tokens': 10}
+    p = {'entry': 1.0, 'tp1': False, 'peak': 1.0, 'opened': NOW - 300, 'creator': 'DEV', 'tokens': 10}
     a = ex.evaluate(p, [candle(NOW, 1, 1.6, 0.97, 1.55)], [], None, 1.55, NOW + 20)
     assert [x['type'] for x in a] == ['partial'] and p['tp1']
     a = ex.evaluate(p, [candle(NOW, 1, 1.6, 0.97, 1.5)], [], None, 1.5, NOW + 40)
@@ -115,15 +130,35 @@ def test_a_running_candle_is_judged_once():
 
 
 def test_late_trades_of_a_finished_candle_still_count():
-    p = {'entry': 1.0, 'tp1': False, 'peak': 1.0, 'opened': NOW - 10, 'last_check': NOW - 10, 'creator': 'DEV', 'tokens': 10}
+    p = {'entry': 1.0, 'tp1': False, 'peak': 1.0, 'opened': NOW - 10, 'creator': 'DEV', 'tokens': 10}
     assert ex.evaluate(p, [candle(NOW, 1, 1.05, 0.95, 1.0)], [], None, 1.0, NOW + 62) == []
-    p['last_check'] = NOW + 62
     a = ex.evaluate(p, [candle(NOW, 1, 1.05, 0.8, 1.0), candle(NOW + 60, 1, 1.02, 0.99, 1.0)], [], None, 1.0, NOW + 82)
     assert a and abs(a[0]['px'] - 0.82) < 1e-9
 
 
+def test_a_candle_that_comes_late_is_read():
+    """the K-line answers, but it does not have our first minutes yet; when they come, the stop in them counts"""
+    p = {'entry': 1.0, 'tp1': False, 'peak': 1.0, 'opened': NOW - 10, 'creator': 'DEV', 'tokens': 10}
+    assert ex.evaluate(p, [candle(NOW - 60, 1, 1, 0.5, 1)], [], None, 1.0, NOW + 70) == [] and 'seen_c' not in p       # the low before the entry is not ours
+    a = ex.evaluate(p, [candle(NOW - 60, 1, 1, 0.5, 1), candle(NOW, 1, 1, 0.8, 0.95), candle(NOW + 60, 1, 1, 1, 1)], [], None, 1.0, NOW + 90)
+    assert a and a[0]['why'].startswith('zarar durdur') and abs(a[0]['px'] - 0.82) < 1e-9, a
+
+
+def test_the_history_alone_is_enough():
+    """neither the coin page nor the trade list answers, only the 1-minute history: its last price is the price"""
+    src, st, p = opened()
+    e = p['entry']
+    blind(src)
+    src.mins = {'good': [candle(NOW + 60 * i, e * 1.1, e * 1.2, e * 1.1, e * 1.15) for i in range(14)]}
+    st, view = tick(st, src, NOW + 900)
+    q = st['positions'][0]
+    assert abs(q['last_px'] / e - 1.15) < 1e-9 and 'blind' not in q and 'wait' not in q and q['looked'] == NOW + 900 and not view['again'], q
+    st, _ = tick(st, src, NOW + 1800)                           # the same answer half an hour later: no trade since, the last price still counts
+    assert abs(st['positions'][0]['last_px'] / e - 1.15) < 1e-9 and 'blind' not in st['positions'][0]
+
+
 def test_an_unknown_seller_is_not_the_unknown_developer():
-    p = {'entry': 1.0, 'tp1': False, 'peak': 1.0, 'opened': NOW - 30, 'last_check': NOW - 30, 'creator': None, 'tokens': 10}
+    p = {'entry': 1.0, 'tp1': False, 'peak': 1.0, 'opened': NOW - 30, 'creator': None, 'tokens': 10}
     assert ex.evaluate(p, [], [{'t': NOW, 'buy': False, 'user': None}], None, 1.0, NOW) == []
 
 

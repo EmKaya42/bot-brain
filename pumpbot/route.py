@@ -53,7 +53,7 @@ def sell(coin: dict, tokens: float, sol_usd: float, src=None, at_px: float | Non
             spot = curve.spot_price_sol(coin['v_sol'], coin['v_tok']) * tokens
             impact = max(0.0, 1 - sol / spot) if spot else 0.0
         gross = tokens * at_px * (1 - impact)
-        usd, venue = gross * (1 - C.PUMP_FEE) * (1 - C.LATENCY_SLIP) - C.TX_FEE_USD, 'tetik fiyatı (K-line)'
+        usd, venue = gross * (1 - C.PUMP_FEE) * (1 - C.LATENCY_SLIP) - C.TX_FEE_USD, 'dakikalık fiyat'
     elif live:
         sol = curve.sell_sol(coin['v_sol'], coin['v_tok'], int(tokens * curve.TOKEN_UNIT), coin.get('real_sol')) / curve.LAMPORTS
         usd, venue = sol * (1 - C.PUMP_FEE) * (1 - C.LATENCY_SLIP) * sol_usd - C.TX_FEE_USD, 'pump.fun eğrisi'

@@ -9,7 +9,7 @@ Gerçek emir **göndermez**, API anahtarı istemez. Canlı ve ücretsiz piyasa v
 | `/lab.html` | deneme laboratuvarı: aynı sinyalleri farklı kurallarla işleyen ayrı 1.000 $'lık hesaplar |
 | `/borsa.html` | BIST ve ABD hisseleri, uzun vadeli sanal hesaplar |
 | `/turev.html` | opsiyon, varant, vadeli hesapları ve sanal opsiyon defterleri |
-| `/pump.html` | pump.fun meme coin botu (sanal, sadece sayfa açıkken çalışır; `pumpbot/README.md`) |
+| `/pump.html` | pump.fun meme coin botu (sanal 15 $, 7/24; `pumpbot/README.md`) |
 
 ## Ana bot her kontrolde ne yapar
 1. **Veri:** OKX'teki bütün USDT vadeli kripto coinleri (~290), hacmi yeterli olanlarda 5 dk, 15 dk, 1 saat ve 4 saatlik grafikler; para akışı, fonlama, haberler, korku–açgözlülük endeksi.
@@ -21,7 +21,7 @@ Gerçek emir **göndermez**, API anahtarı istemez. Canlı ve ücretsiz piyasa v
 Güncel ayarlar `lib/config.js`'te, gerekçeleri ve geçmiş testler `NOTLAR.md`'de, proje hafızası `CLAUDE.md`'de.
 
 ## Ne zaman çalışır
-Vercel Schedules: ana bot 15 dakikada bir, hisseler hafta içi 2 saatte bir. Panel sadece okur; panel açıkken fiyatlar tarayıcıda canlı akar.
+Vercel Schedules: ana bot 15 dakikada bir, hisseler hafta içi 2 saatte bir. Pump botu ana botun her kontrolünden sonra bir kez, sayfası açıkken yarım dakikada bir bakar. Öteki paneller sadece okur; ana panel açıkken fiyatlar tarayıcıda canlı akar.
 
 ## Testler
 ```bash

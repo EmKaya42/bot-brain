@@ -26,7 +26,7 @@ const JOBS = {
   'donusum 1/2': js('donusum', '', { PART: '1/2' }), 'donusum 2/2': js('donusum', '', { PART: '2/2' }),
   'hisse 130 4': js('hisse', '130 4'), 'hisse 130 5 (yılbaşı)': js('hisse', '130 5', { BAS: '2026-10-05' }), 'motor 3 6 (sınırda)': js('motor', '3 6', { SINIR: '1' }), 'motor 3 3 (sınırda)': js('motor', '3 3', { SINIR: '1' }), 'motor 3 2 (kayıtla, yılbaşı)': js('motor', '3 2', { DEPO: '1', BAS: '2026-12-30' }), 'motor 3 2 (ay sonu)': js('motor', '3 2', { BAS: '2027-02-26' }),
   'defter 9': js('defter', '45 9'), 'defter 28 (yılbaşı)': js('defter', '45 28', { BAS: '2026-12-10' }), 'defter 35': js('defter', '45 35'),
-  denetim: js('denetim'), depo: js('depo'), sahne: js('sahne'), birim: js('birim'), veri: js('veri'), haber: js('haber'), pump: py('pumpbot.tests'),
+  denetim: js('denetim'), depo: js('depo'), sahne: js('sahne'), birim: js('birim'), veri: js('veri'), haber: js('haber'), pump: py('pumpbot.tests'), 'pump kaydı': js('pumpbot'),
   // the same cases in another order: one that is red only here lives on what the case before it left behind
   ...Object.fromEntries(['sahne', 'birim', 'veri', 'haber', 'turev'].map(f => [`${f} (karışık)`, js(f, '', { ORDER: '7' })])),
 };

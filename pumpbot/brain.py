@@ -19,7 +19,7 @@ def decide(coin: dict, tape: dict, check: dict) -> dict:
     elif not tape['ok']:
         gate = 'alım baskısı yetersiz'
     elif tape['mom3'] is not None and tape['mom3'] < -0.15:
-        gate = f'fiyat düşüyor (%{tape["mom3"] * 100:.0f} / 3 dk)'
+        gate = f'fiyat düşüyor ({C.pct(tape["mom3"])} / 3 dk)'
     elif score < C.BRAIN_MIN_SCORE:
         gate = f'puan düşük ({score:.0f} < {C.BRAIN_MIN_SCORE})'
     conf = max(0.0, min(1.0, (score - 50) / 40))
