@@ -2277,3 +2277,17 @@ Bugüne kadar OKX'in [değişiklik günlüğüne](https://www.okx.com/docs-v5/lo
 - **INIT bugün 08:00 UTC'de kaldırılıyor**, sepette 5,7 $'lık LONG'u var. Kaldırılmış kontrat bütün adreslerde 51001 ("yok") cevabı alıyor (FLEX'te denedim). Kodda baktım: fiyatı olmayan coin gecenin ayarını bekletmiyor, 24 saat sonra son fiyattan kapanıyor. OKX gerçekte son saatin ortalama endeks fiyatıyla kapatır; endeks şimdi kontratın %3 altında, bu farkla ~20 sent.
 - **Kalkacağı belli olan coin sepetten önceden çıkarılsın mı?** Yalnız saydım, kâra hiç bakmadım (`scripts/r54/ends54.py`): 6,8 yılda kaldırılan 163 kontratın 19'u son gününe girerken sepetteydi, her biri sepetin ortalama %1,3'ü. O gün ortalama %10 kaybettirselerdi bile yılda ~0,2 puan ederdi: kural gerekmiyor. Aynı sayım arşivin bir huyunu gösterdi: kaldırılan kontratların 151'i hacimsiz düz mumla sürüyor, yani geçmiş testi onları bir süre "yaşıyor" sanıyor. Sepetin bu ölü coinlerde tuttuğu pay ortalama %0,13: sonuçları değiştirmez.
 - **Vercel'in daha önce hesaplamadığım üç sınırı** (belgelerden, ücretsiz plan): ayda 5.000 [zamanlanmış çalıştırma](https://vercel.com/docs/schedules/limits) (bot ayda 2.976 + hisse 184 = 3.160 kullanıyor; aşılırsa kontroller dönem sonuna kadar atlanır, yani 15 dakikada bir çalışan ikinci bir görev sığmaz), ayda 500 görev oluşturma (yayınlar da sayılsa Aralık'ın 157 yayını 314 eder), [yayınların deposu](https://vercel.com/docs/deployment-storage) 10 GB (dolarsa yeni yayın yapılamaz; bir yayında JavaScript işlevleri 4,5 MB, sayfalar 0,4 MB tutuyor, Vercel'in kendi dosya izleyicisiyle ölçüldü). Üçünde de yer var.
+
+## Araştırma 111: botun yanına küçük bir BTC LONG, yalnız yükseliş sürerken (30 Ara) → KALDI, eklenmedi
+**Neden yeniden?** 42'de sermayenin yarısı kadar BTC LONG denenip bırakılmıştı. O karar eski tabana (sinyaller 1,0, sepetsiz), dört kat büyük bir boya ve çakışan 43 döneme dayanıyordu. Bu kez bugünkü botun yanında, 42'de ölçülen bağlılığa göre seçilmiş boyla (sermayenin %15'i) ve her takvim günü bir kez: 3.106 gün, 671'i (2018–2019) bu soru için hiç açılmamıştı. Kural: BTC 20 gün önceki fiyatının üstündeyse LONG, değilse hiç; masraf ve fonlama dahil. Şartlar ve güçleri sonuçtan önce yazıldı (`bt/r41/hipotez111.md`); program önce cevabı bilinen uydurma fiyatta denendi (`scripts/r111/t111.py`).
+
+| | bot | bot + küçük BTC LONG |
+|---|---|---|
+| 55 günde ortalama | +4,9 | +5,7 |
+| Sharpe (taze günler) | 1,69 (1,81) | 1,91 (1,98) |
+| en büyük düşüş, taze / bilinen | 14,8 / 15,2 | 11,0 / 13,0 |
+| en kötü 55 gün, taze / bilinen | −14,8 / −11,9 | −9,7 / −12,2 |
+
+- **Yedi şartın üçünden kıl payı kaldı:** katkının t'si 2,81 (3 gerekiyordu), günlük oynama %2,6 arttı (artmamalıydı), 2020 çıkarılınca t 1,9 (en az 2). Komşu 11 ayarın 11'i artıda.
+- **Neden yetmedi:** beklediğim denge zayıf çıktı (botla ilişkisi −0,35 değil −0,08: bot düşüşte SHORT açarken bu taraf zaten kapalı). Kazancın çoğu BTC'nin büyük yükseliş yıllarından (2019 +13,6 · 2020 +18,7 · 2023 +12,1 puan); 2022'de −9,4, son iki yılda sıfır (2025 −1,6 · 2026 +1,5).
+- Şart aynı veride gevşetilmeyecek; Haziran 2027'nin yeni günleriyle yeniden bakılabilir.
