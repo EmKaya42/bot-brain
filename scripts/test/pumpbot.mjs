@@ -59,7 +59,7 @@ async function real(seed, days, quiet = 0) {
   bot.fetch = async init => {
     bot.asked.push({ t: clock.now, state: JSON.parse(gunzipSync(init.body)).state }); const f = bot.how.shift(); if (f === 'hang') return new Bot().fetch.call({ how: ['hang'], asked: [], next: () => 0 }, init); if (f) return f();
     p.stdin.write(JSON.stringify({ now: clock.now / 1000, method: 'POST', path: '/api/pump', headers: { ...init.headers, 'Accept-Encoding': 'gzip, deflate, br' }, body: Buffer.from(init.body).toString('base64') }) + '\n');
-    const { value } = await lines.next(), a = JSON.parse(value), body = Buffer.from(a.body, 'base64');
+    const { value } = await clock.hold(lines.next()), a = JSON.parse(value), body = Buffer.from(a.body, 'base64');
     return new Response(a.headers['Content-Encoding'] === 'gzip' ? gunzipSync(body) : body, { status: a.status });
   };
   return () => { p.stdin.end(); };
@@ -123,12 +123,12 @@ const tests = {
     S.f.getDown = 99; S.kv.clear(); later(HOUR); const { GET: other } = await api('pumpbot.js'), e = await other(new Request('https://x/api/pumpbot?tur=1')); assert.deepEqual([e.status, e.headers.get('cache-control'), Object.keys(await e.json())], [502, 'no-store', ['error']]); },
 
   'kontrol: önce ana bot, sonra opsiyon, en son pump': async () => {
-    await begin(); let r = await check(); assert.deepEqual([r.status, r.order, doc().st.ticks], [200, ['ana', 'opsiyon', 'pump'], 1], r.text); assert.ok(said.some(m => m.startsWith('[cron] run exec_1 · 792s late · checked')), said.join('\n'));
+    await begin(); let r = await check(); assert.deepEqual([r.status, r.order, doc()?.st.ticks], [200, ['ana', 'opsiyon', 'pump'], 1], `${r.text} ${r.took} ms ${said.join(' | ')}`); assert.ok(said.some(m => m.startsWith('[cron] run exec_1 · 792s late · checked')), said.join('\n'));
     later(15 * MIN); r = await check({ main: async () => null }); assert.deepEqual([r.status, r.order], [200, ['ana', 'opsiyon', 'pump']]); later(15 * MIN); r = await check({ options: async () => { throw new Error('opsiyon bozuk'); } }); assert.deepEqual([r.status, r.order], [200, ['ana', 'opsiyon', 'pump']]);
     r = await check({ late: 1201 }); assert.deepEqual([r.status, r.order], [200, []], 'çok geç kalan çağrı'); },
   'kontrol: pump takılır, cevap vermez ya da kaydı okunamazsa ana bot etkilenmez': async () => {
     await begin(); await check(); const n = async (set, opt) => { later(15 * MIN); set(); said.length = 0; return check(opt); };
-    let r = await n(() => { bot.how = [() => new Response('', { status: 500 })]; }); assert.deepEqual([r.status, r.took], [200, 0]); assert.ok(said.includes('[pump] look failed: HTTP 500'));
+    let r = await n(() => { bot.how = [() => new Response('', { status: 500 })]; }); assert.deepEqual([r.status, r.took], [200, 0], `${r.took} ms ${said.join(' | ')}`); assert.ok(said.includes('[pump] look failed: HTTP 500'));
     r = await n(() => { bot.how = ['hang']; }); assert.deepEqual([r.status, r.took], [200, 55e3]);
     r = await n(() => { bot.how = ['forever']; }); assert.deepEqual([r.status, r.took], [200, 150e3], 'hiç bitmeyen istek: sunucunun 300 saniyelik sınırından çok önce bırakılır'); assert.ok(said.includes('[pump] failed: no end after 150 seconds'));
     r = await n(() => { S.f.getDown = 99; S.kv.clear(); }); assert.deepEqual([r.status, r.order], [200, ['ana', 'opsiyon']]); assert.ok(said.some(m => m.startsWith('[pump] failed: '))); S.f = {};

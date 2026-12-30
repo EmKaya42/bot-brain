@@ -2377,3 +2377,8 @@ Ana bot zaten 7/24 çalışıyordu. Yalnız sayfası açıkken çalışan tek bo
 - En büyük düşüş bir bakış geç yazılıyordu (önce sonuç hesaplanıp sonra zirve güncelleniyordu).
 - Kırmızı duran testlerle yapılan bozma denemesi hiçbir şey göstermez: ilk turu o yüzden baştan yaptım (ders 12). Yeşil tabanda üç hata görülmedi (en kötü işlem, tutma süresi, bakış sayısı), denetimler keskinleştirildi.
 - Test dosyasının başına koyduğum bir `import`, deponun ayarını test onu yazmadan okuttu: aynı dosyadaki iki başka durum kırmızı oldu. Yalnız kendi durumumu çalıştırdığım için görmedim, bütün testler gösterdi.
+
+**Yayını durduran test (21:17 UTC).** İlk gönderim Vercel'de kaldı: 40 işin biri ("pump kaydı", 18 durumun 3'ü) orada kırmızı, burada yeşildi. Eski sürüm yayında kaldı, ana bot etkilenmedi. Botun kodunda hata yoktu, sebep testteydi.
+- Vercel'in depolama kütüphanesi (`@vercel/blob` 3.0.1), anahtar verilmiş olsa bile önce makinede bir giriş bilgisi arıyor. `.vercel` klasörü varsa (kurulum makinesinde var, burada yok) her istekte gerçek dosyalara bakıyor, bulursa `vercel` programını da çağırıyor. Bu gerçek zaman alıyor; uydurma saat o arada kontrolün 150 saniyelik süresine atlıyordu. Buradaki bir kopyaya aynı klasörü koyunca aynı üç hata aynı sayılarla çıktı.
+- Düzeltme, üç kat: testler kütüphaneye uydurma bir giriş bilgisi verir, o da hiç aramaz (`depolama.mjs`); uydurma saat gerçek bir iş sürerken durur (`piyasa.mjs`, cevap beklerken `clock.hold()`); testler Node ve Python'dan başka program başlatamaz (`agsiz.mjs`). Taklit kurulum makinesinde düzeltmesiz kırmızı, düzeltmeyle yeşil görüldü; iki yeni durum bunu her yayında dener.
+- Kırmızı kalan bir durum artık kendi günlüğünü de yazar; ilk seferinde yalnız "null" yazıyordu, sebep görünmüyordu.

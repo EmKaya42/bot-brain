@@ -4,7 +4,7 @@
 import assert from 'node:assert/strict';
 import { join, resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
-import { readFileSync } from 'node:fs';
+import fs, { readFileSync } from 'node:fs';
 import { clock, fakeTime, rng, run, MIN, HOUR, DAY } from './piyasa.mjs';
 import { okunus } from './okunus.mjs';
 
@@ -479,6 +479,11 @@ const tests = {
       assert.deepEqual(lab.log.filter(l => l.id === 'nodl').at(-1), { t: done[0].closedAt, id: 'nodl', coin: c, msg: `SHORT kapandı · ${done[0].why} · ${R >= 0 ? '+' : ''}${R.toFixed(2)}R` });
     }
     assert.equal(wins, 7); assert.ok(done.some(d => d.pnl > 0 && d.pnl < 1) && done.some(d => d.pnl < 0 && d.R > 0), 'küçük kâr ve masrafın yediği kâr da olmalı'); },
+  'testin saati, gerçek bir iş sürerken durur': async () => {      // however slow the machine is; without a wait it jumps to the next timer
+    const t = clock.now, turns = async n => { for (let i = 0; i < n; i++) await new Promise(r => setImmediate(r)); }; let rang = 0, done; const far = setTimeout(() => { rang = 1; }, 150e3);
+    for (let i = 0; i < 50; i++) await fs.promises.stat(import.meta.filename); assert.deepEqual([rang, clock.now - t], [0, 0], 'dosyaya bakarken');
+    const answer = clock.hold(new Promise(r => { done = r; })); await turns(20); assert.deepEqual([rang, clock.now - t], [0, 0], 'cevap beklerken'); done(7); assert.equal(await answer, 7);
+    await assert.rejects(clock.hold(Promise.reject(new Error('olmadı')))); await turns(5); assert.deepEqual([rang, clock.now - t], [1, 150e3], 'iş bitince saat yürür'); clearTimeout(far); clock.now = t; },
   'laboratuvar: panele giden özet': () => {
     assert.equal(labSummary(null), null); const lab = freshLab(T0), P = { coin: 'AAA', dir: 'LONG', entry: 100, sl: 98, tp: 106, upnl: 1.5, partial: true, openedAt: T0, lev: 0.51, tier: 'emin', mlev: 20, margin: 70.004, liqPx: 95 }, closed = Array.from({ length: 12 }, (_, i) => ({ coin: 'C' + i }));
     lab.books.ctrl.balance = 990; Object.assign(lab.books.max3, { balance: 1010, equity: 1012.345, n: 7, wins: 5, sumR: 3.456, maxDD: 4.567, fees: 1.236, cold: true, guard: true, closed, positions: [{ ...P, qty: 5, mark: 102, r: 2 }, { ...P, coin: 'BBB', qty: 2, mark: 100, margin: undefined }] }); lab.log = Array.from({ length: 60 }, (_, i) => ({ t: i })); lab.lastStep = T0 + 1; lab.brD = { LONG: 0, SHORT: 0.1 };

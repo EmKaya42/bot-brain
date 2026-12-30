@@ -8,6 +8,9 @@ import { clock } from './piyasa.mjs';
 export const lib = resolve(process.env.LIB || join(import.meta.dirname, '../../lib'));
 for (const k of Object.keys(process.env)) if (/^(BLOB_|KV_|UPSTASH_|VERCEL|RUNTIME_CACHE)/.test(k)) delete process.env[k];   // never the real storage
 Object.assign(process.env, { LOCAL_STORE: '', BLOB_READ_WRITE_TOKEN: 'vercel_blob_rw_teststore_secret', RUNTIME_CACHE_ENDPOINT: 'https://cache.test/', RUNTIME_CACHE_HEADERS: '{}' });
+// A made-up login, good until 2100. Without one the library looks for a login on the machine before it takes the key above: where a folder .vercel is (on
+// Vercel's build machine there is one, here not) it reads real files and asks the real program `vercel`, before every single request.
+process.env.VERCEL_OIDC_TOKEN = `x.${Buffer.from('{"exp":4102444800}').toString('base64url')}.x`;
 
 // Another server instance = the whole lib folder loaded once more: `?inst=<n>` on the first file is passed on to everything it imports.
 const root = pathToFileURL(lib).href;

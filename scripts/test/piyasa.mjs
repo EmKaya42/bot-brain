@@ -10,6 +10,10 @@ export const clock = { now: 0 };
 // of a request (AbortSignal.timeout) runs out like a real one while something waits; a made-up server that lets a request hang calls signal.hang().
 // Math.random comes from a fixed seed, too (the libraries use it for their retry pauses): the same code always gives the same result.
 // Files are read and written at once: a real one takes as long as the machine likes, and the test clock would run through every waiting timer meanwhile.
+// Any other real work (a file looked at, a module loaded late) and an answer waited for with clock.hold() stop the clock until it is there: the result
+// must not depend on the machine (30 Dec: green here a hundred times, red on Vercel's build machine).
+const REAL = /^(FSReq|CloseReq|GetAddrInfo|GetNameInfo)/; let held = 0;
+clock.hold = async p => { held++; try { return await p; } finally { held--; } };
 export function fakeTime(t0) {
   clock.now = t0;
   Date.now = () => Math.round(clock.now);
@@ -20,6 +24,7 @@ export function fakeTime(t0) {
   const first = l => l.reduce((a, b) => (b.at < a.at || (b.at === a.at && b.id < a.id) ? b : a));
   const plan = () => { if (!due && timers.length) { due = true; soon(next); } };
   const next = () => {
+    if (timers.length && (held || process.getActiveResourcesInfo().some(x => REAL.test(x)))) return void soon(next);
     due = false; if (!timers.length) return;
     const t = first(timers), run = x => { clock.now = Math.max(clock.now, x.at); x.fn(); };
     while (limits.length && limits[0].at <= t.at) {     // a limit somebody waits for, or one that ended a wait (a retry pause): let that go on first

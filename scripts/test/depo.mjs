@@ -2,6 +2,9 @@
 // made-up storage server (depolama.mjs) that fails in every way we can think of, with several server instances.
 // Run: node scripts/test/depo.mjs · LIB=<another lib folder> tests other code (until 24 Dec 2026 most of these cases failed)
 import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import { gunzipSync, gzipSync } from 'node:zlib';
 import { clock, fakeTime, DAY, HOUR, MIN } from './piyasa.mjs';
 import { instance, Storage } from './depolama.mjs';
@@ -109,6 +112,11 @@ const tests = {
   'önbellek çalışmasa da kayıt sürer': async () => { const a = await start(); S.f.kvDown = 1e9; await step(a, true); const b = await server(); await step(b, true); assert.equal(S.doc().n, 2); },
   'önbellek cevap vermezse de kayıt sürer': async () => { const a = await start(); S.f.kvHang = 1e9; const t = clock.now; await step(a, true); assert.equal(S.doc().n, 1); assert.ok(clock.now - t < 16 * MIN); },
   'yazma sayacı gerçek yazmaları sayar, her gün bir yedek, 7 dosya': async () => { let a = await start(); for (let i = 0; i < 9 * 24; i++) { clock.now += 45 * MIN; if (i % 5 === 0) a = await server(); await step(a, i % 2 === 0); } assert.equal(S.doc().writes.n, S.ops.put); const y = [...S.files.keys()].filter(k => k.includes('/yedek/')); assert.equal(y.length, 7); const newest = Math.max(...y.map(k => S.doc(k).lastTick)); assert.ok(clock.now - newest < DAY + HOUR); },
+  'Vercel klasörü olan makinede kütüphane gerçek giriş bilgisi aramaz, saat de kaçmaz': async () => {      // the build machine has such a folder: there every request looked at real files and for the program `vercel`
+    const was = process.cwd(), dir = fs.mkdtempSync(join(tmpdir(), 'klasor-')), looked = [], { stat } = fs.promises; fs.mkdirSync(join(dir, '.vercel')); fs.writeFileSync(join(dir, '.vercel/project.json'), '{"projectId":"prj_test","orgId":"team_test"}');
+    let rang = 0; const far = setTimeout(() => { rang = clock.now; }, HOUR); process.chdir(dir); fs.promises.stat = (...a) => { looked.push(String(a[0])); return stat(...a); };
+    try { const a = await start(); clock.now += MIN; const d = await a.load(); d.n = 5; d.lastTick = clock.now; assert.equal((await a.save(d)).lasting, true); S.kv.clear(); assert.equal((await (await server()).load()).n, 5); assert.deepEqual([looked, rang], [[], 0]); }
+    finally { process.chdir(was); fs.promises.stat = stat; clearTimeout(far); } },
   'yeni ay: sayaç sıfırdan': async () => { const a = await start(); clock.now = Date.UTC(2027, 0, 1, 0, 1); await step(a, true); assert.deepEqual([S.doc().writes.m, S.doc().writes.n], ['2027-01', 2]); },
 };
 

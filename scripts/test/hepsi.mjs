@@ -1,11 +1,11 @@
 // All tests, before every publication: the build on Vercel runs them (vercel.json, buildCommand). When one fails the build stops and the site stays
 // at its last good version. By hand: npm test · npm test -- <part of a name> · V=1 also prints what the passing tests have to say.
 // Nothing here reaches the network or a real account: every test brings its own made-up exchange, storage, browser and clock, gets none of the
-// secrets of the surroundings, and fails when it tries to connect to anything (agsiz.mjs).
+// secrets of the surroundings, and fails when it tries to connect to anything or to start a foreign program (agsiz.mjs).
 import { spawn, spawnSync } from 'node:child_process';
 import { availableParallelism, tmpdir } from 'node:os';
-import { mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, openSync, closeSync } from 'node:fs';
-import { join } from 'node:path';
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, openSync, closeSync } from 'node:fs';
+import { delimiter, join } from 'node:path';
 import { pathToFileURL } from 'node:url';
 
 const ROOT = join(import.meta.dirname, '../..'), DIR = mkdtempSync(join(tmpdir(), 'bot-test-')), KAYIT = join(DIR, 'kayit'); mkdirSync(KAYIT);
@@ -36,6 +36,8 @@ if (missing.length) { console.error('hepsi.mjs listesinde olmayan test: ' + miss
 
 const wanted = Object.keys(JOBS).filter(n => n.includes(only)), todo = Object.keys(JOBS).filter(n => wanted.includes(n) || (samples.includes(n) && wanted.some(w => JOBS[w].needs)));
 if (!python) { console.log('  atlandı  pump.fun botunun testleri: Python 3.10 ya da yenisi yok'); for (const n of ['pump', 'pump örnekleri']) if (todo.includes(n)) todo.splice(todo.indexOf(n), 1); }
+// what machine this is: a test that is red only on the build machine is imitated here with these facts
+const has = x => (x ? 'var' : 'yok'); console.log(`makine: Node ${process.version}, ${availableParallelism()} işlemci, ${python || 'Python yok'}, .vercel klasörü ${has(existsSync(join(ROOT, '.vercel')))}, vercel programı ${has((process.env.PATH || '').split(delimiter).some(d => existsSync(join(d, 'vercel'))))}`);
 const t0 = performance.now(), sec = t => ((performance.now() - t) / 1000).toFixed(1) + ' sn', done = new Set(), running = {}, bad = []; let n = 0, i = 0;
 
 function start(name) {
