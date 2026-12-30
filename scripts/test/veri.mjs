@@ -62,9 +62,10 @@ const tests = {
     on({ 'market/tickers': () => ({ status: 503 }) }); await assert.rejects(X.okxTickers(), /503/); assert.equal(asked.length, 2); },
   'fiyatlar: bir saatten eski fiyat fiyat değildir': async () => {
     on({ 'market/tickers': () => [tick('OLD-USDT-SWAP', 5, { ts: String(T0 - HOUR - 1) }), tick('OK-USDT-SWAP', 5, { ts: String(T0 - HOUR) }), tick('NEW-USDT-SWAP', 5, { ts: String(T0 + 900) })] }); assert.deepEqual((await X.okxTickers()).prices, { OK: 5, NEW: 5 }); },
-  'coin listesi: sadece işlem gören USDT kripto, kaldırılacağı duyurulan coin yok': async () => {
-    on({ 'public/instruments': () => [swap({}), swap({ instId: 'BBB-USDT-SWAP', expTime: '0' }), swap({ instId: 'EXP-USDT-SWAP', expTime: String(T0 + DAY) }), swap({ instId: 'TSLA-USDT-SWAP', instCategory: '3' }), swap({ instId: 'SUS-USDT-SWAP', state: 'suspend' }), swap({ instId: 'INV-USD-SWAP' }), swap({ instId: 'UC-USDT-SWAP', settleCcy: 'USDC' })] });
-    assert.deepEqual(await X.okxCryptoSwaps(), ['AAA', 'BBB']); },
+  'coin listesi: sadece işlem gören USDT kripto, kaldırılacağı duyurulan ve henüz ön satışta olan coin yok': async () => {
+    on({ 'public/instruments': () => [swap({}), swap({ instId: 'BBB-USDT-SWAP', expTime: '0' }), swap({ instId: 'EXP-USDT-SWAP', expTime: String(T0 + DAY) }), swap({ instId: 'TSLA-USDT-SWAP', instCategory: '3' }), swap({ instId: 'SUS-USDT-SWAP', state: 'suspend' }), swap({ instId: 'INV-USD-SWAP' }), swap({ instId: 'UC-USDT-SWAP', settleCcy: 'USDC' }),
+      swap({ instId: 'PRE-USDT-SWAP', ruleType: 'pre_market' }), swap({ instId: 'REB-USDT-SWAP', ruleType: 'rebase_contract' }), swap({ instId: 'NOR-USDT-SWAP', ruleType: 'normal' }), swap({ instId: 'YENI-USDT-SWAP', ruleType: 'something new' })] });
+    assert.deepEqual(await X.okxCryptoSwaps(), ['AAA', 'BBB', 'NOR', 'YENI']); },
   'mumlar: eskiden yeniye, süren mum bitmemiş sayılır, hacim dolar': async () => {
     on({ 'market/candles': okxBars() }); const k = await X.okxCandles('AAA', '15m', 4), last = Math.floor(T0 / (15 * MIN)) * 15 * MIN, p = 100 + last % 7;
     assert.deepEqual(k.map(c => c.t), [3, 2, 1, 0].map(i => last - i * 15 * MIN)); assert.deepEqual(k.map(c => c.done), [true, true, true, false]); assert.deepEqual(k[3], { t: last, o: p, h: p + 1, l: p - 1, c: p + 0.5, v: 7000, done: false }); assert.equal(asked[0].u.searchParams.get('instId'), 'AAA-USDT-SWAP'); },

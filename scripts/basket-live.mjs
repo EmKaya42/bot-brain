@@ -7,7 +7,7 @@ import { basketTarget, universe } from '../lib/basket.js';
 
 const raw = fs.readFileSync(process.argv[2], 'utf8'), o = JSON.parse(raw.slice(raw.indexOf('{'), raw.lastIndexOf('}') + 1)), s = typeof o.text === 'string' ? JSON.parse(o.text) : o;
 const b = s.basket, B = C.BASKET, DAY = 864e5, day = b.day, iso = t => new Date(t).toISOString().slice(0, 16), sleep = ms => new Promise(r => setTimeout(r, ms));
-const list = (await (await fetch('https://www.okx.com/api/v5/public/instruments?instType=SWAP')).json()).data.filter(x => x.settleCcy === 'USDT' && x.state === 'live' && (!x.instCategory || x.instCategory === '1')).map(x => x.instId.split('-')[0]).filter(c => !B.skip.includes(c));
+const list = (await (await fetch('https://www.okx.com/api/v5/public/instruments?instType=SWAP')).json()).data.filter(x => x.settleCcy === 'USDT' && x.state === 'live' && (!x.instCategory || x.instCategory === '1') && !['pre_market', 'rebase_contract'].includes(x.ruleType)).map(x => x.instId.split('-')[0]).filter(c => !B.skip.includes(c));
 const K = {}, run = async (cs, f) => { for (let i = 0; i < cs.length; i += 12) { await Promise.all(cs.slice(i, i + 12).map(c => f(c).catch(() => {}))); await sleep(700); } };
 const read = async c => { K[c] = (await okxCandles(c, '1Dutc', 100)).filter(x => x.done !== false && x.t <= day); };
 await run(list, read); await run(list.filter(c => !K[c]), read);
