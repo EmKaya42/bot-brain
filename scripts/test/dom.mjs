@@ -132,7 +132,8 @@ export class Page {
         const a = await Promise.race([page.answer(String(url), o, page), giveUp]); if (a instanceof Error) throw a;
         const own = a?.status && ('data' in a || 'raw' in a), text = own && 'raw' in a ? a.raw : JSON.stringify((own ? a.data : a) ?? null), status = own ? a.status : 200; return { ok: status < 400, status, headers: { get: k => (own && a.headers?.[k.toLowerCase()]) ?? null }, json: async () => W.__parse(text), text: async () => text };
       },
-      WebSocket: class { constructor(url) { this.url = url; this.readyState = 0; this.sent = []; page.sockets.push(this); } send(x) { this.sent.push(x); } close() { this.readyState = 3; this.onclose?.({}); } } };
+      // the address of OKX's own documentation; port 8443 is closed on 11 Jan 2027
+      WebSocket: class { constructor(url) { if (url !== 'wss://ws.okx.com/ws/v5/public') page.report('canlı fiyatlar için bilinmeyen adres: ' + url); this.url = url; this.readyState = 0; this.sent = []; page.sockets.push(this); } send(x) { this.sent.push(x); } close() { this.readyState = 3; this.onclose?.({}); } } };
     W.window = W; W.__now = () => page.now; vm.createContext(W); W.__parse = vm.runInContext('JSON.parse', W);
     vm.runInContext('{ const R = Date, now = __now; globalThis.Date = class Date extends R { constructor(...a) { if (a.length) super(...a); else super(now()); } static now() { return now(); } }; }', W);
     for (const s of all.filter(e => e.tag === 'script')) { if (s.attrs.has('src')) this.report('sayfa dış betik yüklüyor: ' + s.attrs.get('src')); else this.guard('açılış', () => vm.runInContext(s.textContent, W, { filename: file })); }

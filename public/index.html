@@ -715,7 +715,7 @@ const liveCoins = s => [...new Set([...s.matrix.map(r => r.coin), ...s.positions
 let LIVE = {}, LIVE_T = 0, ALIVE = 0, ws = null, wsPing = null, wsWait = null, paintQ = false;
 function liveConnect() {
   if (ws || !S || !('WebSocket' in window)) return;   // one connection at a time
-  let w; try { w = ws = new WebSocket('wss://ws.okx.com:8443/ws/v5/public'); } catch (e) { return; }
+  let w; try { w = ws = new WebSocket('wss://ws.okx.com/ws/v5/public'); } catch (e) { return; }
   ALIVE = Date.now();
   w.onopen = () => {
     const subs = liveCoins(S);
