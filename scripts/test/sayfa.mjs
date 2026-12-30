@@ -57,12 +57,27 @@ T['bütün sayfalar: kimlikler, bağlantılar, dosyalar'] = async () => {
     assert.deepEqual([...used].filter(x => !css.has(x) && !scripts[0].includes(`'${x}'`)), [], `${f}: tanımsız renk değişkeni`);
     for (const [, u] of html.replace(/<script>[\s\S]*<\/script>/g, '').matchAll(/\b(?:href|src)="([^"]+)"/g)) if (!/^(https?:|data:|#)/.test(u)) assert.ok(there(u), `${f}: dosya yok: ${u}`);
     assert.match(html, /<meta name="viewport" content="[^"]*width=device-width/, f); assert.match(html, /<html lang="tr"/, f);
+    assert.doesNotMatch(scripts[0], /\.to(Upper|Lower)Case\(\)/, `${f}: Türkçede i'nin büyüğü İ: toLocaleUpperCase('tr')`);
   }
   for (const [, u] of readFileSync(join(PUBLIC, 'sw.js'), 'utf8').match(/FILES = \[(.*?)\]/s)[1].matchAll(/'([^']+)'/g)) assert.ok(there(u), 'sw.js: ' + u);
   for (const i of JSON.parse(readFileSync(join(PUBLIC, 'manifest.webmanifest'), 'utf8')).icons) assert.ok(there(i.src), 'manifest: ' + i.src);
 };
 
 // ---- main panel
+// A rule for a narrow screen counts only when no general rule for the same thing stands further down in the file (30 Dec 2026: seven phone rules of the derivatives page had never worked)
+T['telefon kuralları: sonra gelen genel bir kural onları ezmez'] = () => {
+  const cancelled = html => {
+    const css = [...html.matchAll(/<style>([\s\S]*?)<\/style>/g)].map(m => m[1]).join('').replace(/\/\*[\s\S]*?\*\//g, ''), rules = [], out = [];
+    const list = (text, media) => { for (let i = 0; i < text.length;) { const j = text.indexOf('{', i); if (j < 0) break; const head = text.slice(i, j).trim(); let k = j + 1; for (let d = 1; d; k++) d += text[k] === '{' ? 1 : text[k] === '}' ? -1 : 0; const body = text.slice(j + 1, k - 1); i = k;
+      if (head.startsWith('@media')) list(body, head); else if (!head.startsWith('@')) rules.push({ media, sel: head.split(',').map(s => s.trim()), props: body.split(';').filter(p => p.includes(':')).map(p => [p.slice(0, p.indexOf(':')).trim(), p.slice(p.indexOf(':') + 1).trim()]) }); } };
+    list(css, ''); assert.ok(rules.length > 30 && rules.some(r => r.media.includes('width')));
+    const same = (p, q) => p === q || p !== 'border-radius' && p.startsWith(q + '-');      // font also sets font-size
+    rules.forEach((r, i) => { if (/width|height/.test(r.media)) for (const s of r.sel) for (const [p, v] of r.props) for (const q of rules.slice(i + 1)) if (!q.media && q.sel.includes(s)) for (const [p2, v2] of q.props) if (same(p, p2) && v !== v2 && !v.includes('!important')) out.push(`${s} { ${p}: ${v} } ← ${p2}: ${v2}`); });
+    return out;
+  };
+  for (const f of PAGES) assert.deepEqual(cancelled(readFileSync(join(PUBLIC, f), 'utf8')), [], f);
+  assert.deepEqual(cancelled('<style>' + '.a{top:0}'.repeat(31) + '@media(max-width:600px){.b{font-size:9px;gap:1px}.c{gap:2px}}.b{font:700 17px x;gap:1px}@media(max-width:500px){.c{gap:9px}}</style>'), ['.b { font-size: 9px } ← font: 700 17px x']);
+};
 const ana = (s, now, opt = {}) => new Page('index.html', { now, answer: url => (url.startsWith('api/state') ? s : new Error('no answer')), ...opt });
 async function everything(p, clicks, what) { for (const [name, sel, n = 99] of clicks) { const l = typeof sel === 'string' ? p.$$(sel) : sel(); for (const el of l.slice(0, n)) { await p.click(el); p.scan(`${what} · ${name}`); } } }
 
@@ -397,6 +412,7 @@ T['türev paneli: defter, eksik kaynaklar, hatalar'] = async () => {
   p = new Page('turev.html', { now: nowD, hash: '#vadeli', answer: turevAnswer({ vadeli: () => D.vadeli_eksik }) }); await p.pass(1500); clean(p, 'eksik kaynak');
   // dated futures: the page writes the mark price and the distance from the index; the hours between two fundings and the ratio of a warrant come from the data
   p = new Page('turev.html', { now: nowD, hash: '#vadeli', answer: turevAnswer() }); await p.pass(1500); const text = p.text('#view'), num = x => +x.replace(/[^\d,−-]/g, '').replace(',', '.').replace('−', '-'), every = [...new Set(D.vadeli.data.perps.map(x => x.every))].sort((a, b) => b - a); assert.deepEqual(every, [8, 4]); assert.ok(text.includes('fonlama 8 / 4 saatte bir')); assert.equal((text.match(/\/ 4 sa(?!at)/g) || []).length, 1, 'dört saatte bir ödeyen tek coin SOL');
+  for (const w of ['ENDEKS', 'EMTİA', 'FAİZ', 'DÖVİZ', 'KRİPTO']) assert.ok(text.includes(w + ' · '), w);
   for (const x of D.vadeli.data.cryptoDated) { const c = p.$$('tr').find(r => r.textContent.includes(x.id)).querySelectorAll('td').map(y => y.textContent); near(num(c[2]), x.px, 0.51, x.id); near(num(c[3]), x.basis * 100, 0.0051, x.id); if (x.apr == null) assert.equal(c[4], '–'); else near(num(c[4]), x.apr * 100, 0.051, x.id); }
   p = new Page('turev.html', { now: nowD, hash: '#varant', answer: turevAnswer() }); await p.pass(1500); assert.match(p.text('#view'), /1 varant = (0,001 endeks|0,1 pay|1 pay)/); assert.doesNotMatch(p.text('#view'), /\b0\.\d/);
   let broken = true; p = new Page('turev.html', { now: nowD, answer: turevAnswer({ us: () => broken ? { status: 502, data: { t: 'us', error: 'Yahoo <b>HTTP 429</b>' } } : D.us }) }); await p.pass(1500); assert.match(p.text('#view'), /Veri alınamadı: Yahoo <b>HTTP 429<\/b>/); clean(p, 'hata');

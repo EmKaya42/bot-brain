@@ -171,7 +171,7 @@ function render() {
     ['İŞLEM', s ? `${s.trades} (${s.wins} kâr)` : '0'], ['EN İYİ', s?.best == null ? '—' : '×' + s.best.toFixed(2), s?.best == null ? '' : cls(s.best - 1)],
     ['EN KÖTÜ', s?.worst == null ? '—' : '×' + s.worst.toFixed(2), s?.worst == null ? '' : cls(s.worst - 1)], ['MAKS. DÜŞÜŞ', s ? '%' + s.max_dd : '—'],
     // label tests (ideas from the user's videos): win rate and average multiple per label
-    ...Object.entries(s?.groups || {}).map(([k, g]) => [k.toUpperCase(), g.trades ? `${g.trades} işlem · %${g.win_rate.toFixed(0)} · ×${g.avg_mult.toFixed(2)}` : '—', g.trades ? cls(g.avg_mult - 1) : ''])] : [['NAKİT', '$15.00']];
+    ...Object.entries(s?.groups || {}).map(([k, g]) => [k.toLocaleUpperCase('tr'), g.trades ? `${g.trades} işlem · %${g.win_rate.toFixed(0)} · ×${g.avg_mult.toFixed(2)}` : '—', g.trades ? cls(g.avg_mult - 1) : ''])] : [['NAKİT', '$15.00']];
   $('cards').innerHTML = cards.map(([a, b, c]) => `<div class="card"><small>${a}</small><b class="${c || ''}">${b}</b></div>`).join('');
   drawEq();
 

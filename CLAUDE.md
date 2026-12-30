@@ -42,7 +42,7 @@ Claude Code bu dosyayı her oturumun başında kendiliğinden okur. Ayrıntılı
 18. İki kez yazılan kural aynı yanlış varsayımı taşıyabilir: sonucu daha ince gerçek veriyle de karşılaştır (bir mum +1R'yi de 3R'yi de geçince bütün pozisyon 3R'den satılmış sayılıyordu; canlı, laboratuvar, geçmiş testi ve onları denetleyen test aynı hatadaydı, 78).
 
 **Yayın ve konuşma**
-19. Yayından sonra canlıya bak: sayfalar repoyla aynı mı, ilk kontrol hatasız mı, panel o kontrolü gösteriyor mu.
+19. Yayından sonra canlıya bak: sayfalar repoyla aynı mı, ilk kontrol hatasız mı, panel o kontrolü gösteriyor mu. Sayfalara ara sıra gerçek veriyle, telefon boyunda bak ve her sayı için "doğru mu" diye sor: türev sayfasındaki yanlışların hepsi testlerden geçiyordu (30 Ara; doğalgaz −%11,7 yerine −%1,6). Hiç görünmeyen şey de hatadır (dolar endeksi).
 20. "Yaptım, kapattım, geçti" demeden hemen önce geri oku (iki site izni için "kapandı" dedim, listede duruyordu). "9'un 9'u" demeden önce satırları say (8'miş, 25 Ara). Test sonucunu son satırlardan değil çıkış kodundan oku, değiştirdiğin test dosyasını önce tek başına çalıştır (4 iş kırmızıyken "şu ana kadar hepsi geçti" dedim, 26 Ara).
 21. Saati `date -u`'dan ya da dosyadan al, tahmin yazma. Sonuç çıkar çıkmaz yaz, commit et, gönder: çalışma bilgisayarı bir işin ortasında dört gün uyudu, altı araştırmanın sonucu bekledi (26–30 Ara).
 

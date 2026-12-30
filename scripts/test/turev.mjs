@@ -23,11 +23,18 @@ function value(type, S, K, T, r, sig, q = 0) {
 const W = { px: {}, down: new Set(), crumb: 'abc/=', bad: 0, calls: [], quote: {}, months: 13 };
 const R = rng(5), PRICE = { SPY: 612.4, AAPL: 251.3, 'XU030.IS': 13250.5, 'XU100.IS': 11900, 'THYAO.IS': 302.5, 'SASA.IS': 4.12, 'SISE.IS': 41.3, '^IRX': 3.61, '^GSPC': 6120, 'ES=F': 6151.25, '^NDX': 22100, 'NQ=F': 22260, 'GC=F': 4310.5, 'USDTRY=X': 47.2, 'EURTRY=X': 55.4 };
 const price = s => PRICE[s] ?? (PRICE[s] = +(20 + 200 * R()).toFixed(2));
+// Futures with the names and exchanges as Yahoo writes them (30 Dec 2026) and the contract behind each on 24 Dec; the continuous symbol moved to it today, so its older candles
+// belong to another contract (+7%). The neighbours of a contract stand 1.5% away; what has expired is not found
+const FUT = { 'ES=F': ['E-Mini S&P 500 Mar 27', 'ESH27.CME'], 'NQ=F': ['Nasdaq 100 Mar 27', 'NQH27.CME'], 'YM=F': ['Mini Dow Jones Indus.-$5 Mar 27', 'YMH27.CBT'], 'RTY=F': ['E-mini Russell 2000 Index Futur', 'RTYH27.CME'],
+  'GC=F': ['Gold Feb 27', 'GCG27.CMX'], 'SI=F': ['Silver Mar 27', 'SIH27.CMX'], 'HG=F': ['Copper Mar 27', 'HGH27.CMX'], 'CL=F': ['Crude Oil Feb 27', 'CLG27.NYM'], 'BZ=F': ['Brent Crude Oil Last Day Financ', 'BZH27.NYM'], 'NG=F': ['Natural Gas Dec 26', 'NGZ26.NYM'],
+  'ZW=F': ['Chicago SRW Wheat Futures,Mar-2', 'ZWH27.CBT'], 'ZN=F': ['10-Year T-Note Futures,Mar-2027', 'ZNH27.CBT'], '6E=F': ['Euro FX Futures,Mar-2027', '6EH27.CME'], 'BTC=F': ['Bitcoin Futures,Nov-2027', 'BTCX27.CME'] };
+const OWN = Object.fromEntries(Object.entries(FUT).map(([s, [, o]]) => [o, s])), NEAR = { 'BZG27.NYM': 'BZ=F' };
 function chart(sym, range) {
   const n = { '5d': 5, '1mo': 22, '1y': 250 }[range], ts = [], q = { open: [], high: [], low: [], close: [], volume: [] }, days = []; for (let t = Math.floor(T0 / DAY) * DAY; days.length < n; t -= DAY) if (new Date(t).getUTCDay() % 6) days.unshift(t);
-  const r = rng(sym.length * 31 + sym.charCodeAt(0)), c = [price(sym)]; while (c.length < n) c.unshift(c[0] / Math.exp((r() - 0.5) * 0.04));
+  const base = OWN[sym] || NEAR[sym] || sym, r = rng(base.length * 31 + base.charCodeAt(0) + base.charCodeAt(1)), own = [price(base) * (NEAR[sym] ? 1.015 : 1)]; while (own.length < n) own.unshift(own[0] / Math.exp((r() - 0.5) * 0.04));
+  const c = FUT[sym] ? own.map((x, i) => i < n - 1 ? x * 1.07 : x) : own, fut = FUT[sym] && { shortName: FUT[sym][0], exchangeName: FUT[sym][1].split('.')[1], regularMarketChangePercent: (own.at(-1) / own.at(-2) - 1) * 100 };
   days.forEach((t, i) => { ts.push((t + 14.5 * HOUR) / 1000); q.close.push(c[i]); q.open.push(c[i] * 0.999); q.high.push(c[i] * 1.01); q.low.push(c[i] * 0.99); q.volume.push(1e6); });
-  W.px[sym] = c; return { chart: { result: [{ meta: { regularMarketPrice: c.at(-1), regularMarketTime: (T0 - 15 * 60e3) / 1000, longName: sym + ' adı <&>', currency: 'USD' }, timestamp: ts, indicators: { quote: [q] }, events: {} }] } };
+  W.px[sym] = c; return { chart: { result: [{ meta: { regularMarketPrice: c.at(-1), regularMarketTime: (T0 - 15 * 60e3) / 1000, longName: sym + ' adı <&>', currency: 'USD', ...(fut && { longName: undefined, ...fut }) }, timestamp: ts, indicators: { quote: [q] }, events: {} }] } };
 }
 const EXPS = [utc(2026, 12, 24), utc(2026, 12, 26), utc(2026, 12, 28), utc(2027, 1, 15), utc(2027, 3, 19)].map(t => t / 1000), STEP = 5, IV = (k, S) => 0.18 + 0.9 * Math.abs(k / S - 1);
 const made = {};   // the prices of a chain are worked out once (40,000 sums each); every answer is a copy of its own
@@ -56,7 +63,7 @@ globalThis.fetch = async (url, o = {}) => {
     assert.equal(q.get('crumb'), W.crumb); assert.equal(o.headers.Cookie, 'A3=x1; B=y2'); if (W.bad > 0) { W.bad--; return res({}, 401); }
     return res(chainOf(decodeURIComponent(p.split('/').pop()), +(q.get('date') || EXPS[0])));
   }
-  if (p.startsWith('/v8/finance/chart/')) return res(chart(decodeURIComponent(p.split('/').pop()), q.get('range')));
+  if (p.startsWith('/v8/finance/chart/')) { const s = decodeURIComponent(p.split('/').pop()); return /\d\d\.(CME|CBT|CMX|NYM)$/.test(s) && !OWN[s] && !NEAR[s] ? res({ chart: { result: null, error: { code: 'Not Found' } } }, 404) : res(chart(s, q.get('range'))); }
   const ok = data => res({ code: '0', msg: '', data }), c = (q.get('uly') || q.get('instId') || '').split('-')[0];
   if (p.endsWith('/public/opt-summary')) return ok(okxOptions(c).map(x => ({ instId: x.id, markVol: String(x.iv), fwdPx: String(x.fwd), deltaBS: '0.5', gammaBS: '0.0001', thetaBS: '-20', vegaBS: '30' })));
   if (p.endsWith('/public/open-interest') && q.get('instType') === 'OPTION') return ok(okxOptions(c).filter(x => x.oi % 3).map(x => ({ instId: x.id, oiCcy: String(x.oi) })));
@@ -64,7 +71,7 @@ globalThis.fetch = async (url, o = {}) => {
   if (p.endsWith('/market/tickers')) return ok([...['BTC', 'ETH'].flatMap(k => OEX.map((ex, i) => ({ instId: `${k}-USD-${ymd(ex)}`, last: String(SPOT[k] * (i === 2 ? 0.95 : 1.01)), volCcy24h: '12' }))).reverse(), { instId: 'BTC-USDT-261225', last: '1', volCcy24h: '1' }]);
   // the last trade of a dated contract is old and far off, its mark price is right; it settles on the index in USD, which is not the one in USDT
   if (p.endsWith('/public/mark-price')) { assert.equal(q.get('instType'), 'FUTURES'); return ok(['BTC', 'ETH'].flatMap(k => OEX.map((ex, i) => ({ instId: `${k}-USD-${ymd(ex)}`, markPx: W.noMark === `${k}${i}` ? '' : String(SPOT[k] * (1 + 0.002 * (i + 1))) })))); }
-  if (p.endsWith('/market/index-tickers')) return ok([{ idxPx: String(SPOT[c] * (q.get('instId') === `${c}-USD` ? 1 : TETHER)) }]);
+  if (p.endsWith('/market/index-tickers')) return ok(c === 'XAU' ? [{ idxPx: '4295.1' }] : [{ idxPx: String(SPOT[c] * (q.get('instId') === `${c}-USD` ? 1 : TETHER)) }]);
   if (p.endsWith('/market/ticker')) return ok([{ last: String(SPOT[c] * TETHER * 1.0004), sodUtc0: String(SPOT[c] * TETHER * 0.98), volCcy24h: '1000' }]);
   if (p.endsWith('/public/funding-rate')) return ok([{ fundingRate: '0.0001', fundingTime: String(T0 + HOUR), ...(c === 'ETH' ? {} : { nextFundingTime: String(T0 + (c === 'SOL' ? 5 : 9) * HOUR) }) }]);
   if (p.endsWith('/public/open-interest')) return ok([{ oiUsd: '2500000' }]);
@@ -159,16 +166,23 @@ await run('türev verisi', {
     }
   },
   'vadeliler: günlük/haftalık değişim, baz, fonlama, gram altın': async () => {
-    const d = await D.futures(); save('vadeli', d); const es = d.global.find(x => x.sym === 'ES=F'), c = W.px['ES=F']; near(es.d1, c.at(-1) / c.at(-2) - 1, 1e-5); near(es.w1, c.at(-1) / c.at(-6) - 1, 1e-5); near(es.basis, 6151.25 / 6120 - 1, 1e-6); assert.equal(d.global.find(x => x.sym === 'GC=F').basis, null); assert.equal(d.global.length, 15);
+    const d = await D.futures(); save('vadeli', d); const es = d.global.find(x => x.sym === 'ES=F');
+    // day, week and line of the contract itself, never the jump of the continuous symbol (+7%)
+    for (const [s, [, o]] of Object.entries(FUT)) { const x = d.global.find(g => g.sym === s), c = W.px[o]; near(x.d1, c.at(-1) / c.at(-2) - 1, 1e-5, s); near(x.w1, c.at(-1) / c.at(-6) - 1, 1e-5, s + ' hafta'); assert.equal(x.spark.length, 22); x.spark.forEach((v, i) => near(v / c[i], 1, 1e-5, s + ' çizgi')); assert.equal(x.price, price(s)); }
+    const dx = d.global.find(x => x.sym === 'DX-Y.NYB'), dc = W.px['DX-Y.NYB']; near(dx.d1, dc.at(-1) / dc.at(-2) - 1, 1e-5); near(dx.w1, dc.at(-1) / dc.at(-6) - 1, 1e-5);
+    const asked = W.calls.map(u => /chart\/([A-Z0-9]+\d\d\.(?:CME|CBT|CMX|NYM))/.exec(u)?.[1]).filter(Boolean); assert.deepEqual([...asked].sort(), [...Object.keys(OWN), 'RTYZ26.CME', 'BZG27.NYM'].sort(), 'her kontrat bir kez, adı kesik ikisinde iki aday');
+    near(es.basis, 6151.25 / 6120 - 1, 1e-6); assert.equal(d.global.find(x => x.sym === 'GC=F').basis, null); assert.equal(d.global.length, 15);
     const b = d.perps.find(x => x.c === 'BTC'); near(b.fundingApr, 0.0001 * 3 * 365, 1e-9); near(d.perps.find(x => x.c === 'SOL').fundingApr, 0.0001 * 6 * 365, 1e-9, 'dört saatte bir ödeyen'); near(d.perps.find(x => x.c === 'ETH').fundingApr, 0.0001 * 3 * 365, 1e-9, 'süre bilinmiyorsa 8 saat'); near(b.prem, 0.0004, 1e-7); near(b.d1, 1.0004 / 0.98 - 1, 1e-5); near(b.vol, 1000 * SPOT.BTC * TETHER * 1.0004, 1);
     assert.deepEqual(d.cryptoDated.map(x => x.id), ['BTC', 'ETH'].flatMap(k => OEX.map(ex => `${k}-USD-${ymd(ex)}`)), 'sadece BTC-USD ve ETH-USD tarihli, vade sırasıyla'); for (const x of d.cryptoDated) { near(x.vol, 12 * x.px, 1e-6); const i = OEX.map(ymd).indexOf(x.id.split('-')[2]), days = (OEX[i] - T0) / DAY; near(x.px, SPOT[x.c] * (1 + 0.002 * (i + 1)), 1e-6, 'işaret fiyatı'); near(x.basis, 0.002 * (i + 1), 1e-6); near(x.days, days, 0.06); if (days > 1) near(x.apr, 0.002 * (i + 1) * 365 / days, 1e-3); else assert.equal(x.apr, null); }
-    const v = (code, i) => d.viop.filter(x => x.code === code)[i], T = i => (d.viop.filter(x => x.code === 'XU030')[i].ex - T0) / (365 * DAY); near(v('XU030', 1).fut, 13250.5 * Math.exp(0.36 * T(1)), 1); near(v('USDTRY', 2).fut, 47.2 * Math.exp((0.36 - 0.0361) * T(2)), 0.01); near(v('EURTRY', 0).fut, 55.4 * Math.exp(0.34 * T(0)), 0.01); near(v('XAUTRYG', 0).spot, 4310.5 / 31.1034768 * 47.2, 0.05); near(v('XAUTRYG', 1).fut, v('XAUTRYG', 1).spot * Math.exp((0.36 - 0.0361) * T(1)), 0.1);
+    const v = (code, i) => d.viop.filter(x => x.code === code)[i], T = i => (d.viop.filter(x => x.code === 'XU030')[i].ex - T0) / (365 * DAY); near(v('XU030', 1).fut, 13250.5 * Math.exp(0.36 * T(1)), 1); near(v('USDTRY', 2).fut, 47.2 * Math.exp((0.36 - 0.0361) * T(2)), 0.01); near(v('EURTRY', 0).fut, 55.4 * Math.exp(0.34 * T(0)), 0.01); near(v('XAUTRYG', 0).spot, 4295.1 / 31.1034768 * 47.2, 0.05, 'gram altın: vadelisi değil bugünkü fiyat'); near(v('XAUTRYG', 1).fut, v('XAUTRYG', 1).spot * Math.exp((0.36 - 0.0361) * T(1)), 0.1);
     for (const x of d.viop) { near(x.prem, x.fut / x.spot - 1, 1e-4); assert.equal(x.days, Math.round((x.ex - T0) / DAY)); }
     assert.equal(d.viop.length, 12); assert.equal(d.rateTr, 0.36);
   },
   'bir kaynak susarsa öbürleri kalır, boş alan boş görünür': async () => {
-    W.down = new Set(['CL%3DF', 'XU030', 'instId=ETH-USD']); const d = await D.futures(); W.down.clear(); save('vadeli_eksik', d);
+    W.down = new Set(['CL%3DF', 'XU030', 'instId=ETH-USD', 'instId=XAU-USD', 'HGH27']); const d = await D.futures(); W.down.clear(); save('vadeli_eksik', d);
     assert.ok(d.global.find(x => x.sym === 'CL=F').error); assert.equal(d.global.filter(x => !x.error).length, 14); assert.ok(!d.viop.some(x => x.code === 'XU030')); assert.equal(d.spots.XU030, undefined);
+    // the contract does not answer: the day's change comes from Yahoo's own number, not from candles of two contracts; gold's index does not answer: the future
+    { const x = d.global.find(g => g.sym === 'HG=F'), c = W.px['HG=F']; near(x.d1, c.at(-1) / (c.at(-2) / 1.07) - 1, 1e-5); near(x.w1, c.at(-1) / c.at(-6) - 1, 1e-5); } near(d.viop.find(x => x.code === 'XAUTRYG').spot, 4310.5 / 31.1034768 * 47.2, 0.05);
     assert.equal(d.perps.filter(x => x.error).length, 1); assert.ok(d.cryptoDated.filter(x => x.c === 'ETH').every(x => x.basis === null && x.apr === null)); assert.ok(d.cryptoDated.filter(x => x.c === 'BTC').every(x => x.basis > 0));
     // no mark price at all, or an empty one for one contract: its columns stay empty, the rest of the tab is there
     W.down = new Set(['mark-price']); const m = await D.futures(); W.down.clear(); assert.equal(m.cryptoDated.length, 8); assert.ok(m.cryptoDated.every(x => x.px === null && x.basis === null && x.apr === null)); assert.equal(m.perps.filter(x => x.error).length, 0); assert.equal(m.viop.length, 12);

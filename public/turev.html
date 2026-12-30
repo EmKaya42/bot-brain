@@ -94,10 +94,8 @@ body[data-tab=varant] .chip.on{background:linear-gradient(135deg,#ffe08a,#ffb37a
 .grid{display:grid;grid-template-columns:minmax(0,1.55fr) minmax(0,1fr);gap:12px;margin-bottom:12px}
 .grid3{display:grid;grid-template-columns:repeat(auto-fit,minmax(300px,1fr));gap:12px;margin-bottom:12px}
 @media(max-width:1050px){.grid{grid-template-columns:minmax(0,1fr)}}
-@media(max-width:600px){.wrap{padding:12px 10px 30px}.chain .hv{display:none}.tabs{width:100%}.tab{flex:1;padding:9px 10px}.tab small{font-size:8.5px}
-  .kpi b{font-size:17px}.panel{border-radius:14px}td,th{padding:6px 6px}.calc{gap:10px}.fcards{grid-template-columns:repeat(2,minmax(0,1fr))}.fc .p{font-size:15px}}
 .panel{background:var(--glass);border:1px solid var(--line);border-radius:16px;overflow:hidden;margin-bottom:12px;backdrop-filter:blur(16px);box-shadow:0 10px 40px rgba(0,0,0,.25)}
-.grid .panel,.grid3 .panel{margin-bottom:0}
+.grid>.panel,.grid3>.panel,.grid>div>.panel:last-child{margin-bottom:0}
 .ph{display:flex;align-items:center;gap:8px;padding:12px 14px 9px;font:700 10px var(--mono);letter-spacing:1.3px;color:var(--mut);flex-wrap:wrap}
 .ph .sub{font:500 11px var(--sans);letter-spacing:0;color:var(--dim)}
 .pb{padding:0 14px 14px}
@@ -180,6 +178,9 @@ input[type=range]::-moz-range-thumb{width:18px;height:18px;border-radius:50%;bac
 .pp .m{font:500 10.5px var(--mono);color:var(--mut)}
 .wait{margin:0 14px 10px;font:500 10.5px var(--mono);color:var(--dim)}
 .lg{padding:7px 14px;border-top:1px solid var(--line);font-size:12px;line-height:1.5}.lg .m{display:block;font:500 10px var(--mono);color:var(--mut)}
+/* phone: last in the file, a general rule further down would win over it */
+@media(max-width:600px){.wide{display:none}.under{display:block;font-size:9.5px}.wrap{padding:12px 10px 30px}.chain .hv{display:none}.tabs{width:100%}.tab{flex:1;padding:9px 10px}.tab small{font-size:8.5px}
+  .kpi b{font-size:17px}.panel{border-radius:14px}td,th{padding:6px 6px}.calc{gap:10px}.fcards{grid-template-columns:repeat(2,minmax(0,1fr))}.fc .p{font-size:15px}}
 </style>
 </head>
 <body data-tab="opsiyon">
@@ -511,12 +512,12 @@ async function viewFutures(force) {
   const j = await load('t=vadeli', force), d = j.data;
   const groups = [...new Set(d.global.map(f => f.group))];
   const cards = `<div class="fcards">${groups.flatMap(g => d.global.filter(f => f.group === g && !f.error)).map(f => `
-    <div class="fc"><div class="h"><span class="n">${esc(f.name)}</span><span class="s">${esc(f.group.toUpperCase())} · ${esc(f.sym)}</span></div>
+    <div class="fc"><div class="h"><span class="n">${esc(f.name)}</span><span class="s">${esc(f.group.toLocaleUpperCase('tr'))} · ${esc(f.sym)}</span></div>
       <div class="p">${N(f.price)}</div><div class="c"><span class="${pc(f.d1)}">${pct(f.d1, 2)} gün</span><span class="${pc(f.w1)}">${pct(f.w1, 1)} hafta</span>${f.basis != null ? `<span class="dim">baz ${pct(f.basis, 2)}</span>` : ''}</div>
       ${spark(f.spark, f.spark.at(-1) >= f.spark[0] ? '#3ddc97' : '#ff6b7a')}</div>`).join('')}</div>`;
   const perps = d.perps.filter(p => !p.error).map((p, i) => `<tr style="animation-delay:${i * 40}ms"><td class="l"><b>${p.c}</b>-USDT</td><td>${smart(p.last)}</td><td class="${pc(p.d1)}">${pct(p.d1, 2)}</td>
     <td>${nf(p.funding * 100, 4)}%${p.every === 8 ? '' : ` <span class="dim">/ ${nf(p.every, 0)} sa</span>`}</td><td>${pct(p.fundingApr, 1)}</td><td class="${pc(p.prem)}">${pct(p.prem, 3)}</td><td>$${big(p.oiUsd)}</td><td>$${big(p.vol)}</td></tr>`).join('');
-  const viop = d.viop.map((v, i) => `<tr style="animation-delay:${i * 30}ms"><td class="l"><b>${v.code}</b> <span class="dim">${esc(v.name)}</span></td><td class="l">${day(v.ex)} <span class="dim">${v.days}g</span></td>
+  const viop = d.viop.map((v, i) => `<tr style="animation-delay:${i * 30}ms"><td class="l"><b>${v.code}</b> <span class="dim under">${esc(v.name.replace(/ vadeli$/, ''))}</span></td><td class="l">${day(v.ex)} <span class="dim">${v.days}g</span></td>
     <td>${smart(v.spot)}</td><td style="font-weight:700;color:var(--vio)">${smart(v.fut)}</td><td class="pos">${pct(v.prem, 2)}</td></tr>`).join('');
   const dated = d.cryptoDated.map((x, i) => `<tr style="animation-delay:${i * 30}ms"><td class="l"><b>${x.c}</b> <span class="dim">${x.id}</span></td><td>${nf(x.days, 0)}g</td><td>${smart(x.px)}</td><td class="${pc(x.basis)}">${pct(x.basis, 2)}</td><td class="${pc(x.apr)}" style="font-weight:700">${pct(x.apr, 1)}</td></tr>`).join('');
   const html = `
@@ -528,7 +529,7 @@ async function viewFutures(force) {
     <div class="kpi"><small>BTC FONLAMA (YILLIK)</small><b>${N(d.perps.find(p => p.c === 'BTC')?.fundingApr, 'pct')}</b><em>pozitif: uzunlar kısalara öder</em></div>
   </div>
   <div class="panel"><div class="ph">VİOP VADELİ (TEORİK) <span class="sub">taşıma maliyeti: vadeli = spot × e^(faiz farkı × süre) · ay sonu vadeleri</span><span class="tag theo" style="margin-left:auto"><i></i>TEORİK</span></div>
-    <div class="tw"><table><thead><tr><th class="l">SÖZLEŞME</th><th class="l">VADE</th><th>SPOT</th><th>TEORİK VADELİ</th><th>PRİM</th></tr></thead><tbody>${viop}</tbody></table></div>
+    <div class="tw"><table><thead><tr><th class="l">SÖZLEŞME</th><th class="l">VADE</th><th>SPOT</th><th><span class="wide">TEORİK </span>VADELİ</th><th>PRİM</th></tr></thead><tbody>${viop}</tbody></table></div>
     <div class="pb mini" style="padding-top:8px">Gerçek VİOP fiyatı arz-talep ve faiz beklentisiyle bu değerden sapabilir. Fark büyükse (ör. endeks vadelide prim yerine iskonto) piyasa düşüş fiyatlıyor demektir.</div></div>
   <div class="panel"><div class="ph">DÜNYA VADELİLERİ <span class="sub">CME / NYMEX / COMEX · 1 aylık grafik · gün/hafta değişimi · baz: vadeli / spot − 1</span><span class="tag live" style="margin-left:auto"><i></i>CANLI</span></div><div class="pb">${cards}</div></div>
   <div class="grid">

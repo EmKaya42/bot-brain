@@ -282,7 +282,7 @@ let animNext = true, wAll = false, wIdx;
 function summary(m) {
   const ret = m.equity / m.start - 1, idx = m.idxRet || 0, diff = ret - idx, ps = [...m.positions].sort((a, b) => b.pnlPct - a.pnlPct);
   const iname = m.short === 'BIST' ? 'BIST 100' : 'S&P 500', c = v => `<b class="${cls(v)}">${pct(v, 2)}</b>`;
-  $('summary').innerHTML = `<h3>KISA ÖZET · ${esc(m.name.toUpperCase())}</h3>
+  $('summary').innerHTML = `<h3>KISA ÖZET · ${esc(m.name.toLocaleUpperCase('tr'))}</h3>
     Sanal <b>${money(m.start, m, 0)}</b> ile başlayan hesap şu an <b>${money(m.equity, m)}</b> (${c(ret)}).
     Aynı parayla ${iname} alınsaydı ${c(idx)} olurdu: endeksin <b class="${cls(diff)}">${pct(Math.abs(diff), 2).replace('+', '')} ${diff >= 0 ? 'önünde' : 'gerisinde'}</b>.
     ${ps.length ? `Elde <b>${ps.length}</b> hisse var; en iyisi <b>${esc(ps[0].b)}</b> ${c(ps[0].pnlPct)}${ps.length > 1 ? `, en zayıfı <b>${esc(ps.at(-1).b)}</b> ${c(ps.at(-1).pnlPct)}` : ''}.` : 'Şu an elde hisse yok.'}
