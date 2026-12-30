@@ -5,6 +5,8 @@ POST {"state": {...} | null}  → runs Exit → Scout → Check/Tape → Brain �
      half minute while somebody has the page open (api/pumpbot.js).
 GET  ?dry=1                   → one tick on a fresh state (nothing kept).
 GET  ?probe=1                 → which data sources answer from this server (pump.fun, GeckoTerminal, Solana RPC, Jupiter).
+     ?probe=lists             → what Jupiter's token lists hold (could they take the place of GeckoTerminal's, which answers few calls a minute?).
+     ?probe=gt                → how many trade lists GeckoTerminal gives in a row, and what it says when it refuses.
 """
 import gzip
 import json
@@ -106,6 +108,59 @@ def probe():
     return out
 
 
+JUP_LISTS = ('recent', 'toptraded/5m?limit=100', 'toptrending/5m?limit=100')
+
+
+def probe_lists():
+    from pumpbot.net import get_json
+    from pumpbot.sources import JUP, _num, _ts
+    out, sol = {}, LiveSource(time.time() + 10).sol_usd() or 60
+    for name in JUP_LISTS:
+        t0 = time.time()
+        try:
+            rows = get_json(f'{JUP}/tokens/v2/{name}')
+            pump = [(r, (time.time() - _ts((r.get('firstPool') or {}).get('createdAt') or 0)) / 60, (_num(r.get('mcap'), 0)) / sol)
+                    for r in rows if r.get('launchpad') == 'pump.fun' or str(r.get('id')).endswith('pump')]
+            fit = [x for x in pump if C.SCOUT_MIN_AGE_S <= x[1] * 60 <= C.SCOUT_MAX_AGE_S and C.SCOUT_MIN_MCAP_SOL <= x[2] <= C.SCOUT_MAX_MCAP_SOL]
+            out[name] = {'n': len(rows), 'pump': len(pump), 'minutes': sorted(round(x[1], 1) for x in pump), 'fit': len(fit),
+                         'busy': sum(1 for x in fit if ((x[0].get('stats5m') or {}).get('numBuys') or 0) >= C.TAPE_MIN_BUYS), 'example': (fit or pump or [(rows[:1],)])[0][0]}
+        except Exception as e:  # noqa: BLE001
+            out[name] = f'{type(e).__name__}: {e}'[:200]
+        if isinstance(out[name], dict):
+            out[name]['ms'] = round((time.time() - t0) * 1000)
+    return out
+
+
+def probe_gt():
+    import urllib.error
+    import urllib.request
+    from pumpbot.sources import GT
+
+    def ask(url):
+        req = urllib.request.Request(url, headers={'User-Agent': 'Mozilla/5.0 (paper-bot)', 'Accept': 'application/json'})
+        try:
+            with urllib.request.urlopen(req, timeout=6) as r:
+                return r.status, r.headers, r.read()
+        except urllib.error.HTTPError as e:
+            return e.code, e.headers, e.read()
+        except Exception as e:  # noqa: BLE001
+            return type(e).__name__, {}, b''
+    t0, out = time.time(), []
+
+    def step(url):
+        code, heads, body = ask(url)
+        out.append([round(time.time() - t0, 1), code, {k: v for k, v in heads.items() if any(x in k.lower() for x in ('limit', 'retry', 'cache', 'age'))}, len(body), url[len(GT):][:80]])
+        return code, body
+    code, body = step(f'{GT}/networks/solana/dexes/pump-fun/pools?page=1&sort=h24_tx_count_desc&include=base_token,dex')
+    pools = [p['attributes']['address'] for p in json.loads(body)['data']] if code == 200 else []
+    refused = 0
+    for p in pools[:14]:
+        refused += step(f'{GT}/networks/solana/pools/{p}/trades')[0] != 200
+        if refused >= 2:
+            break
+    return out
+
+
 def unpack(raw: bytes) -> bytes:
     """the body as it is, or unzipped when it begins like a gzip file (never more than MAX_BODY: a small file can hold a huge one)"""
     if raw[:2] != b'\x1f\x8b':
@@ -132,7 +187,7 @@ class handler(BaseHTTPRequestHandler):
     def do_GET(self):
         q = parse_qs(urlparse(self.path).query)
         if q.get('probe'):
-            return self._send(200, probe())
+            return self._send(200, {'lists': probe_lists, 'gt': probe_gt}.get(q['probe'][0], probe)())
         if q.get('dry'):   # one tick on a fresh paper state, nothing kept: shows what the bot sees right now
             t0 = time.time()
             src = LiveSource(t0 + C.TICK_BUDGET_S)

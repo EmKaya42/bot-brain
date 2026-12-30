@@ -104,7 +104,6 @@ function main(s, now, { ok, note, look }) {
   // decisions
   const b = id => books.get(id);
   for (const [id, k] of Object.entries(LOOK)) if (b(id)?.trades >= k) look(`laboratuvar ${id}: ${b(id).trades} işlem, kontrole göre ${b(id).vsCtrl}%, düşüş %${b(id).maxDD}`);
-  if (b('lev')?.maxDD > 25) look(`lev: düşüş %${b('lev').maxDD}, kademeleri küçült`);
   if (b('lev30')?.maxDD > 50) look(`lev30: düşüş %${b('lev30').maxDD}, 30x yerine 20x`);
   const calm = Math.round((s.lastTick - Math.max(0, ...s.positions.map(p => p.openedAt), ...s.closed.map(c => c.openedAt))) / HOUR);
   if (calm >= 48) note(`${calm} saattir yeni sinyal işlemi yok`);

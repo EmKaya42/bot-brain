@@ -367,6 +367,7 @@ Kullanıcı istedi: emin olunan sinyallerde kaldıracı yükselt, güzel kâr ge
   Defter zirvesinden %15 düşerse düşüş %8'in altına inene kadar bütün işlemler ×1 risk ve 3x ile açılır.
 - **Takip:** x2, x3 ve lev defterlerinin en büyük düşüşü izlenir. lev ≥30 işlemde ctrl ve x2'yi geçmeden ana bota alınmaz.
   En büyük düşüşü %25'i aşarsa kademeler küçültülür.
+- **30 Ara 21:04 UTC, %25 sınırı geçildi** (düşüş %25,1; 115 işlem, defter 891,25 $, ctrl 898,30 $). Kademelerin normal boyun üstündeki payı yarıya indi: çok emin ×3 → ×2 (en fazla 4x), emin ×2 → ×1,5 (3,5x), diğer ×1 (3x) aynı. Yalnız yeni açılan işlemler için. Koruma şu an açık olduğundan (düşüş %15'in üstünde) hepsi zaten ×1 açılıyor; yeni boylar düşüş %8'in altına inince görünür. Ana bota alınmıyor: 115 işlemde ctrl'yi geçmedi, geçmiş testte de "en emin" grup en kötüsüydü (Araştırma 6). Defter kullanıcının isteği olduğu için bilgi amacıyla sürüyor, ayrı bir sınırı kalmadı.
 - **Sahte veri testi:** kademeler doğru büyüklükte açıldı (30$/20$/10$ risk). 4/4 + akış 3 ama balina ters
   olan işlem "emin"e düştü. +2R'de tamamı kapandı (+1.47R, ücretler dahil). Düşüş koruması ve 8x tavanı çalıştı.
 
@@ -2382,3 +2383,6 @@ Ana bot zaten 7/24 çalışıyordu. Yalnız sayfası açıkken çalışan tek bo
 - Vercel'in depolama kütüphanesi (`@vercel/blob` 3.0.1), anahtar verilmiş olsa bile önce makinede bir giriş bilgisi arıyor. `.vercel` klasörü varsa (kurulum makinesinde var, burada yok) her istekte gerçek dosyalara bakıyor, bulursa `vercel` programını da çağırıyor. Bu gerçek zaman alıyor; uydurma saat o arada kontrolün 150 saniyelik süresine atlıyordu. Buradaki bir kopyaya aynı klasörü koyunca aynı üç hata aynı sayılarla çıktı.
 - Düzeltme, üç kat: testler kütüphaneye uydurma bir giriş bilgisi verir, o da hiç aramaz (`depolama.mjs`); uydurma saat gerçek bir iş sürerken durur (`piyasa.mjs`, cevap beklerken `clock.hold()`); testler Node ve Python'dan başka program başlatamaz (`agsiz.mjs`). Taklit kurulum makinesinde düzeltmesiz kırmızı, düzeltmeyle yeşil görüldü; iki yeni durum bunu her yayında dener.
 - Kırmızı kalan bir durum artık kendi günlüğünü de yazar; ilk seferinde yalnız "null" yazıyordu, sebep görünmüyordu.
+
+**Canlıda (978c0d5, 21:45 UTC'den beri).** İlk bakış 21:45:50'de; 21:49'daki kontrol, sayfa kapalıyken kendiliğinden iki kez baktı. `saglik.mjs`: sorun yok. Ölçülen harcama: kontrol 48 saniye (pump'ın payı ~21), ayda ~82 GB-saat; bakış başına 40 ms işlemci, 0,0001 GB-saat.
+- **Darboğaz GeckoTerminal.** Art arda 6 cevap veriyor, sonra "çok sordun" (429); 29, 60 ve 111 saniye sonra yine 429, 94 saniye hiç sormayınca 5 cevap. Bir bakış 3 liste + coin başına 1 işlem listesi istiyor: ilk bakışta 1–3 coin değerlendiriliyor, 20 saniye sonraki ikinci bakış yeni coinler için çoğunlukla boş dönüyor. Bot kör değil ama az coine bakıyor. Listeleri başka kaynaktan (Jupiter) almak bütün hakkı işlem listelerine bırakır; önce sunucudan ölçülüyor: `?probe=lists`, `?probe=gt`.

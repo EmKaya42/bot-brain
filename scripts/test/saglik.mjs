@@ -102,7 +102,7 @@ const cases = {
     const lab = (id, o) => st(s => { Object.assign(s.lab.books.find(b => b.id === id), o); });
     each([FULL], [
       ['dc60 30', lab('dc60', { trades: 30 }), { looks: /laboratuvar dc60: 30 işlem/ }], ['dc60 29', lab('dc60', { trades: 29 }), null], ['kararı verilmiş defterler', st(s => { s.stats.trades = 500; for (const b of s.lab.books) if (b.id !== 'dc60') b.trades = 300; }), null],
-      ['lev 25,1', lab('lev', { maxDD: 25.1 }), { looks: /lev: düşüş %25.1/ }], ['lev 25', lab('lev', { maxDD: 25 }), null], ['lev30 50', lab('lev30', { maxDD: 50 }), null], ['lev30 50,1', lab('lev30', { maxDD: 50.1 }), { looks: /lev30: .*20x/ }],
+      ['lev, kararı verildi', lab('lev', { maxDD: 45 }), null], ['lev30 50', lab('lev30', { maxDD: 50 }), null], ['lev30 50,1', lab('lev30', { maxDD: 50.1 }), { looks: /lev30: .*20x/ }],
       ['iki gündür işlem yok', st(s => { for (const p of [...s.positions, ...s.closed]) p.openedAt = Math.min(p.openedAt, s.lastTick - 48 * HOUR); }), { notes: /48 saattir yeni/ }], ['47 saattir işlem yok', st(s => { for (const p of [...s.positions, ...s.closed]) p.openedAt = Math.min(p.openedAt, s.lastTick - 47 * HOUR); }), null],
     ]);
     const looks = t => examine([], {}, t).looks; assert.deepEqual(looks(Date.UTC(2027, 0, 21, 11)), []); assert.match(looks(Date.UTC(2027, 0, 21, 12))[0], /TCMB/); assert.equal(looks(Date.UTC(2027, 1, 19, 23)).length, 1); assert.match(looks(Date.UTC(2027, 1, 20))[1], /ilk 55 günü/); assert.equal(looks(Date.UTC(2027, 5, 1)).length, 3);
