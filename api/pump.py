@@ -16,7 +16,7 @@ sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), '..'
 
 from pumpbot import config as C                     # noqa: E402
 from pumpbot.pipeline import tick, new_state         # noqa: E402
-from pumpbot.sources import LiveSource, SOL_MINT     # noqa: E402
+from pumpbot.sources import LiveSource, SOL_MINT, candles_from_trades     # noqa: E402
 
 MAX_BODY = 400_000
 
@@ -86,6 +86,19 @@ def probe():
         timed('creator_coins', lambda: (lambda h: None if h is None else len(h))(src.creator_coins(c.get('creator'))))
         timed('top_holders', lambda: (lambda h: None if h is None else h[:3])(src.top_holders(c['mint'])))
         timed('quote', lambda: src.quote(SOL_MINT, c['mint'], 10_000_000))
+    # GeckoTerminal's 1-minute history next to the candles made from the trade list, for a young and an older coin
+    now = time.time()
+    for name, lo, hi in (('minutes_new', 150, 900), ('minutes_old', 1500, 3600)):
+        x = max((x for x in coins if x.get('pool') and x.get('created') and lo < now - x['created'] < hi), key=lambda x: x.get('mcap_usd') or 0, default=None)
+        if x:
+            def both(x=x):
+                a, b = src.minutes(x, now - 3000, now), candles_from_trades(src.trades(x), src.sol_usd() or 150)
+                t = {k['t']: k for k in b}
+                return {'mint': x['mint'], 'age': round(now - x['created']), 'answer': a is not None, 'n': len(a or []), 'n_trades': len(b),
+                        'lag': round(now - a[-1]['t']) if a else None, 'first': a[0] if a else None, 'last': a[-1] if a else None,
+                        'same_minutes': [[k['t'], *(round(k[f] / t[k['t']][f], 3) for f in 'ohlc'), round(k['v']), round(t[k['t']]['v'])] for k in (a or []) if k['t'] in t][-6:],
+                        'minutes': [round((k['t'] - x['created']) / 60) for k in (a or [])]}
+            timed(name, both)
     out['used'], out['errors'] = src.used, src.errors[:20]
     return out
 

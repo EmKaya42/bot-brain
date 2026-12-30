@@ -80,6 +80,7 @@ class Source:
     def coin(self, mint: str) -> dict | None: return None
     def trades(self, coin: dict) -> list: return []
     def candles(self, coin: dict, sol_usd: float) -> list: return []
+    def minutes(self, coin: dict, start: float, end: float) -> list | None: return None
     def creator_coins(self, creator: str) -> list | None: return None
     def top_holders(self, mint: str) -> list | None: return None
     def quote(self, in_mint: str, out_mint: str, amount_raw: int) -> dict | None: return None
@@ -283,6 +284,20 @@ class LiveSource(Source):
             return sorted(to_usd(ks, coin, sol_usd), key=lambda k: k['t'])
         # no candle service: build the 1-minute K-line from the trade list (same trades the Tape reads; cached)
         return candles_from_trades(self.trades(coin), sol_usd)
+
+    def minutes(self, coin, start, end):
+        """The finished 1-minute candles (USD per token) from start to end out of GeckoTerminal's history, oldest first. Minutes without a trade
+        are missing. None = no answer (that is not the same as "nothing happened")."""
+        pool = coin.get('pool') or self._gt_pool(coin['mint'])
+        if not pool:
+            return None
+        n = min(1000, max(2, int((end - start) // 60) + 2))
+        r = self._get('geckoterminal', f'{GT}/networks/solana/pools/{pool}/ohlcv/minute?aggregate=1&limit={n}&before_timestamp={int(end)}&currency=usd&token=base', ttl=20)
+        rows = (((r or {}).get('data') or {}).get('attributes') or {}).get('ohlcv_list')
+        if not isinstance(rows, list):
+            return None
+        ks = [{'t': int(k[0]), 'o': _num(k[1]), 'h': _num(k[2]), 'l': _num(k[3]), 'c': _num(k[4]), 'v': _num(k[5], 0)} for k in rows if len(k) > 5]
+        return sorted((k for k in ks if k['o'] and k['h'] and k['l'] and k['c'] and start - 60 < k['t'] <= end - 60), key=lambda k: k['t'])
 
     # --- Check data
     def creator_coins(self, creator):
