@@ -2176,3 +2176,65 @@ Düzeltilmiş denemeyle 96 tohum (1001–1096): 83 temiz, 13'ünde yeterince ola
 **Sağlama:** düzeltmeler çıkarılınca testler kırmızı; bilerek konan 26 hatanın 26'sı yakalandı; canlı kaydın kopyası ve gerçek fiyatlarla iki prova (biri sepetin günlük ayarıyla) hatasız.
 **Kalıcı araç:** `node scripts/uzun.mjs <ilk tohum> <kaç tohum> [gün]`; 20 tohum = 60 deneme ~4 dakika; opsiyon `TEST=defter`, hisse `TEST=hisse` (24 tohum ~2 dakika). Kullanılan tohumlar 1–9, 501–520, 601–632, 701–704, 801–833, 901–903, 1001–1024, hissede 1001–1096; sıradaki 1101.
 **Canlıda:** yayın 26 Ara 09:40 UTC; yeni kodla ilk kontrol 09:49'da hatasız geçti, sağlık kontrolü "sorun yok", hesap 967,10 $.
+
+## Araştırma 105–107: 1 dakikalık alım satım verisi sepete yeni bilgi katar mı? (şartlar 26 Ara 10:30, sonuç 10:41 UTC) → üçü de KALDI, sepet aynı
+**Neden:** Sepet hep günlük ve 4 saatlik toplamlara baktı, dakikaların içi hiç kullanılmamıştı. Üç fikir de yayımlanmış makalelerden: çeyrek saat başlarında algoritmalar işlem yapıyor ve o anın alıcı ağırlığı sonraki saatleri bildiriyor (105; Kim & Hansen 2026, https://arxiv.org/pdf/2607.09426) · yukarı oynaklığı fazla olan hisse sonraki hafta düşüyor (106; Bollerslev–Li–Zhao 2020) · günün ayrı parçalarında kazanılan getiri ayrı müşterileri gösteriyor ve sürüyor (107; Lou–Polk–Skouras 2019).
+**Veri** (`scripts/r105/`): Binance vadelinin 1 dakikalık mumları, 2020 – Kas 2026, her ayın en çok işlem gören 100 coini (listeden kalkanlar dahil), 10.800 aylık dosya, 320.507 coin-gün. Şubat ve Nisan 2022'nin eksik beş günü günlük dosyalardan. Dakikaların toplamı 4 saatlik arşivle aynı (fark ortanca milyarda iki; %0,5'ten çok ayrılan 230 coin-gün, 225'i üç günde, en çok %6). Dakikalardan kurulan alıcı yarısı eskisiyle birebir.
+
+| alıcı ağırlığı nereden (1 Tem 2020 – 30 Kas 2026, masraf ve fonlamayla) | tek başına Sharpe | sepette, eşit oynaklıkta fark |
+|---|---|---|
+| bütün gün (canlı) | 1,64 | taban (bütün sepet 2,08) |
+| yalnız çeyrek saatlerin ilk dakikası (105) | 0,60 | −0,38 (t −2,4) |
+| çeyrek saatlerin ilk 5 dakikası | 1,08 | −0,27 (t −2,9) |
+| kalan 14 dakika | 1,63 | 0,00 |
+| 106: iyi / kötü oynaklık | −0,71 (t −1,8), 2023'ten beri −0,32 | – |
+| 107: çeyrek saat başının getirisi | 0,00 | – |
+
+- **105 ters çıktı:** bilgi çeyrek saat başlarında değil, bütün güne yayılmış; o dakikalarda gürültü var. 27 komşunun 2'si iyi. Canlının ölçüsü (bütün gün) zaten en iyisi. Güç: iki sepetin ilişkisi 0,909, t 3 için +0,51 gerekirdi.
+- 106'nın 12 komşusunun 12'si ekside, 107'ninkilerin hiçbiri sınıra (0,6) yaklaşmadı. Tahminlerim −0,10…+0,15 · −0,3…+0,5 · 0…+0,8; geçme olasılığı %7, %4, %4.
+- **Getiriye bakmadan bırakılan fikir:** ağırlıklar birlikte oynayan coinleri de bilsin (Ledoit–Wolf–Zhao 2019). Oynaklık × 0,90, korunan sinyal × 0,96, devir × 1,14: en iyi ihtimalle 55 günde +0,2 puan, getiriyle kanıtlanamaz.
+- Süreç: bilerek etki konan denemenin "0 bp" hali gerçek sonucun kendisi; ana sayıyı güç satırını yazmadan görmüş oldum. Şartlar önceden yazılıydı, karar değişmedi.
+
+## Araştırma 108: hiç açılmamış iki yılda (2018–2019) bot ne yapardı, para sepete kaysın mı? (şartlar 26 Ara 10:44, sonuç 10:55 UTC) → bot o yıllarda da kazandırıyor; pay değişikliği KALDI
+**Neden:** 102, sinyal payını biraz daha küçültmenin eldeki yıllarda hep iyi göründüğünü bulmuştu (t 2,1–2,7) ama bütün günler görülmüştü. 2018–2019 hiç açılmamıştı: vadeli işlem yoktu, spot fiyatlar var.
+**Veri** (`scripts/r108/`): Binance spot 5 dakikalık mumlar, Ara 2017 – Ara 2020, 695 çift, listeden kalkanlar dahil. Coin başına tek dolar serisi: BTC ve ETH çiftleri o andaki BTC/ETH fiyatıyla çarpıldı, ayın çifti bir önceki aya göre seçildi (270 coin). Alıcı verisi ve fonlama yok: sepetin yalnız fiyat yarısı, sinyaller akışsız.
+**Önce sağlama (2018–2019'a bakmadan):** iki verinin de olduğu Temmuz–Aralık 2020'de sepetin günlük sonucu 0,82 ilişkili çıktı, yazdığım sınır 0,85'ti. Nedeni listeler (vadelide o aylarda 25–76 uygun coin vardı): geçmişi yeten aynı coinlerle 0,994. Sinyaller Ekim–Kasım 2020'de aynı 60 coinle +%8,3 ↔ +%8,3.
+
+| 1 Mar 2018 – 31 Ara 2019, 671 gün | 55 günde | Sharpe | en büyük düşüş | en kötü 55 gün | 2018 · 2019 (puan) |
+|---|---|---|---|---|---|
+| sinyaller 0,45 | +2,8 | 1,31 | 16,0 | −9,7 | +36,6 · −2,9 |
+| sepetin fiyat yarısı 0,65 | +2,7 | 1,33 | 13,6 | −6,4 | +21,8 · +10,7 |
+| **bugünkü bot (0,45 + 0,65)** | **+5,4** | **1,81 ± 0,74** | 14,8 | −14,8 | +58,6 · +7,8 |
+| aday (0,25 + 0,85) | +5,0 | 1,71 | 15,9 | −13,0 | +49,0 · +12,4 |
+
+- **Payların kararı:** eşit oynaklıkta aday − bugünkü: yeni günlerde −0,29 puan (t −0,35), bilinen günlerde +1,01, hepsinde (3.106 gün) +0,74, t 2,21; şart 3'tü. Altı şarttan dördü kaldı. Komşular da yeni günlerde ekside. Soru 2027'nin yeni günlerine kadar kapandı.
+- **Beklenti için iyi haber:** botun kuralları bu yıllara bakılmadan seçildi, orada da kazandırdı. Bilinen Sharpe 1,45, "seçilmiş" payı düşülünce 1,09; bu iki yılla birlikte 1,31 ± 0,41. "İki ayda +%3–4" doğru duruyor. Kötü tarafı: en kötü iki ay −%15 (14 May – 7 Tem 2019, BTC +%46); bilinen yıllarda −%12'ydi.
+- 55 günlük pencerelerin %79'u artıda, kötü %5'i −%6,4. İki aylık parçalarda bot BTC düşerken kazanıyor (−%31: +18,6 · −%42: +14,7), hızlı yükselişte kaybediyor (Mayıs–Haziran 2019, BTC +%104: sinyaller −9,1, sepet +4,2).
+- Sinyallerle sepetin ilişkisi +0,07 ve burada ikisi aynı kadar kazandırdı: sinyal tarafını kapatmamak için bir neden daha (102'de sıfırdan ayırt edilemiyordu).
+- **Rastgele girişler (bilgi):** bot +7,3; aynı anda ilk 60'tan rastgele coin +9,1 (8 tohum da daha iyi, fark t −1,5); aynı coin başka saatte −2,9 (t 2,8); ikisi de rastgele −1,7 (t 3,1). O yıllarda kazandıran *zamanlama*, coin seçimi değil; 2020–2026'da ikisi de (80, 83).
+- **LONG da açılsaydı (bilgi):** 11 dönemin 11'inde daha kötü, ortalama +7,3 yerine −9,5 (t −6,3). 8.104 LONG işlemi −854R, %45'i kazanan. LONG kapalı kalır.
+- Yeni varyantlar: `s20gsu60C/Z/B<n>` (rastgele giriş, canlının listesinden), `s20gsu60ls` (LONG da açık). Tahminlerim: sepet 0,9 (1,33), sinyaller 0,8 (1,31), fark −0,2…+0,8 (−0,29), geçme %20.
+
+## Araştırma 109–110: çok yüksek fonlama ödemelerinden kazanmak (şartlar 26 Ara 11:08 ve 11:11, sonuçlar 11:11 ve 11:13 UTC) → ikisi de KALDI
+**Fikir:** vadelide alıcıyla satıcı birbirine 1, 4 ya da 8 saatte bir ödeme yapıyor. 2025–26'da bazı coinlerde ödeme çok büyük: en çok işlem gören 100 coinde %0,3'ü geçen 9.065 ödeme, çoğunda SHORT'lar LONG'lara ödüyor. 109: ödemeden 10 dakika önce alan tarafa geç, 5 dakika sonra çık. 110: ödeme gelmeden çık, yalnız kalabalığın fiyatı itmesinden kazan (40 dakika önce gir, 10 dakika önce çık).
+**Veri** (`scripts/r109/`): Binance'in 2.929.995 gerçek ödemesi (2020 – Kas 2026) ve büyük olanların çevresindeki 146'şar dakikalık fiyat; hisse, altın, petrol kontratları dışarıda; masraf gidiş–dönüş %0,16.
+
+| | olay | brüt | net | |
+|---|---|---|---|---|
+| 109: ödemeyi topla | 12.796 | ödeme +67,5 bp, fiyat −77,5 bp | **−26,0 bp** (t −8,3) | iki yarı ve bütün komşular ekside |
+| 110: önceki ödemesi büyük olan coin | 13.454 | +3,1 bp | **−12,9 bp** (t −2,8) | iki yarı ve bütün komşular ekside |
+| 110, hiç bakılmamış coinler (101–200. sıra) | 2.265 | +6,0 bp | −10,0 bp (t −1,5) | |
+
+- Piyasa ödemeyi aynı dakikada, neredeyse kuruşu kuruşuna geri alıyor (o dakikada −71,7 bp): hissedeki temettü gibi. Toplanacak bedava para yok.
+- **Kendi tuzağım:** 109'da fiyat ödemeden önce +35 bp yükseliyordu ve kural gibi görünüyordu. Ama olayları ödeme anında kesinleşen oranla seçmiştim; o oran son saatin fiyatına da bağlı, yani seçim geleceği görüyor. Önceden bilinen oranla (110) yükseliş +3 bp'ye indi.
+- Uydurma veride ilk deneme bir birim hatasını gösterdi (bp iki kez çarpılmıştı), gerçek veriden önce düzeldi.
+- Ödemeden sonraki saatte fiyat aynı yöne biraz daha kayıyor (~29 bp, masraftan sonra ~13). Aynı yoldan üçüncü bir kural çıkarmıyorum: çok pencereden seçilmiş olur. Tahminlerim: 109 net −11 bp, 110 net −11…+4 bp; geçme %10 ve %12.
+
+## Canlı, 26–30 Ara: yeni paylarla ilk dört gece, geniş listenin kararı
+- **Hesap 26 Ara 03:34'te 963,83 $ → 30 Ara 02:49'da 980,13 $** (+%1,7), kazancın hepsi sepetten. 23 Ara 14:40'taki kural değişikliğinden beri +19,4 $.
+- **Sepet dört geceyi yeni büyüklüğüyle (sermayenin en fazla %32,5'i + %32,5'i) sorunsuz kurdu**, öz denetim sustu. 00:04'ten 00:04'e: 26 Ara +3,68 $ (o gün hâlâ eski büyüklük), 27 Ara +5,67, 28 Ara +11,09, 29 Ara −3,50. Devir ilk gece %17 (büyüme), sonra %10.
+- **Limit emirler (103):** dört gecede 134 emrin 116'sı bekleyen fiyattan doldu (%87; geçmişte %89), dördü de artıda, toplam +0,16 $; okunamayan emir yok. Gecede hesabın +%0,004'ü, beklenen +%0,003.
+- **Sinyal işlemleri:** 26 Ara 00:55'ten beri 16 kapandı, 7'si kârlı, −2,75R = −3,98 $; tek işlemde en büyük kayıp 1,20 $. Koruma hiç çalışmadı.
+- **Karar, `genis` (60 coin sınırı olmadan aynı kurallar):** aynı sürede 58 işlem, −%0,32; ana botun sinyal tarafı ~−%0,2. İkisi de sıfırın yanında. 58 işlemde şans ±7R eder, 2.160 günlük ölçümü (99) çeviremez: **60 coinlik liste kalıyor.** Defter bilgi için sürüyor, `saglik.mjs` artık karar istemiyor.
+- 29 Ara 21:40 hisse kontrolünde 47 BIST hissesinin 6'sının fiyatı gelmedi; altısı da 5,5 saat sonra botun kendi okuyucusuna cevap verdi: geçici bir Yahoo aksaması. Kod aynı kontrolde ikinci kez soruyor, seçim gününde eksik varsa seçimi erteliyor; değişiklik yok.
+- Çalışma bilgisayarı 26 Ara 11:16'dan 30 Ara 03:03'e kadar uyudu. Bot etkilenmedi (Vercel'de çalışıyor), ama 105–110'un sonuçları dört gün yayımlanmadan bekledi. Artık sonuç çıkar çıkmaz yazılıp gönderilecek.

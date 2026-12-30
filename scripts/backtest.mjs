@@ -566,7 +566,7 @@ function run(S, { from, to }) {
     if (X) {
       const free = r => !open.some(p => p.coin === r.coin) && (cooldown[r.coin] || 0) <= T && r.longs < (S.flipMin || C.MIN_AGREE);   // a coin whose charts say LONG would be closed at the next check
       for (const c0 of X.at.get(T) || []) {
-        const pool = open.length < maxNow ? rows.filter(r => free(r) && (S.rnd.mode !== 'Z' || r.coin === c0)) : [], r = pool[Math.floor(X.rng() * pool.length)];
+        const pool = open.length < maxNow ? rows.filter(r => free(r) && (S.rnd.mode === 'Z' ? r.coin === c0 : !S.vol || volOk(r.coin, T, S.vol))) : [], r = pool[Math.floor(X.rng() * pool.length)];
         const plan = r && planTrade('SHORT', r.price, slice(r.coin, '15m', T), slice(r.coin, '1H', T), { ...S, trendFilter: false, roomR: 0, fundMax: undefined, fundRel: undefined, blockHours: undefined }, { now: T });
         if (!plan?.ok || !(plan.stopDist > 0)) { xSkip++; continue; }
         const p = newPosition({ coin: r.coin, dir: 'SHORT', price: r.price, stopDist: plan.stopDist, equity, risk: riskNow() * (pauseUntil > T && S.gb?.risk ? S.gb.risk : 1), now: T, S });
@@ -974,6 +974,8 @@ function run(S, { from, to }) {
     const g = V[`${pre}s20gs`], x80 = { n15: small(15, 0.00333), n30: small(30, 0.00167), g25: { gb: { ...g.gb, pct: 0.025 } }, g35: { gb: { ...g.gb, pct: 0.035 } }, cap3: { stopCap: 0.03 }, cap5: { stopCap: 0.05 }, b15: { coolMin: 15 }, b60: { coolMin: 60 }, m48: { mom: { bars: 48, min: 0 } }, m72: { mom: { bars: 72, min: 0 } }, eq0: { eqFilter: undefined }, thr: { thr: 3e-4 } };
     for (const k in x80) V[`${pre}s20gs${k}`] = { ...g, ...x80[k] };
     for (const m of ['C', 'Z', 'B']) for (let i = 1; i <= 20; i++) V[`${pre}s20gs${m}${i}`] = { ...V[`${pre}s20gs`], rnd: { mode: m, seed: i, key: `${pre}s20gs` } };   // Research 68
+    for (const m of ['C', 'Z', 'B']) for (let i = 1; i <= 20; i++) V[`${pre}s20gsu60${m}${i}`] = { ...V[`${pre}s20gsu60`], rnd: { mode: m, seed: i, key: `${pre}s20gsu60` } };   // Research 108: … with the live list (C, B: a random coin of the 60)
+    V[`${pre}s20gsu60ls`] = { ...V[`${pre}s20gsu60`], noLong: false };   // … and with the LONG side, as the lab book w20 but with the live list
     V[`${pre}s20cw`] = { ...s20, ls: { w: [0.5, 1, 1.5] }, tk: { h: 4, w: [1.6, 1.2, 0.5], x: 0.94 } };
     V[`${pre}s20cwl`] = { ...s20, ls: { w: [0.7, 1, 1.3] }, tk: { h: 4, w: [1.3, 1.1, 0.75] } };
     V[`${pre}s20cw12`] = { ...s20, ls: { w: [0.5, 1, 1.5] }, tk: { h: 12, w: [1.6, 1.2, 0.5], x: 0.94 } };

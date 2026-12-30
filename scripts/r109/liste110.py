@@ -1,0 +1,7 @@
+# Research 110: payments whose PREVIOUS payment of the same coin was large (known without looking ahead) -> olay110.npz (t, c, fp = previous rate, f = this rate, h = hours since the previous one, rank, vol)
+import os,numpy as np
+S=os.environ['SCRATCH'].rstrip('/')+'/'; D=S+'r109/'; z=np.load(D+'odeme.npz'); nm=[str(x) for x in z['names']]; t=z['t']; c=z['c'].astype(int); f=z['f']; o=np.lexsort((t,c)); t=t[o]; c=c[o]; f=f[o]; rk=z['rank'][o]; vol=z['vol'][o]
+same=np.r_[False,c[1:]==c[:-1]]; fp=np.r_[np.nan,f[:-1]]; gap=np.r_[0,np.diff(t)]/3.6e6; dup=same&(gap<.5); print('ayni saate iki kayit',int(dup.sum()))
+bad=set(open(S+'r97/hisse.txt').read().replace(',',' ').split()); nb=~np.isin(c,[i for i,n in enumerate(nm) if n in bad]); k=same&~dup&(gap<8.5)&(np.abs(fp)>=.002)&(rk<200)&nb; print('olay',int(k.sum()),'· ilk 100',int((k&(rk<100)).sum()),'· 101-200',int((k&(rk>=100)).sum()),'· |onceki| ≥ %0,3: ilk 100',int((k&(rk<100)&(np.abs(fp)>=.003)).sum()),', 101-200',int((k&(rk>=100)&(np.abs(fp)>=.003)).sum()))
+g=k&(np.abs(fp)>=.003); print('onceki oran ile bu oranin iliskisi %.2f'%np.corrcoef(fp[g],f[g])[0,1],'· ayni isaret %%%.0f'%(100*(np.sign(fp[g])==np.sign(f[g])).mean()),'· bu oran da ≥ %%0,3: %%%.0f'%(100*(np.abs(f[g])>=.003).mean()),'· aralik saat',dict(zip(*np.unique(np.round(gap[g]),return_counts=True))))
+np.savez(D+'olay110.npz',t=t[k],c=c[k].astype(np.int16),fp=fp[k],f=f[k],h=np.round(gap[k]).astype(np.int8),rank=rk[k],vol=vol[k],names=z['names'])
