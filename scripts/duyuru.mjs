@@ -7,7 +7,7 @@ if (!/^\d{4}-\d\d-\d\d$/.test(since)) { console.error('kullanım: node scripts/d
 const get = async u => { const r = await fetch(u, { headers: { 'user-agent': 'Mozilla/5.0' }, signal: AbortSignal.timeout(60e3) }); if (!r.ok) throw new Error(`${u}: ${r.status}`); return r.text(); };
 // the names their logs use for what lib/, api/ and public/ read (paths are rarely written there)
 const OURS = {
-  okx: /instruments|ticker|candle|funding rate|open interest|option (summary|market)|mark price|index price|delivery|exercise|taker|trading (data|statistics)|wss:|websocket|ws\.okx|www\.okx|domain|breaking|rename|rebase|delist|discontinu|decommission|retire|instCategory/i,
+  okx: /instruments|ticker|candle|funding rate|open interest|option (summary|market)|mark price|index price|delivery|exercise|taker|trading (data|statistics)|wss:|websocket|ws\.okx|www\.okx|domain|breaking|rename|rebase|delist|discontinu|decommission|retire|instCategory|trading fee|fee (scheme|rates?\b)/i,
   binance: /kline|aggtrade|data-api|market data only|base endpoint|breaking|decommission|retire|delist/i,
 };
 const plain = h => h.replace(/<(script|style)[^>]*>[^]*?<\/\1>/g, '').replace(/<h([1-3])[^>]*>([^]*?)<\/h\1>/g, (_, n, x) => `\n\n${'#'.repeat(n)} ${x.replace(/<[^>]+>/g, '').trim()}\n`)
