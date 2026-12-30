@@ -144,6 +144,10 @@ const tests = {
   'haberler: aynı başlık bir kez, yeniden eskiye, gelmeyen kaynak ötekileri bozmaz': async () => {
     on(feeds(item('Bitcoin &amp; friends', { t: T0 - HOUR }) + item('Same title'), item('SAME TITLE') + item('Newest', { t: T0 + MIN, desc: '<p>Hello&#39;s <b>x</b></p>' }) + item(''), { status: 500 })); const r = await X.fetchNews();
     assert.deepEqual(r.items.map(a => a.title), ['Newest', 'Same title', 'Bitcoin & friends']); assert.equal(r.items[0].desc, "Hello's x"); assert.equal(r.items[2].t, T0 - HOUR - 30 * 1000 + 30 * 1000); assert.equal(r.items[1].src, 'CoinDesk'); },
+  'haberler: her tür boşluk tek boşluk olur, görünmez işaret gider, emoji bozulmaz': async () => {
+    const odd = [0x2028, 0x2029, 0x200a, 0x202f, 0x3000, 10].map(c => String.fromCharCode(c)), hidden = [0x200b, 0x2060, 0x2066, 0x2069, 0xfeff].map(c => String.fromCharCode(c));
+    on(feeds(item(['Bitcoin', 'rallies', 'as', 'funds', 'flow', 'in', 'again'].map((w, i) => w + (odd[i] || '')).join(''), { t: T0, desc: 'Prices &#8232;rally &#x1F680; and &#X1f680; or &#0;&#x110000;&#xyz; ' + hidden.map(h => h + 'a').join('') }), '', '')); const [a] = (await X.fetchNews()).items;
+    assert.equal(a.title, 'Bitcoin rallies as funds flow in again'); assert.equal(a.desc, 'Prices rally \u{1F680} and \u{1F680} or aaaaa'); },
   'haberler: tarihi okunamayan ya da gelecekten gelen başlık haber sayılmaz': async () => {   // it would stay "fresh" for as long as it stands in the feed
     const bare = (title, date) => `<item><title>${title}</title><link>https://x</link>${date}<description></description></item>`;
     on(feeds(bare('No date', '') + bare('Bad date', '<pubDate>dün akşam</pubDate>') + item('Good', { t: T0 - HOUR }), item('In 59 minutes', { t: T0 + 59 * MIN }) + item('In 61 minutes', { t: T0 + 61 * MIN }) + item('Next year', { t: T0 + 365 * DAY }), ''));

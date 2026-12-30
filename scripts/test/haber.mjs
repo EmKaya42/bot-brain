@@ -235,6 +235,11 @@ await run('haber', {
     assert.equal(s('Exchange hacked', 'token rallies'), -3); assert.equal(s('Exchange hacked', 'investors sued'), -4); assert.equal(s('Token rallies', 'and it soars'), 2.5); assert.equal(s('Market update', 'token soars'), 1);
     assert.equal(s('Exchange hacked, funds stolen, bankrupt', ''), -4); assert.equal(lex('Exchange hacked, funds stolen, bankrupt').s, -9); assert.equal(lex('A strong dollar').s, -0.5);
   },
+  'hangi karakter gelirse gelsin okuyucular durmaz': () => {   // U+2028 in a summary made lex() throw, and with it the whole check (found 30 Dec 2026 among 248,464 old headlines)
+    const L = ['Bitcoin rally pauses as funds flow in', 'Will the surge fade after a crash?', 'Dollar gains; bitcoin slides below $40K: analyst'], marks = [0, 9, 10, 11, 12, 13, 0x85, 0xa0, 0x200b, 0x2028, 0x2029, 0xd800, 0xfeff].map(c => String.fromCharCode(c));
+    for (const t of L) for (const c of marks) for (let i = 0; i <= t.length; i++) { const x = t.slice(0, i) + c + t.slice(i), r = analyzeArticle({ title: x, desc: x }, ['ZEC']); assert.ok(Number.isFinite(r.score) && Number.isFinite(sentiment(x, true).score), JSON.stringify(x)); }
+    assert.equal(lex('Bitcoin rally' + marks[9] + 'pauses').s, lex('Bitcoin rally pauses').s);
+  },
   'kripto: haber hangi coinle ilgili, kriptoyla ilgili mi': () => {
     const who = (title, u = []) => analyzeArticle({ title }, u).coins, U = ['ZEC', 'PEPE', 'ONE', 'NEAR', 'W', 'TAO'];
     assert.deepEqual(who('Solana and Ripple rise, Ether slips'), ['ETH', 'SOL', 'XRP']); assert.deepEqual(who('BITCOIN holds'), ['BTC']); assert.deepEqual(who('Altogether solid linkage of adaptive suites'), []);
