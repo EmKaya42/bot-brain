@@ -328,6 +328,17 @@ await run('haber', {
     f = await S({}); assert.deepEqual([f.revenue, f.netIncome, f.margin, f.revGrowth, f.niGrowth, f.asOf], [null, null, null, null, null, null]); f = await S({ annualTotalRevenue: [null, 0, 30], annualNetIncome: [5] }, [{ meta: { type: ['quarterlyTotalDebt'] } }]); assert.deepEqual([f.revenue, f.revGrowth, f.niGrowth, f.debt], [30, null, null, null]);
     answer = () => 404; await assert.rejects(financials('X'), /HTTP 404/);
   },
+  'grafik: son günün yalnız kapanışı eksikse o günün son fiyatı kapanıştır': async () => {
+    // seen live on 29 Dec 2026 after the close: open, high, low and volume of the day were there for every share of Borsa İstanbul, the close was not. The day was dropped,
+    // and six shares that had moved more than 3% since the day before counted as shares without a price
+    const day = 86400, at = i => T0 / 1000 - (2 - i) * day, bars = () => ({ open: [10, 11, 366.5], high: [11, 12, 397.5], low: [9, 10, 366], close: [10, 11, null], volume: [1, 2, 3] });
+    const S = async (price, time, change = {}) => { answer = () => ({ chart: { result: [{ meta: { gmtoffset: 10800, regularMarketPrice: price, regularMarketTime: time }, timestamp: [0, 1, 2].map(at), indicators: { quote: [{ ...bars(), ...change }] } }] } }); return (await chart('ASELS.IS')).k.map(x => x.c); };
+    assert.deepEqual(await S(397.5, at(2) + 31198), [10, 11, 397.5]); assert.deepEqual(await S(397.7, at(2)), [10, 11, 397.7], 'yuvarlama farkı'); assert.deepEqual(await S(365.8, at(2) + day - 1), [10, 11, 365.8], 'günün son saniyesi');
+    assert.deepEqual(await S(397.5, at(2) - 1), [10, 11], 'fiyat bir önceki günün'); assert.deepEqual(await S(397.5, at(2) + day), [10, 11], 'fiyat bir sonraki günün'); assert.deepEqual(await S(397.5, 0), [10, 11], 'fiyatın saati yok'); assert.deepEqual(await S(undefined, at(2)), [10, 11], 'fiyat yok');
+    assert.deepEqual(await S(398, at(2) + 60), [10, 11], 'fiyat günün en yükseğinin üstünde'); assert.deepEqual(await S(365.5, at(2) + 60), [10, 11], 'fiyat günün en düşüğünün altında'); assert.deepEqual(await S(99, at(2) + 60), [10, 11], 'bölünmeden önceki ölçek');
+    for (const x of ['open', 'high', 'low']) assert.deepEqual(await S(397.5, at(2) + 60, { [x]: [10, 11, null] }), [10, 11], `${x} da yok`);
+    assert.deepEqual(await S(397.5, at(2) + 60, { close: [10, null, 390] }), [10, 390], 'ortadaki gün, son günün kendi kapanışı'); assert.deepEqual(await S(397.5, at(2) + 60, { close: [10, 11, 0] }), [10, 11, 397.5], 'sıfır kapanış');
+  },
   'grafik: bozuk günler atılır, günlük değişim': async () => {
     const day = 86400, t = [1, 2, 3, 4].map(i => T0 / 1000 - (4 - i) * day), q = { open: [10, 0, 11, 12], high: [11, 0, 12, 13], low: [9, 0, 10, 11], close: [10, 0, null, 12.5], volume: [5, 0, 5, null] };
     answer = () => ({ chart: { result: [{ meta: { gmtoffset: 10800, regularMarketPrice: 12.5, regularMarketTime: T0 / 1000, longName: 'A.Ş.', currency: 'TRY' }, timestamp: t, indicators: { quote: [q] }, events: { dividends: { a: { date: t[2], amount: 0.5 }, b: { date: t[1], amount: 0 } }, splits: { a: { date: t[1], numerator: 3, denominator: 2 }, b: { date: t[2], numerator: 1, denominator: 0 } } } }] } });

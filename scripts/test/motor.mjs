@@ -99,7 +99,9 @@ function inspect(st) {
     if (/listeden kalkmış/.test(c.why)) {   // the coin left the exchange: closed after a day at its last price
       const d = c.dir === 'LONG' ? 1 : -1, r = replay(c, c.lastCheck), px = c.exit / (1 - d * C.SLIP), x = pnlOf(c, r, px, false);
       if (c.coin !== gone || clock.now - goneAt < 23.7 * HOUR) bad('coin listedeyken kapatıldı', c.id);
-      if (r.t || !near(x, c.pnl, 0.011) || Math.abs(px / M.price(c.coin, goneAt) - 1) > 0.01) bad('listeden kalkan coin yanlış kapandı', `${c.id} bot ${c.pnl} @ ${px}, olması gereken ${x.toFixed(4)} @ ${M.price(c.coin, goneAt)} ${r.kind || ''}`);
+      // the last price it saw: that of the last check whose record survived (with failing storage up to an hour and a half before the coin left)
+      const P = M.p[c.coin], i = Math.round((c.lastCheck - M.start) / MIN), lo = Math.min(...P.l.slice(i, i + 3)), hi = Math.max(...P.h.slice(i, i + 3)), late = (goneAt - c.lastCheck) / MIN;
+      if (r.t || !near(x, c.pnl, 0.011) || px < lo * 0.9999 || px > hi * 1.0001 || late > (process.env.DEPO ? 95 : 3)) bad('listeden kalkan coin yanlış kapandı', `${c.id} bot ${c.pnl} @ ${px}, olması gereken ${x.toFixed(4)} @ ${lo} … ${hi}, son bakış ${late.toFixed(1)} dk önce ${r.kind || ''}`);
       continue;
     }
     const blind = K.known(c) < c.closedAt, r = replay(c, M.failShare ? K.known(c) : c.closedAt), byRule = /zarar durdur|stopu çalıştı|iz süren|kâr al/.test(c.why);
