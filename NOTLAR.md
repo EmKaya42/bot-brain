@@ -2238,3 +2238,16 @@ Düzeltilmiş denemeyle 96 tohum (1001–1096): 83 temiz, 13'ünde yeterince ola
 - **Karar, `genis` (60 coin sınırı olmadan aynı kurallar):** aynı sürede 58 işlem, −%0,32; ana botun sinyal tarafı ~−%0,2. İkisi de sıfırın yanında. 58 işlemde şans ±7R eder, 2.160 günlük ölçümü (99) çeviremez: **60 coinlik liste kalıyor.** Defter bilgi için sürüyor, `saglik.mjs` artık karar istemiyor.
 - 29 Ara 21:40 hisse kontrolünde 47 BIST hissesinin 6'sının fiyatı gelmedi; altısı da 5,5 saat sonra botun kendi okuyucusuna cevap verdi: geçici bir Yahoo aksaması. Kod aynı kontrolde ikinci kez soruyor, seçim gününde eksik varsa seçimi erteliyor; değişiklik yok.
 - Çalışma bilgisayarı 26 Ara 11:16'dan 30 Ara 03:03'e kadar uyudu. Bot etkilenmedi (Vercel'de çalışıyor), ama 105–110'un sonuçları dört gün yayımlanmadan bekledi. Artık sonuç çıkar çıkmaz yazılıp gönderilecek.
+
+## Haber puanı: 30 Ara'nın 81 başlığı gözle okundu, 6'sının puanı yanlıştı
+- **Düzelen (kripto, `lib/news.js`):** mahkemenin geri aldığı onay (+2'ydi, şimdi −2: "CFTC Overstepped in Approving Stock Perps, Judge Rules, Halting …"), hisse geri alımı ve "sıfır Bitcoin" alımı (+1 → 0: "buys back", "buys zero"), yalanlanan hack (−2 → 0: "denies breach"), "bad sign" (0 → −1). Bilerek bırakılan: "Aave approves up to $63M to settle Kelp exploit debt" (−1).
+- Eldeki 1.558 eski başlıkla bu 81'de yalnız bu beşinin puanı değişti; başka hiçbirine dokunmadı.
+- **Aynı hata hisse tarafında (`lib/stocks/news.js`):** "Lilly to seek FDA approval" onayın kendisi gibi +1,5 alıyordu, "FDA rejects approval of …" da. Artık reddedilen, geciken, beklenen onay onay sayılmıyor; "FDA rejects" −1,5. 70 gerçek başlıkta 16'sının puanı değişti, hepsi okundu.
+- Her yeni sözün testi var; 14 bozma denemesinin 14'ü yakalandı (ilk turda üçü kaçmıştı, örnek eklendi).
+- Parasal etkisi bugüne kadar sıfır: 23 Ara'dan beri haber yüzünden açılmayan ya da kapanan tek işlem yok.
+
+## Haftalık karşılaştırma (30 Ara 03:15–03:36)
+- **Canlı işlemler ↔ geçmiş testi** (28 Ara 05:45 – 30 Ara 03:15, 256 coin): canlının 16 girişinin 14'ünü test de açtı, veri sorunu yok. İkisi yalnız canlıda (ZRO 18:04, DOGE 19:34), biri yalnız testte (LIT 19:15): bot kapanıştan 4 dakika 12 saniye sonra bakıyor, fiyat o arada direnç seviyesinin öbür yanına geçmişti.
+- **Sepet ↔ hedef:** iki taraf toplamı 8,6 $ (%1,5) farklı; 60 coinin hepsinde alıcı verisi var.
+- **Harcama:** bot kontrolü ortalama 1,4 sn işlemci, panel cevabı 0,12 sn (26 dakikalık örnek; 2'şer ve 4'er çağrı): değişmedi.
+- **`w2` seti kaldırıldı:** 22 Ara'dan beri yalnız ~8 yeni gün var, hiçbir ayarı seçemez. Yerine 20 Şub 2027'de ilk 55 günün değerlendirmesi; ne yapılacağı şimdiden CLAUDE.md'de yazılı.

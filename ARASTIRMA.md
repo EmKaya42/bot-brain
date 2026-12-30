@@ -23,7 +23,7 @@ Sonuçlar ve kararlar `NOTLAR.md`'de. Burada sadece veri, komutlar ve ölçütle
 - Binance "metrics" arşivi (5 dk: açık pozisyon, uzun/kısa oranları, alıcı/satıcı; Aralık 2021'den beri) setlerde `<COIN>_met.json`; OKX 5 dakikalık veriyi son günler için, günlüğü Şubat 2024'ten beri veriyor (`rubik/stat/contracts/…-contract`, period=1Dutc).
 - Bütün setler artık görüldü: 2020 (83), geniş listeler (99), 2018–2019 da (108). Yeni bir fikrin temiz sınavı yalnız yeni günler; bir haftalık yeni gün hiçbir şey kanıtlamaz.
 - Yeni dönem: `python3 -I scripts/fetch-binance.py <ad> <başlangıç YYYY-AA-GG> <bitiş> [60] [25]` → `bn/<ad>` + `bn/<ad>.meta.json` (`days` = test günü).
-- Geniş set yenileme (~haftada bir): `node fetchW1.mjs w2 150 35`, sonra `node fetchFlow.mjs w/w2 36` ve `node fetchOvol.mjs w/w2 <başlangıçtan 10 gün önce>`.
+- Canlı dönemin geniş seti, gerekirse: `node fetchW1.mjs <ad> 150 35`, sonra `node fetchFlow.mjs w/<ad> 36` ve `node fetchOvol.mjs w/<ad> <başlangıçtan 10 gün önce>`. Ayar seçmek için değil: birkaç haftalık yeni gün bunu yapamaz.
 - `fng_all.json` = 2018'den beri Korku-Açgözlülük.
 
 ## Yeni bir kuralı deneme

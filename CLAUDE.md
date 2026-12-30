@@ -107,7 +107,7 @@ Claude Code bu dosyayı her oturumun başında kendiliğinden okur. Ayrıntılı
 - Haziran 2027'den sonra yeni veriyle yeniden bakılabilir: kalabalığın tersi (hesap oranı, 59), üçüncü dilimler (67, 69), 71c, yalnız sepeti son 14 günün oynaklığına göre boyutlamak (95: +0,16 puan, t 1,0), daha küçük sinyal payı ya da 30 coinlik liste (102: eşit oynaklıkta +0,3 … +1,0 puan, t 2,1–2,7, şart 3'tü; ölçü önceden eşit oynaklık olsun).
 
 ## Bekleyen işler
-- Yeni veri seti `w2` (~29 Ara, geniş liste): s20gsu60, sepetle birleşimi (0,45 + 0,65), w20, dc60 orada denenecek.
+- 20 Şub 2027: şimdiki kuralların ilk 55 günü (26 Ara – 19 Şub) doluyor. Bütün hesabı geçmişin 55 günlük dönemleriyle karşılaştır (ortalama +%4,2; kötü %5: −%6,1; en kötü −%11,9, 2018–2019'da −%14,8). Ne yapılacağı şimdiden yazılı: −%12'den iyiyse hiçbir ayar değişmez (tek dönem bir şey kanıtlamaz); daha kötüyse önce hata ara (`signals-live`, `basket-live`, `gece` denetimleri o günlerin hepsi için), sonra kullanıcıya söyle. Yeni günlerle ayar seçmek ancak Haziran 2027'de (~160 yeni gün); ayrı bir `w2` seti gerekmiyor.
 - Sepet takibi: `st.basket.hist` ([zaman, toplam sonuç $, LONG, SHORT, devir, fiyat gücü yarısı $, alıcı yarısı $, limit emirlerin kazandırdığı $, dolan, sonradan piyasadan, okunamayan emir]; iki yarı masrafsız, son dördü 26 Ara'dan beri). 55 günde −%9'dan kötüyse önce hata ara (geçmişteki en kötüsü −%8,3); kötü ay (−%5) normal.
 - Opsiyon defterleri: ic15 ve ic25'in kararı geçmiş veride verildi (92), yalnız bilgi için sürüyorlar; yon'u 30 kapanan işlemde ana botun BTC/ETH işlemleriyle karşılaştır.
 - Node 22'nin desteği ~Nisan 2027'de bitiyor: ondan önce 24 ya da 26'ya geç (`package.json`, önce bütün testler).

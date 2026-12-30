@@ -24,16 +24,16 @@ const meaning = (score, { good = [], bad = [], nothing = [] }) => {
 // The points of every word, written a second time: a changed point is a decision, not an accident. ! = only as a whole word, otherwise also as the
 // beginning of a longer one; ~ = up or down, which says nothing about shares when the headline is about gold or the dollar.
 const CRYPTO = `rug pull -3, vulnerab -1, scam -2, hacked -3, hack! -3, hacks! -3, hackers stole -3, hackers drain -3, exploit -3, drained -3, stolen -3, heist -3, bankrupt -3, insolven -3, delist -3, fraud -2, lawsuit -2, sues! -2, sued! -2, indict -2,
-  crackdown -2, bans! -2, ban! -2, outage -2, halts! -2, halted! -2, suspend -2, plunge -2, crash -2, tumble -1.5, slump -1.5, sell-off -1.5, selloff -1.5, outflow -1.5, probe -1.5, investigation -1.5, dump -1.5, liquidat -1, bearish -1, warning -1,
+  crackdown -2, bans! -2, ban! -2, outage -2, halts! -2, halted! -2, halting! -2, suspend -2, plunge -2, crash -2, tumble -1.5, slump -1.5, sell-off -1.5, selloff -1.5, outflow -1.5, probe -1.5, investigation -1.5, dump -1.5, liquidat -1, bearish -1, warning -1,
   warns! -1, fears! -1, drop -1, falls! -1, fell! -1, slides! -1, slide! -1, slips! -1, slipped! -1, sliding -1, dips! -1, dipped! -1, sink -1.5, sank! -1.5, charges! -1.5, declin -1, downside -1, downturn -1, bear market -1.5, could fall -1, may fall -1,
   freez -2, frozen -2, in limbo -1, falling! -1, pain! -1, sanction -1.5, attack -1.5, pauses withdrawals -2, shuts down -2, collapse -2, breach -2, flaw -1, malware -1.5, leak -1, exposed! -1, losing streak -1, weigh on -1, weighs on -1, struggl -1,
-  re-test lows -1, retest lows -1, new lows -1, bad news -1, overissu -0.5, over-issu -0.5, all-time high 2, record high 2, approves! 2, approved! 2, soars! 2, soar! 2, inflow 1.5, surge 1.5, surging 1.5, rally 1.5, rallies 1.5, rallied 1.5, breakout 1.5,
+  re-test lows -1, retest lows -1, new lows -1, bad news -1, bad sign -1, overissu -0.5, over-issu -0.5, all-time high 2, record high 2, approves! 2, approved! 2, soars! 2, soar! 2, inflow 1.5, surge 1.5, surging 1.5, rally 1.5, rallies 1.5, rallied 1.5, breakout 1.5,
   rebound 1, recover 1, bounce 1, jumps! 1, jumped! 1, gains! 1, gain! 1, climbs! 1, rises! 1, partnership 1, adoption 1, upgrade 1, bullish 1, accumulat 1, buys! 1, launch 0.5`;
 const SHARES = `iflas -3, konkordato -3, kayyum -3, manipülasyon -2.5, soruşturma -2, gözaltı -2, tutuklan -2, işlem yasağı -2, spk ceza -2, para cezası -1.5, dava -1, zarar açıkladı -2, zarara geçti -2, net zarar -1.5, sert düş~ -2, çöktü~ -2, çöküş~ -2,
   satış baskısı~ -1.5, taban oldu -2, tabana -1.5, değer kaybı~ -1, geriledi~ -1, düştü~ -1, düşüş~ -1, kaybetti~ -1, endişe -1, risk -0.5, sat tavsiyesi -1.5, not indirimi -1.5, faiz artırımı -1.5, faizi artırdı -1.5, enflasyon yükseldi -1, kur şoku -2,
   resesyon -1.5, grev -1, rekor~ 1.5, tavan oldu 2, tavana 1.5, yükseldi~ 1, yükseliş~ 1, arttı~ 1, artırdı~ 1, kazandı~ 1, kârı arttı 2, karı arttı 2, kâr açıkladı 1.5, temettü 1, bedelsiz 1.5, geri alım 1.5, ihale 0.5, sözleşme imzaladı 1.5,
   anlaşma imzaladı 1.5, sipariş aldı 1.5, ihracat 0.5, al tavsiyesi 1.5, hedef fiyat 0.3, not artırımı 1.5, faiz indirimi 1.5, faizi indirdi 1.5, enflasyon geriledi 1, toparlandı~ 1, güçlü~ 0.5, bankrupt -3, chapter 11 -3, fraud -2.5, indict -2,
-  investigation -1.5, probe -1.5, antitrust -1.5, lawsuit -1.5, sued -1.5, recall -1.5, layoff -1, job cuts -1, cuts guidance -2, lowers guidance -2, cuts forecast -2, misses -1.5, missed estimates -1.5, downgrade -1.5, warns -1.5, weak demand -1.5,
+  fda rejects -1.5, investigation -1.5, probe -1.5, antitrust -1.5, lawsuit -1.5, sued -1.5, recall -1.5, layoff -1, job cuts -1, cuts guidance -2, lowers guidance -2, cuts forecast -2, misses -1.5, missed estimates -1.5, downgrade -1.5, warns -1.5, weak demand -1.5,
   plunge~ -2, sinks~ -1.5, tumble~ -1.5, slump~ -1.5, sell-off~ -1.5, selloff~ -1.5, falls!~ -1, drops!~ -1, slides!~ -1, declin~ -1, fears -1, recession -1.5, tariff -1, rate hike -1.5, hot inflation -1.5, record high~ 2, all-time high~ 2, soars!~ 2,
   surge~ 1.5, jumps!~ 1, rallies!~ 1.5, rally!~ 1, gains!~ 1, rises!~ 1, climbs!~ 1, beats! 1.5, tops estimates 1.5, raises guidance 2, raises forecast 2, upgrade 1.5, buyback 1.5, dividend 0.5, strong demand 1, wins contract 1.5, approval 1.5,
   approves 1.5, rate cut 1.5, cools! 0.5, rebound~ 1, outperform 1`;
@@ -44,7 +44,7 @@ const words = (list, score) => { for (const x of list.split(/,\s+/)) {
 const share = t => sentiment(t).score;
 
 await run('haber', {
-  'kripto: her sözün puanı': () => { words(CRYPTO, t => lex(t).s); assert.equal(CRYPTO.split(',').length, 115);                       // and four patterns:
+  'kripto: her sözün puanı': () => { words(CRYPTO, t => lex(t).s); assert.equal(CRYPTO.split(',').length, 117);                       // and four patterns:
     const s = t => lex(t).s, all = (v, ...l) => { for (const t of l) assert.equal(s(t), v, t); };
     all(-1.5, 'Investors pull $5M from funds', 'Traders pulled $1.2 billion out of it', 'Whales pulling $30 mn of tokens', 'ETH down 5%', 'ETH down 12.5% now'); all(0, 'Investors pull $5 from it', 'They pull 5M from it', 'down 5 places');
     all(1.5, 'Bank adopts bitcoin', 'Firm adopts a new crypto policy', 'City adopts the blockchain'); all(0, 'City adopts bike lanes', 'Firm adopts a very new crypto policy', 'gains tax', 'gain tax', 'less gains', 'less gain');
@@ -65,7 +65,7 @@ await run('haber', {
     all(2, 'The crash is over', 'Panic may be behind us', 'The worst is over'); all(0, 'It recovers funds', 'It recovered the lost funds', 'A recovery plan'); all(1, 'It recovers from the crash', 'Coin rebounds from a sharp sell-off'); all(-3, 'It snaps losing streak after hack');
     all(1, 'Exchange resumes trading after hack', 'Bridge restores full operations after an outage'); all(-3, 'Hack even in winter'); all(0, 'Quiet even after a hack', 'Holding even through crash'); all(1, 'Even in a crash it gains'); all(1.5, 'CFTC grants no-action relief', 'It does not require a licence', 'The regulator just blessed it');
     all(2, 'ETF gets approval', 'Approval of the new ETF', 'MiCA body approving it'); all(0, 'Holders approve a plan'); assert.deepEqual(lex('Hack at bridge').hits, ['hack']); },
-  'hisse: her sözün puanı, altın haberinde de': () => { words(SHARES, share); assert.equal(SHARES.split(',').length, 122); },
+  'hisse: her sözün puanı, altın haberinde de': () => { words(SHARES, share); assert.equal(SHARES.split(',').length, 123); },
   'kripto: toplamın yuvarlanması, özetin yarısı, en çok dört işaret': () => {
     const a = (title, desc) => analyzeArticle({ title, desc }); assert.deepEqual([a('hacked and stolen again').score, a('approved, soars, rally', '').score, a('approved', 'tumble').score, a('x', 'launch').score, a('launch', 'launch').score], [-4, 4, 2, 0.3, 0.8]);
     assert.deepEqual(a('rally, surge', 'upgrade, launch, bullish').hits, ['surge', 'rally', 'upgrade', 'bullish']); assert.equal(a('Layer 2 news').crypto, true); assert.equal(a('Layer 3 news').crypto, false); assert.equal(a('x', 'about Solana').coins[0], 'SOL'); assert.deepEqual(analyzeArticle({ title: 'x' }).coins, []);
@@ -196,6 +196,17 @@ await run('haber', {
       0 | Which Cryptocurrency ETFs Are Most Likely to Be Approved by the US SEC in 2026?
       0 | Solana ETF approval unlikely in US soon says Sol Strategies CEO
       -1 | Solana Price Dips to $125 as Canadian ETF Approval, Institutional Demand Offer Support
+      -- an approval that a court takes back is none (these and the next group: read on 30 Dec 2026)
+      -2 | CFTC Overstepped in Approving Stock Perps, Judge Rules, Halting Kalshi and Coinbase Bets
+      0 | Judge blocks U.S. approval of single-stock bets on Kalshi, Coinbase and Bitnomial
+      -- buying back shares, or nothing, is not buying coins; a denied breach is none; a bad sign is bad
+      0 | Strategy pauses Bitcoin purchases, buys back $243M in STRC shares
+      0 | Michael Saylor’s Strategy Raises $300 Million, Buys Zero Bitcoin
+      1 | Strategy buys 2,500 BTC
+      0 | Bitget Wallet denies breach after discovery of fake AI agent tools
+      -3 | Exchange denies withdrawals after hack
+      -2 | Court denies Binance lawsuit stay
+      -1 | USDT's share of the crypto market hits a record streak and that's a bad sign for bitcoin
       -- flows: none is none, coins moving onto an exchange are no inflow of money, gold is not crypto
       0 | Citigroup Expects Crypto ETFs to See Zero Net Inflows in 2027
       0 | Citi Sees No Significant Crypto ETF Inflows in 2027, Sets Bitcoin 12-Month Target at $72,597
@@ -255,6 +266,12 @@ await run('haber', {
       'Merkez Bankası faizi artırdı', 'Enflasyon yükseldi', 'İflas eden şirkette son durum', 'KAYYUM atandı', 'Kontrolmatik zarar açıkladı', 'Bristol Myers Squibb stock falls on a stroke trial miss'],
     nothing: ['Trump threatens presidential veto to thwart congressional restrictions on war against Iran', 'Tornado Watch Issued for Orlando and Walt Disney World Area This Morning', 'Simply Good Foods (SMPL) Stock Looks Rich Against Its Current Sales Base',
       'Generally, enterprises like surprises', 'Nike unveils jumpsuits, a rallycross shoe and a dropship store', 'Tüpraş (TUPRS) Hisselerinde Ak Yatırım’dan Yüklü Satış Etkisi', 'Görev değişikliği açıklandı', 'Aselsan (ASELS) için 6 hedef fiyat: 625 TL’ye çıkacak mı?'],
+  }),
+  'hisse: reddedilen, geciken ya da beklenen onay onay değildir': () => meaning(t => sentiment(t, true).score, {
+    good: ['Eli Lilly’s GLP-1 Pill Wins Approval for Type 2 Diabetes', 'FDA Expands Orforglipron Approval to Adults With Type 2 Diabetes', 'Eli Lilly Secures FDA Approval for Once-Daily GLP-1 Pill Foundayo', 'US FDA approves Lilly’s oral pill as Novo seeks more time', 'Merck wins approval, no delay expected', 'FDA approves Lilly pill; Novo awaits approval', 'With no rest in all these five long years of work Lilly wins approval'],
+    bad: ['FDA rejects approval of Summit, Akeso\'s PD-1/VEGF bispecific in lung cancer'],
+    nothing: ['Lilly to seek FDA approval for Foundayo in sleep apnea', 'Lilly to seek second sleep apnea approval after Foundayo reduces disease severity in Phase 3', 'Shareholders vote for merger, awaiting regulatory approval', 'Teck: Firm Awaits China Approval for Anglo Teck Merger',
+      'FDA Decision Watch: Camurus, Hansa Biopharma Await US Approvals', 'Approval of the new plant still pending', 'Judge blocks approval of the merger', 'Deal closes without approval', 'EU delays its long expected approval', 'Approval denied', 'Regulators deny approval'],
   }),
   'hisse: altının, doların ya da petrolün iniş çıkışı hisse haberi değildir': () => {
     meaning(t => sentiment(t).score, {

@@ -100,7 +100,7 @@ const cases = {
       ['lev 25,1', lab('lev', { maxDD: 25.1 }), { looks: /lev: düşüş %25.1/ }], ['lev 25', lab('lev', { maxDD: 25 }), null], ['lev30 50', lab('lev30', { maxDD: 50 }), null], ['lev30 50,1', lab('lev30', { maxDD: 50.1 }), { looks: /lev30: .*20x/ }],
       ['iki gündür işlem yok', st(s => { for (const p of [...s.positions, ...s.closed]) p.openedAt = Math.min(p.openedAt, s.lastTick - 48 * HOUR); }), { notes: /48 saattir yeni/ }], ['47 saattir işlem yok', st(s => { for (const p of [...s.positions, ...s.closed]) p.openedAt = Math.min(p.openedAt, s.lastTick - 47 * HOUR); }), null],
     ]);
-    const looks = t => examine([], {}, t).looks; assert.deepEqual(looks(Date.UTC(2026, 11, 28)), []); assert.match(looks(Date.UTC(2026, 11, 29))[0], /w2/); assert.equal(looks(Date.UTC(2027, 0, 21, 11)).length, 1); assert.equal(looks(Date.UTC(2027, 0, 21, 12)).length, 2); assert.equal(looks(Date.UTC(2027, 5, 1)).length, 3);
+    const looks = t => examine([], {}, t).looks; assert.deepEqual(looks(Date.UTC(2027, 0, 21, 11)), []); assert.match(looks(Date.UTC(2027, 0, 21, 12))[0], /TCMB/); assert.equal(looks(Date.UTC(2027, 1, 19, 23)).length, 1); assert.match(looks(Date.UTC(2027, 1, 20))[1], /ilk 55 günü/); assert.equal(looks(Date.UTC(2027, 5, 1)).length, 3);
   },
   'iki kayıt arasında hiçbir şey kaybolmaz': () => {
     const t = (name, f, want) => [name, (a, b) => f(b.data, a.data, b, a), want], both = (s, a) => s.closed.find(c => a.closed.some(x => x.id === c.id)) || s.closed.find(c => a.positions.some(x => x.id === c.id));
