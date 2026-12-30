@@ -2296,3 +2296,12 @@ Bugüne kadar OKX'in [değişiklik günlüğüne](https://www.okx.com/docs-v5/lo
 
 **Panelde küçük düzeltme (30 Ara 06:30 UTC):** canlı kayıtla telefon boyutunda bakarken görüldü: kısa özetin "Son hareket" satırı her kapanışa "pozisyon (kısmen) kapandı" diyordu. Artık tamamı kapanan işlemde "LINK pozisyonu kapandı", yarısı satılanda "LINK pozisyonunun bir kısmı kapandı" yazıyor (`sayfa` testinde, eski yazıyla kırmızı).
 Aynı gün 06:36: haber listesinde puanın sebebi artık Türkçe ("liquidat" → "likidasyon", "bear market" → "ayı piyasası"). Sözlük yalnız sayfada (`NEWS_TR`, public/index.html); botun puanı ve kuralları aynı. lib/news.js'e yeni bir sözcük eklenirse Türkçesi de eklenmeli, `sayfa` testi eksik olanı söyler.
+
+## Araştırma 112: kilit açılışından önce SHORT (30 Ara) → KALDI, üstelik ters
+**Fikir:** bir coinin piyasasına çok sayıda yeni coin gireceği gün (kilit açılışı) aylar önceden bellidir; satıcılar öne geçerse fiyat o günden önce piyasadan kötü gider. Dışarıda bunu söyleyen birkaç rapor var (The Tie, Keyrock), denetlenmiş yayın bulunamadı. 65'te arzı *artmış* coine bakılmıştı, burada artıştan *önceki* günlere. Kural, gücü ve tahmin sonuçlardan önce yazıldı (`hipotez112.md`), sistem önce uydurma fiyatta denendi (etki yokken −%0,5 ± 0,6, −%3 ekiliyken +%2,95 buldu), gerçek veride bir kez çalıştırıldı (`scripts/r112/t112.py`).
+**Veri:** Coin Metrics'in piyasa değeri / bizim kapanış = dolaşımdaki arz; ≥%3 sıçrayan günler bilinen açılışlarla (ARB, OP, SUI, TIA, ENA, PYTH …) 0–3 gün farkla uyuşuyor. 2020 – May 2026, 177 coinde 750 olay. SHORT açılıştan 15 gün önce, 1 gün önce kapat; karşılığında ilk 60 coinin sepeti LONG.
+
+- **Sonuç:** olay başına ortalama **−%2,8** (t −2,4), iki yarı da ekside, 10 komşu ayarın 10'u da, aynı günlerde rastgele seçilen benzer coinlerin 200 çekilişinin hepsinden kötü.
+- Olayların %59'unda SHORT kazanıyor (ortanca +%2,5) ama az sayıda patlayan coin hepsini götürüyor. Aynı kalıp yeni listelenen (55) ve borsadan çıkarılan (76) coinde de vardı: **"coin düşer" diye tek tek SHORT açmanın ortalaması kazanma oranından belli olmaz.**
+- Tersi (açılıştan önce LONG) denenmedi ve bu veriyle denenmeyecek: tarihler sonradan bilinen veriden geliyor, arz çoğu zaman fiyat yükseldiği için artmış olabilir.
+- Hazır açılış takvimi de yok artık: DefiLlama'nın açık deposu kapanmış, ötekiler ücretli.
