@@ -19,8 +19,7 @@ const same = (a, b) => { const f = x => JSON.stringify(x, (_, v) => v && typeof 
 const usd = v => `${v < 0 ? '−' : ''}${Math.abs(v).toFixed(2)} $`;
 
 // Thresholds that need a decision; take a line out when it has been decided (NOTLAR.md, CLAUDE.md "Laboratuvardan ana bota terfi").
-const SIGNALS_FROM = 102;                                                    // closed trades when the main bot became SHORT-only (23 Dec 2026)
-const LOOK = { dc60: 30 };                                                   // the others were decided on past data (Research 99, 101, 102; `genis` closed on 30 Dec 2026)
+const LOOK = { dc60: 30 };                                                   // the others are decided: past data (Research 99, 101, 102), `genis`, `w20` and `short5` on 30 Dec 2026
 const DATES = [[Date.UTC(2027, 0, 21, 12), 'TCMB kararı: lib/derivs.js TCMB_RATE'], [Date.UTC(2027, 1, 20), 'şimdiki kuralların ilk 55 günü doldu (26 Ara – 19 Şub): sonucu geçmişle karşılaştır (CLAUDE.md, Bekleyen işler)'],
   [Date.UTC(2027, 5, 1), 'kalabalığın tersi (Araştırma 59), üçüncü dilimler (67, 69), 71c, 30 coinlik liste ve daha küçük sinyal payı (102, eşit oynaklıkta) yeni veriyle yeniden bakılabilir']];
 
@@ -99,8 +98,7 @@ function main(s, now, { ok, note, look }) {
   ok(s.curve.every((x, i) => !i || x[0] >= s.curve[i - 1][0]), 'sermaye eğrisinin noktaları sırasız');
   ok(Math.abs(s.curve.at(-1)[0] - s.lastTick) <= 20 * MIN, 'sermaye eğrisi son kontrolü göstermiyor');
   // decisions
-  const since = s.stats.trades - SIGNALS_FROM, b = id => books.get(id);
-  if (since >= 30 && b('w20') && b('short5')) look(`ana bot 23 Ara'dan beri ${since} işlem kapattı: w20 (${b('w20').pnlPct}%) ve short5 (${b('short5').pnlPct}%) ile karşılaştır`);
+  const b = id => books.get(id);
   for (const [id, k] of Object.entries(LOOK)) if (b(id)?.trades >= k) look(`laboratuvar ${id}: ${b(id).trades} işlem, kontrole göre ${b(id).vsCtrl}%, düşüş %${b(id).maxDD}`);
   if (b('lev')?.maxDD > 25) look(`lev: düşüş %${b('lev').maxDD}, kademeleri küçült`);
   if (b('lev30')?.maxDD > 50) look(`lev30: düşüş %${b('lev30').maxDD}, 30x yerine 20x`);
