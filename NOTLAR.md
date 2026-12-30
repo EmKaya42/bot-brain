@@ -2305,3 +2305,5 @@ Aynı gün 06:36: haber listesinde puanın sebebi artık Türkçe ("liquidat" �
 - Olayların %59'unda SHORT kazanıyor (ortanca +%2,5) ama az sayıda patlayan coin hepsini götürüyor. Aynı kalıp yeni listelenen (55) ve borsadan çıkarılan (76) coinde de vardı: **"coin düşer" diye tek tek SHORT açmanın ortalaması kazanma oranından belli olmaz.**
 - Tersi (açılıştan önce LONG) denenmedi ve bu veriyle denenmeyecek: tarihler sonradan bilinen veriden geliyor, arz çoğu zaman fiyat yükseldiği için artmış olabilir.
 - Hazır açılış takvimi de yok artık: DefiLlama'nın açık deposu kapanmış, ötekiler ücretli.
+
+**Duyuru okuyucusu genişledi (30 Ara 06:46):** `scripts/duyuru.mjs` artık OKX'in kendi duyurularını da listeliyor: borsadan çıkarılan ya da yeni coine çevrilen coinler (vadelisi olanlar `>>` ile), API duyuruları, bitiş günü konmuş kripto kontratları ve planlı bakımlar. 1 Ara'dan beri bakıldı: vadelisi olup adı geçen tek coin ZIL (bire bir çevrim, alım satım kesilmedi), biteceği belli tek kontrat INIT, planlı bakım yok.

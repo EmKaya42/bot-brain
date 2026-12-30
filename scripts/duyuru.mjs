@@ -2,6 +2,7 @@
 // going to be closed: only by chance I saw on 30 Dec 2026 that OKX shuts the port of the panel's live prices on 11 Jan 2027.
 // usage: NODE_USE_ENV_PROXY=1 node scripts/duyuru.mjs <day of the last look, yyyy-mm-dd>
 // Prints what is announced for the future and every section since that day; ">>" and the whole text where it touches something the project uses.
+// Then OKX's own notices since that day (coins that leave or are exchanged, API changes), the crypto contracts with an end date and the planned breaks of the exchange.
 const since = process.argv[2] || '';
 if (!/^\d{4}-\d\d-\d\d$/.test(since)) { console.error('kullanım: node scripts/duyuru.mjs <son bakılan gün, yyyy-aa-gg>'); process.exit(2); }
 const get = async u => { const r = await fetch(u, { headers: { 'user-agent': 'Mozilla/5.0' }, signal: AbortSignal.timeout(60e3) }); if (!r.ok) throw new Error(`${u}: ${r.status}`); return r.text(); };
@@ -31,4 +32,17 @@ for (const [name, url, head, ours, read] of [
   ['OKX', 'https://www.okx.com/docs-v5/log_en/', '#', OURS.okx, plain],
   ['Binance', 'https://raw.githubusercontent.com/binance/binance-spot-api-docs/master/CHANGELOG.md', '###', OURS.binance, x => x],
 ]) { try { show(name, '\n' + read(await get(url)), head, ours); } catch (e) { trouble++; console.log(`${name}: okunamadı (${e.message})`); } }
+const api = async p => { const j = JSON.parse(await get('https://www.okx.com/api/v5' + p)); if (j.code !== '0') throw new Error(`${p}: ${j.msg || j.code}`); return j.data; }, when = ms => new Date(+ms).toISOString().slice(0, 16).replace('T', ' ');
+try {
+  const swaps = (await api('/public/instruments?instType=SWAP')).filter(x => x.settleCcy === 'USDT' && x.instCategory === '1'), ours = new Set(swaps.map(x => x.instId.split('-')[0]));
+  if (ours.size < 100) throw new Error(`yalnız ${ours.size} kripto kontratı geldi`);
+  console.log(`\nOKX duyuruları (${since} gününden beri; >> = adı geçen coinin vadelisi var)`); let n = 0;
+  for (const type of ['announcements-delistings', 'announcements-api']) for (const x of (await api(`/support/announcements?annType=${type}&page=1`))[0].details) {
+    if (when(x.pTime) < since) continue;
+    const c = [...new Set(x.title.match(/\b[A-Z0-9]{2,}\b/g))].filter(k => k !== 'API' && ours.has(k)); n++; console.log(`${c.length || type.endsWith('api') ? '>>' : '  '} ${when(x.pTime).slice(0, 10)} · ${x.title.trim()}${c.length ? ` [${c.join(' ')}]` : ''}`);
+  }
+  if (!n) console.log('   yeni duyuru yok');
+  const end = swaps.filter(x => x.expTime); console.log(`bitiş günü konmuş kripto kontratı: ${end.map(x => `${x.instId.split('-')[0]} ${when(x.expTime)} UTC`).join(' · ') || 'yok'}`);
+  const stop = await api('/system/status'); console.log(`planlı bakım: ${stop.map(x => `${when(x.begin)} – ${when(x.end)} UTC ${x.title} (${x.state})`).join(' · ') || 'yok'}`);
+} catch (e) { trouble++; console.log(`OKX duyuruları: okunamadı (${e.message})`); }
 process.exit(trouble ? 1 : 0);
