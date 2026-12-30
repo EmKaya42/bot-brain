@@ -542,6 +542,7 @@ async function viewFutures(force) {
     { h: 180, zero: true, yf: v => pct(v, 1), xf: v => nf(v, 0) + 'g' }) };
 }
 // ---------- PAPER BOOK ----------
+const comma = x => String(x).replace(/(\d)\.(\d)/g, '$1,$2');      // the books write 13.27, this page writes 13,27
 const dshort = t => new Date(t).toLocaleDateString('tr-TR', { day: '2-digit', month: 'short' });
 const ago = t => { const m = Math.round((Date.now() - t) / 60e3); return m < 60 ? `${m} dk önce` : m < 1440 ? `${Math.round(m / 60)} sa önce` : `${Math.round(m / 1440)} gün önce`; };
 const usd = (x, d = 2) => x == null ? '–' : `${x < 0 ? '−' : x > 0 ? '+' : ''}${nf(Math.abs(x), d)} $`;
@@ -556,7 +557,7 @@ function posCard(p) {
   const prem = p.kind === 'condor' ? `alınan prim ${nf(p.credit * p.q, 2)} $` : `ödenen ${nf(p.cost * p.q, 2)} $`;
   return `<div class="pp"><div class="h"><span>${p.ccy} · vade ${dshort(p.ex)}</span><span class="${pc(p.live)}">${p.live == null ? 'fiyat yok' : usd(p.live)}</span></div>
     <div>${legsText(p)}</div>
-    <div class="m">${p.q} ${p.ccy} · ${prem} · en çok zarar ${nf(p.maxLoss, 2)} $ · açılış ${smart(p.S0)} → şimdi ${smart(p.S)} · ${ago(p.openedAt)}${p.hold ? ' · vade bekleniyor' : ''}</div></div>`;
+    <div class="m">${comma(p.q)} ${p.ccy} · ${prem} · en çok zarar ${nf(p.maxLoss, 2)} $ · açılış ${smart(p.S0)} → şimdi ${smart(p.S)} · ${ago(p.openedAt)}${p.hold ? ' · vade bekleniyor' : ''}</div></div>`;
 }
 async function viewBook(force) {
   const j = await load('t=defter', force), d = j.data;
@@ -573,10 +574,10 @@ async function viewBook(force) {
       ${!b.open.length ? `<div class="wait">${b.id === 'yon' ? 'Ana botun yeni BTC/ETH işlemi bekleniyor.' : skip ? 'Açılmadı: ' + skip : 'Sıradaki kontrolde açılacak.'}</div>` : skip ? `<div class="wait">Açılmadı: ${skip}</div>` : ''}</div>`;
   }).join('');
   const closed = d.books.flatMap(b => b.closed.map(c => ({ ...c, bn: b.name }))).sort((a, b) => b.closedAt - a.closedAt).slice(0, 25);
-  const ct = closed.length ? `<div class="panel"><div class="ph">KAPANAN İŞLEMLER</div><div class="tw" style="max-height:420px"><table><thead><tr><th class="l">DEFTER</th><th class="l">COİN</th><th class="l">NEDEN</th><th>SONUÇ</th><th>TARİH</th></tr></thead><tbody>
-      ${closed.map((c, i) => `<tr style="animation-delay:${i * 30}ms"><td class="l">${esc(c.bn)}</td><td class="l">${c.ccy}</td><td class="l">${esc(c.why)}${c.settle ? ' @ ' + smart(c.settle) : ''}</td><td class="${pc(c.pnl)}">${usd(c.pnl)}</td><td>${dshort(c.closedAt)}</td></tr>`).join('')}</tbody></table></div></div>` : '';
+  const ct = closed.length ? `<div class="panel"><div class="ph">KAPANAN İŞLEMLER</div><div class="tw" style="max-height:420px"><table><thead><tr><th class="l">DEFTER</th><th class="l">COİN</th><th>SONUÇ</th><th class="l">NEDEN</th><th>TARİH</th></tr></thead><tbody>
+      ${closed.map((c, i) => `<tr style="animation-delay:${i * 30}ms"><td class="l">${esc(c.bn)}</td><td class="l">${c.ccy}</td><td class="${pc(c.pnl)}">${usd(c.pnl)}</td><td class="l">${esc(c.why)}${c.settle ? ' @ ' + smart(c.settle) : ''}</td><td>${dshort(c.closedAt)}</td></tr>`).join('')}</tbody></table></div></div>` : '';
   const log = d.log.length ? `<div class="panel"><div class="ph">SON HAREKETLER</div><div class="tw" style="max-height:360px">
-      ${d.log.slice(0, 25).map(l => `<div class="lg"><span class="m">${new Date(l.t).toLocaleString('tr-TR', { day: '2-digit', month: 'short', hour: '2-digit', minute: '2-digit' })} · ${esc(d.books.find(b => b.id === l.book)?.name || l.book)} · ${l.ccy}</span>${esc(l.msg)}</div>`).join('')}</div></div>` : '';
+      ${d.log.slice(0, 25).map(l => `<div class="lg"><span class="m">${new Date(l.t).toLocaleString('tr-TR', { day: '2-digit', month: 'short', hour: '2-digit', minute: '2-digit' })} · ${esc(d.books.find(b => b.id === l.book)?.name || l.book)} · ${l.ccy}</span>${comma(esc(l.msg))}</div>`).join('')}</div></div>` : '';
   const html = `<div class="note"><b>Sanal opsiyon defterleri.</b> OKX'teki gerçek BTC ve ETH opsiyon fiyatlarıyla işlem yapılır: alırken satıcının, satarken alıcının fiyatı ödenir, OKX ücretleri düşülür. <b>Gerçek emir yok.</b>
     Prim satan iki kural geçmiş dört yılda kaybettirdi, bu yüzden ana botta yoklar; defterler yalnız bilgi için sürüyor. Kontrol 15 dakikada bir yapılır${d.lastRun ? ` (son: ${ago(d.lastRun)})` : ' (henüz çalışmadı)'}.</div>
     <div class="kpis">${mk}</div><div class="grid3">${books}</div>${ct}${log}`;
