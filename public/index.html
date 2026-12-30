@@ -599,7 +599,7 @@ function render() {
   $('newsInfo').textContent = `${s.news.length} başlık · 12 saat`;
   $('newsList').innerHTML = s.news.map(a => `<a class="nitem" href="${esc(a.link)}" target="_blank" rel="noopener">
     <span class="sc ${a.score >= 1 ? 'pos' : a.score <= -1 ? 'neg' : ''}">${sg(a.score, 1)}</span>
-    <span>${esc(a.title)}<br><small>${esc(a.src)} · ${ago(Date.now() - a.t)}${a.coins.length ? ' · ' + a.coins.join(' ') : ''}${a.hits?.length ? ' · ' + esc(a.hits.join(', ')) : ''}</small></span></a>`).join('') || '<div class="empty">haber yok</div>';
+    <span>${esc(a.title)}<br><small>${esc(a.src)} · ${ago(Date.now() - a.t)}${a.coins.length ? ' · ' + a.coins.join(' ') : ''}${a.hits?.length ? ' · ' + esc(newsWhy(a.hits)) : ''}</small></span></a>`).join('') || '<div class="empty">haber yok</div>';
   // log
   $('logInfo').textContent = `${s.log.length} satır`;
   $('term').innerHTML = s.log.slice(-70).map((l, i, a) => (dayOf(l.t) !== dayOf(i ? a[i - 1].t : Date.now()) ? `<div class="ln"><span class="ts">── ${dayOf(l.t)} ──</span></div>` : '') + `<div class="ln ${l.type} ${l.pnl < 0 ? 'loss' : ''} ${!firstRender && l.t > prevLogT ? 'new' : ''}" title="${esc(l.msg)}"><span class="ts">${hms(l.t)}</span>  <span class="ty">${TYP[l.type] || l.type}</span>${l.coin ? `<span class="tn">${esc(l.coin)}</span> ` : ''}${esc(l.msg)}</div>`).join('') + '<div class="ln"><span class="cursor"></span></div>';
@@ -689,6 +689,64 @@ function rulesLine(s) {
   const a = PAST[i - 1], b = PAST[i], [bad, mid, good] = i > 0 ? [1, 2, 3].map(k => (a[k] + (b[k] - a[k]) * (n - a[0]) / (b[0] - a[0])) / 100 * RULES.eq) : [], r = v => (Math.round(v) < 0 ? '−$' : '+$') + Math.abs(Math.round(v));
   return `Bugünkü kurallarla (26 Ara'dan beri) <span id="smR"></span>${i > 0 ? `; geçmişte bu kadar günde ortası <span class="nb">${r(mid)}</span>, kötüsü <span class="nb">${r(bad)}</span>, iyisi <span class="nb">${r(good)}</span> oldu` : ''}.`;
 }
+// why a headline got its points, in Turkish: the word stems of lib/news.js (the page test goes through all of them)
+const NEWS_TR = Object.fromEntries(`dolandırıcılık=rug pull|scam|fraud
+güvenlik açığı=vulnerab|flaw
+siber saldırı=hacked|hack|hacks|hackers stole|hackers drain|exploit
+çalınan para=drained|stolen|heist
+iflas=bankrupt|insolven
+borsadan çıkarma=delist
+dava=lawsuit|sues|sued|indict
+suçlama=charges
+baskı=crackdown|weigh on|weighs on
+yasak=bans|ban
+kesinti=outage
+durdurma=halts|halted|halting|suspend
+sert düşüş=plunge|tumble|sink|sank
+çöküş=crash|collapse
+satış dalgası=sell-off|selloff|dump
+para çıkışı=outflow|pulls $ from
+soruşturma=probe|investigation
+likidasyon=liquidat
+düşüş beklentisi=bearish|could fall|may fall|downside
+uyarı=warning|warns
+korku=fears
+düşüş=slump|drop|falls|fell|slides|slide|sliding|declin|downturn|falling|down %
+hafif düşüş=slips|slipped|dips|dipped
+ayı piyasası=bear market
+dondurma=freez|frozen
+belirsizlik=in limbo
+sıkıntı=pain|struggl
+yaptırım=sanction
+saldırı=attack
+para çekme durdu=pauses withdrawals
+kapanıyor=shuts down
+veri ihlali=breach
+zararlı yazılım=malware
+sızıntı=leak|exposed
+düşüş serisi=losing streak
+yeni dip=re-test lows|retest lows|new lows
+kötü haber=bad news
+kötü işaret=bad sign
+fazla basım=overissu|over-issu
+rekor=all-time high|record high
+onay=approves|approved
+sert yükseliş=soars|soar|surge|surging
+para girişi=inflow
+yükseliş=rally|rallies|rallied|climbs|rises
+yukarı kırılım=breakout
+benimseme=adopts|adoption
+kazancı geri verme=gives back gains
+toparlanma=rebound|recover|bounce
+sıçrama=jumps|jumped
+artış=gains|gain
+ortaklık=partnership
+güncelleme=upgrade
+yükseliş beklentisi=bullish
+toplama=accumulat
+alım=buys
+yeni ürün=launch`.split('\n').flatMap(l => { const [tr, en] = l.split('='); return en.split('|').map(w => [w, tr]); }));
+const newsWhy = hits => [...new Set(hits.map(h => { const [, w, more] = h.match(/^(.*?)( \(dolar\))?$/); return (NEWS_TR[w] || w) + (more || ''); }))].join(', ');
 function renderSummary(s) {
   const tot = s.stats.wins + s.stats.losses, open = s.positions, bp = Object.values(s.basket?.pos || {}), long = bp.filter(x => x.q > 0).length;
   const last = [...s.log].reverse().find(l => l.type === 'ENTER' || l.type === 'EXIT');

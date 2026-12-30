@@ -14,6 +14,7 @@ import { pathToFileURL } from 'node:url';
 import { Page, PUBLIC } from './dom.mjs';
 import { run } from './piyasa.mjs';
 import { okunus } from './okunus.mjs';
+import { LABELS } from '../../lib/news.js';
 
 const ROOT = join(import.meta.dirname, '../..'), PAGES = readdirSync(PUBLIC).filter(f => f.endsWith('.html'));
 
@@ -153,6 +154,12 @@ T['ana panel: son hareket, bir kısmı kapanan işlemle tamamı kapananı ayır�
   assert.equal(await line('EXIT', 'SHORT iz süren stop çalıştı · +1.1R · +$2.15 (toplam) · bakiye $1002.15'), 'AAA pozisyonu kapandı');
   assert.equal(await line('EXIT', 'SHORT sinyal döndü · 3/4 grafik LONG · -0.5R · -$0.64 · bakiye $952.55'), 'AAA pozisyonu kapandı');
   assert.equal(await line('ENTER', 'SHORT 4/4'), 'AAA pozisyonu açıldı');
+};
+
+T['ana panel: haber puanının sebebi Türkçe yazılır'] = async () => {
+  const { now, state } = read('ana_dolu'), s = copy(state), one = hits => ({ title: 'x', src: 'y', link: 'https://a.b', t: now, score: -1, coins: [], hits }), why = async list => { s.news = list.map(one); const p = ana(s, now); await p.pass(500); clean(p, 'haber sebepleri'); return p.$$('#newsList .nitem small').map(x => x.textContent.split(' · ').slice(2).join(' · ')); };
+  assert.ok(LABELS.length > 100); const all = await why(LABELS.map(w => [w])); LABELS.forEach((w, i) => assert.ok(all[i] && all[i] !== w && !/undefined/.test(all[i]), `"${w}" sözcüğünün Türkçesi yok: "${all[i]}"`));
+  assert.deepEqual(await why([['liquidat', 'bear market'], ['drop', 'falls', 'hack'], ['surge (dolar)', 'onay'], ['yeni bir sözcük'], []]), ['likidasyon, ayı piyasası', 'düşüş, siber saldırı', 'sert yükseliş (dolar), onay', 'yeni bir sözcük', '']);
 };
 
 T['ana panel: telefon uyuyup uyanınca eski fiyat "canlı" diye kalmaz'] = async () => {
