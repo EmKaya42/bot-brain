@@ -8,12 +8,28 @@ import { fakeTime, run, HOUR, DAY } from './piyasa.mjs';
 
 const lib = resolve(process.env.LIB || join(import.meta.dirname, '../../lib')), part = f => import(pathToFileURL(join(lib, f)).href);
 const T0 = Date.UTC(2026, 11, 24, 12, 0); fakeTime(T0);
-const { lex, analyzeArticle, newsScores, sameStory, storyKey } = await part('news.js'), { sentiment, tagStocks, newsScore, companyQuery } = await part('stocks/news.js');
+const { lex, analyzeArticle, coinsIn, newsScores, sameStory, storyKey } = await part('news.js'), { sentiment, tagStocks, newsScore, companyQuery } = await part('stocks/news.js');
 const { financials, googleNews, yahooHeadlines, dayChg, chart, pool } = await part('stocks/data.js');
 const near = (a, b, what = '', tol = 1e-9) => assert.ok(a != null && Math.abs(a - b) <= tol * Math.max(1, Math.abs(b)), `${what} ${a}, olması gereken ${b}`);
 let answer = () => { throw new Error('beklenmeyen istek'); }, asked = [];
 globalThis.fetch = async url => { asked.push(url); const b = answer(new URL(url)); return typeof b === 'number' ? { ok: false, status: b } : { ok: true, status: 200, json: async () => b, text: async () => b }; };
 
+// The names CoinGecko gives to the coins the bot can trade (30 Dec 2026, every one checked by its price): a second source for the table in lib/news.js.
+const COINGECKO = `
+  BTC Bitcoin; ETH Ethereum; SOL Solana; DOGE Dogecoin; XRP XRP; BCH Bitcoin Cash; DOOD Doodles; ZEC Zcash; 2Z DoubleZero; A Vaulta; AAVE Aave; ACU Acurast; ADA Cardano; AEVO Aevo; AGLD Adventure Gold; AI Gensyn; AIXBT aixbt;
+  AKE Akedo; ALGO Algorand; ALLO Allora; ANIME Animecoin; APE ApeCoin; APT Aptos; AR Arweave; ARB Arbitrum; ARX Arcium; ASTER Aster; ATH Aethir; ATOM Cosmos Hub; AVAX Avalanche; AVNT Veranta; AXIS Axis Robotics;
+  AXS Axie Infinity; AZTEC Aztec; BEAT Audiera; BERA Berachain; BICO Biconomy; BILL Billions Network; BIO Bio Protocol; BLUR Blur; BNB BNB; BOME BOOK OF MEME; BONK Bonk; BREV Brevis; BSB Block Street; BTW Bitway; CELO Celo;
+  CFX Conflux; CHIP USD.AI; CHZ Chiliz; COAI ChainOpera AI; COMP Compound; CP Cluster Protocol; CRO Cronos; CRV Curve DAO; CVX Convex Finance; DASH Dash; DGAI DGrid AI; DNA NeoSoul; DOS DAPPOS; DOT Polkadot; DYDX dYdX;
+  EDEN OpenEden; EDGE edgeX; EGLD MultiversX; EIGEN EigenCloud (prev. EigenLayer); ENA Ethena; ENJ Enjin Coin; ENS Ethereum Name Service; ETC Ethereum Classic; ETHW EthereumPoW; ETHFI Ether.fi; F SynFutures; FARTCOIN Fartcoin;
+  FET Artificial Superintelligence Alliance; FIL Filecoin; FOGO Fogo; GLM Golem; GPS GoPlus Security; GRT The Graph; HBAR Hedera; HMSTR Hamster Kombat; HUMA Huma Finance; HYPE Hyperliquid; ICP Internet Computer; IMX Immutable;
+  INJ Injective; IRYS Irys; JCT Janction; JTO Jito; JUP Jupiter; KGEN KGeN; KII KiiChain; KMNO Kamino; KSM Kusama; LA Lagrange; LAYER Solayer; LDO Lido DAO; LIGHT Bitlight; LINK Chainlink; LINEA Linea; LPT Livepeer;
+  LQTY Liquity; LTC Litecoin; LUNA Terra; MANA Decentraland; MASK Mask Network; ME Magic Eden; MEGA MegaETH; MERL Merlin Chain; METIS Metis; MET Meteora; MINA Mina Protocol; MON Monad; MOODENG Moo Deng; MORPHO Morpho;
+  NEAR NEAR Protocol; NEIRO Neiro; NMR Numeraire; NOT Notcoin; ONDO Ondo; ONE Harmony; OPG OpenGradient; PARTI Particle Network; PENGU Pudgy Penguins; PENDLE Pendle; PEOPLE ConstitutionDAO; PEPE Pepe; PI Pi Network; PLUME Plume;
+  POPCAT Popcat; PROS Pharos; PUMP Pump.fun; PYTH Pyth Network; QTUM Qtum; RAVE RaveDAO; RAY Raydium; ROBO Fabric Protocol; RSR Reserve Rights; SAHARA Sahara AI; SAND The Sandbox; SEI Sei; SHELL MyShell; SHIB Shiba Inu;
+  SNX Synthetix; SPACE Spacecoin; SPX SPX6900; SSV SSV Network; STRK Starknet; STX Stacks; SUI Sui; SUSHI Sushi; SYRUP Maple Finance; TAO Bittensor; THETA Theta Network; TIA Celestia; GRAM Gram (prev. Toncoin);
+  TRB Tellor Tributes; TRUMP Official Trump; TRUTH Swarm Network; TRX TRON; UB Unibase; UNI Uniswap; VANA Vana; VIRTUAL Virtuals Protocol; VVV Venice Token; W Wormhole; WCT WalletConnect Token; WET HumidiFi; WIF dogwifhat;
+  WLD Worldcoin; WLFI World Liberty Financial; XDP Doppler Finance; XLM Stellar; XTZ Tezos; YB Yield Basis; YGG Yield Guild Games; ZAMA Zama; ZBT ZEROBASE; ZEN Horizen; ZETA ZetaChain; ZIL Zilliqa; ZK ZKsync; ZKP zkPass;
+  ZORA Zora; ZRO LayerZero; ZRX 0x Protocol`;
 // good: at least +1 · bad: at most -1 · nothing: in between
 const meaning = (score, { good = [], bad = [], nothing = [] }) => {
   const wrong = [];
@@ -243,9 +259,44 @@ await run('haber', {
   'kripto: haber hangi coinle ilgili, kriptoyla ilgili mi': () => {
     const who = (title, u = []) => analyzeArticle({ title }, u).coins, U = ['ZEC', 'PEPE', 'ONE', 'NEAR', 'W', 'TAO'];
     assert.deepEqual(who('Solana and Ripple rise, Ether slips'), ['ETH', 'SOL', 'XRP']); assert.deepEqual(who('BITCOIN holds'), ['BTC']); assert.deepEqual(who('Altogether solid linkage of adaptive suites'), []);
-    assert.deepEqual(who('ZEC and PEPE jump', U), ['ZEC', 'PEPE']); assert.deepEqual(who('pepe the frog, TAOS town, ONE more thing NEAR you, W shaped', U), []);
+    assert.deepEqual(who('ZEC and PEPE jump', U), ['ZEC', 'PEPE']); assert.deepEqual(who('pepe the frog, TAOS town, ONE more thing near you, W shaped', U), []); assert.deepEqual(who('NEAR and TAO rise', U), ['NEAR', 'TAO']);
     const crypto = title => analyzeArticle({ title }).crypto;
     assert.equal(crypto('Anthropic Stock Jumps as Claude Maker Secures $1.9 Billion Australian Data Center Deal'), false); assert.equal(crypto('Paribu halts token withdrawals'), true); assert.equal(crypto('Dogecoin bridge loses $5 million'), true);
+  },
+  'kripto: coin adıyla da tanınır (CoinGecko\'nun adları)': () => {
+    const l = COINGECKO.trim().split(/;\s*/).map(x => x.match(/^(\S+) (.+)$/).slice(1)); assert.equal(l.length, 187); assert.equal(new Set(l.map(x => x[0])).size, 187);
+    for (const [c, name] of l) for (const t of [`About ${name} today`, `${name}: a new start`, `The plan of ${name}`]) assert.deepEqual(coinsIn(t), [c], t);
+    for (const [c, name] of l) if (!/^(Bitcoin|Ethereum|Solana|Dogecoin|Cardano|Chainlink)|\(prev/.test(name)) assert.deepEqual(coinsIn(`x${name}y`), [], name);      // not inside a longer word
+  },
+  'kripto: aynı söz başka bir şeyse coin sayılmaz (gerçek başlıklar)': () => {
+    const U = ['ZEC', 'ATH', 'APR', 'ACH', 'GMT', 'SPX', 'SHIB', 'LIT', 'MOVE', 'TRUMP', 'NIGHT', 'OP', 'S', 'CC', 'UNI', 'INIT', 'SUI', 'ETHFI', 'SATS', 'ZKP'];
+    const is = (title, ...coins) => assert.deepEqual(coinsIn(title, U).sort(), coins.sort(), title);
+    // a name that is an ordinary word too
+    is('Optimism Foundation Agreed to Give Kraken $42.5M', 'OP'); is("Lido DAO: Optimism's OP token", 'LDO', 'OP'); is('Optimism (OP) falls', 'OP'); is('Bridge across Arbitrum and Optimism', 'ARB', 'OP'); is("Uniswap's UNI Slides 8% Despite Upgrade Optimism", 'UNI');
+    is('Litecoin Hits Five-Month High Amid ETF Optimism', 'LTC'); is('Optimism Rises as Stocks Rally'); is('Render Network Eyes Solana Migration', 'RENDER', 'SOL'); is("Grayscale's SEC Victory May Render Alameda's Redemptions Lawsuit Unnecessary");
+    is('Gala Games Hacker Returns $23M', 'GALA'); is("Trump's Pro-Crypto Bluster at NFT Gala Lacked Policy Substance"); is('Midnight Network goes live', 'NIGHT'); is("Midnight's launch", 'NIGHT'); is('The deadline is Midnight on Friday');
+    is('Lighter Halts Withdrawals After Leaked API Key Drains $10.4M', 'LIT'); is('Lighter Prison Sentence Sought for Founder'); is('Flow Traders, Wormhole partner to boost liquidity', 'W'); is('Flow blockchain halts', 'FLOW'); is('Bitcoin sees record Stock-to-Flow miss', 'BTC');
+    is('Fantom unveils Sonic Foundation for new Sonic Chain', 'S'); is('Solana Layer-2 Sonic SVM Launching Token Tuesday', 'SOL'); is('Canton Network adds a bank', 'CC'); is('Canton, Ohio votes'); is('Movement Labs suspends co-founder following MOVE market turmoil', 'MOVE');
+    is('A Movement Against Mining'); is('Plasma Foundation', 'XPL'); is('Blood Plasma Startup'); is('Grass airdrop', 'GRASS'); is('Grass Roots Lobby'); is('Walrus token', 'WAL'); is('Walrus Rescue'); is('Babylon staking', 'BABY'); is('Babylon Falls');
+    // ... or counts unless something else stands beside it
+    is('Curve Finance founder cuts debt', 'CRV'); is('Yield Curve Inversion Deepens'); is("Arthur Hayes' 'Left Curve' Strategy"); is('Compound Finance site potentially breached', 'COMP'); is('Miner Woes Compound as Costs Rise'); is('How to Compound Your Yield'); is('Compound Interest Explained');
+    is('Monero, Zcash and Dash Follow Crypto Market Pullback', 'XMR', 'ZEC', 'DASH'); is("Winning Key on Yuga Labs Dookey Dash Gets $1.1M Bid"); is('ANT Rises in Mad Weekend Dash'); is('The Dash for Gold'); is('Blur Plunges 7%', 'BLUR'); is('Lines Blur Between Banks and Funds'); is('Blur the Line'); is('Lines Blur as Banks Enter Crypto');
+    is('First Kusama parachain auction', 'KSM'); is('Shytoshi Kusama and the SHIB community', 'SHIB'); is('Sushi taps into ZetaChain', 'SUSHI', 'ZETA'); is('Super Sushi Samurai token plunges 99%'); is("Harmony's ONE token plunges 40% after exploit", 'ONE'); is('Banks in Harmony With Rules');
+    is('Stacks moves up post-quantum upgrade target', 'STX'); is('DeFi Dev Corp Buys the SOL Dip, Stacks Another $18 Million', 'SOL'); is("Bitcoin's Decline: How It Stacks Up Against Past Corrections", 'BTC'); is('Strategy Stacks $18 Million'); is('Strategy Stacks 1,000 Coins'); is('Bitmine Stacks More Ether', 'ETH');
+    is('Theta 1-click staking', 'THETA'); is('Theta Decay Explained'); is('Yearn proposes a buyback', 'YFI'); is('Traders Yearn for Rate Cuts'); is('Terra crash', 'LUNA'); is('Terra Nova Fund'); is('Sky Protocol votes', 'SKY'); is('MakerDAO votes', 'SKY'); is('Sky Mavis turns to user-generated content');
+    is('Bitcoin Wallet Maker Trezor Says More Customer Data Has Been Exposed', 'BTC'); is("Trump's memecoin slides", 'TRUMP'); is('TRUMP Token Sinks', 'TRUMP'); is('Trump token', 'TRUMP'); is('Melania Trump coin'); is('Trump speaks'); is('Venice AI', 'VVV'); is('Venice Biennale');
+    // a coin whose name begins like another one
+    is('Bitcoin Cash down to $228', 'BCH'); is('Bitcoin, Bitcoin Cash climb', 'BTC', 'BCH'); is('Kraken delists Bitcoin SV', 'BSV'); is('The Long Collapse of Bitcoin Gold'); is('Ethereum Classic price goes ballistic', 'ETC'); is('Ethereum Name Service', 'ENS'); is('Ether.fi (ETHFI) Rebounds', 'ETHFI'); is('Ether rebounds', 'ETH');
+    is('Sui falls', 'SUI'); is('SUI falls', 'SUI'); is('Ripple wins', 'XRP'); is('The Ripple Effect of Tariffs'); is('Avalanche falls', 'AVAX'); is('An Avalanche of Liquidations'); is('$TRUMP, #ZEC', 'TRUMP', 'ZEC');
+    // capitals that stand for something else
+    is('Axie Infinity Sets ATH', 'AXS'); is('Price predictions 12/29: SPX, DXY, BTC, ETH', 'BTC', 'ETH'); is('SPX6900 soars', 'SPX'); is('USDD pays 20% APR'); is('ACH payments at 9 GMT'); is('A ZKP for 100 SATS');
+  },
+  'kripto: haber başlıktaki coinindir; özet yalnız başlıkta coin yoksa sayılır': () => {
+    const who = (title, desc) => analyzeArticle({ title, desc }, ['ZEC']).coins;
+    assert.deepEqual(who('AVAX price hits another record high', 'Traders bet on protocols that rival Ethereum'), ['AVAX']); assert.deepEqual(who("Breaking: Harmony's Horizon Bridge hacked for $100M", 'The bridge between Ethereum and Bitcoin'), ['ONE']);
+    assert.deepEqual(who('Privacy coin jumps 20%', 'Zcash rose with Monero'), ['XMR', 'ZEC']); assert.deepEqual(who('Privacy coin jumps 20%', 'ZEC rose'), ['ZEC']); assert.deepEqual(who('Bank opens crypto desk', ''), []); assert.deepEqual(analyzeArticle({ title: 'x' }).coins, []);
+    const at = title => { const r = newsScores([{ ...analyzeArticle({ title }, ['ZEC']), t: T0 }], ['BTC', 'ZEC'], T0); return [r.coins.BTC.score, r.coins.ZEC.score, r.market]; };
+    assert.deepEqual(at('Zcash hacked'), [0, -3, 0], 'ad, yalnız o coine'); assert.deepEqual(at('Monero hacked'), [0, 0, 0], 'botun işlem yapamadığı coin piyasa haberi değildir'); assert.deepEqual(at('Crypto exchange hacked'), [-0.9, -0.9, -3]);
   },
   'kripto: yaş, piyasa haberi, sınır': () => {
     const a = (score, coins, h = 0, o = {}) => ({ title: `haber ${score} ${coins} ${h} ${o.k || ''}`, score, coins, t: T0 - h * HOUR, crypto: true, ...o }), at = (...l) => newsScores(l, ['BTC', 'ZEC'], T0);
