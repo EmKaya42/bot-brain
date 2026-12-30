@@ -1,7 +1,7 @@
 # Research 68b: how likely is the account to be above 1,000 $ after 30 / 60 / 90 days? Block bootstrap of the daily results of today's rules (0.45 x SHORT signals + 0.65 x basket C2 since Research 100; K= and G= in the environment for others) over the past periods
-import os,sys,time; os.environ.setdefault('SCRATCH','/tmp/claude-0/s/472949100093/scratchpad'); sys.path.insert(0,os.environ['SCRATCH']+'/r65'); os.chdir(os.environ['SCRATCH']+'/r65'); t0=time.time()
+import os,sys,time; ARG=sys.argv[1:]; sys.argv=sys.argv[:1]; os.environ.setdefault('SCRATCH','/tmp/claude-0/s/472949100093/scratchpad'); sys.path.insert(0,os.environ['SCRATCH']+'/r65'); os.chdir(os.environ['SCRATCH']+'/r65'); t0=time.time()
 from t66 import *; import l
-EQ0=float(sys.argv[1]) if len(sys.argv)>1 else 964; K_,G_=float(os.environ.get('K','.45')),float(os.environ.get('G','.65'))
+EQ0=float(ARG[0]) if ARG else 964; K_,G_=float(os.environ.get('K','.45')),float(os.environ.get('G','.65'))
 z=np.load(os.environ['SCRATCH']+'/r69/c2.npz'); C2=(z['E']+z['H'])/2; A0=int((np.datetime64('2024-02-25')-o.day[0]).astype(int)); uo=o.top(60); Co=(ls3(o,score(o),uo)+ls3(o,l.flow(10),uo))/2; PA=sh+A0
 W=fb.cut(C2); W[PA:]=0; Wo=l.cut(Co); L=min(o.D,p.D-sh)
 for i,n in enumerate(onm):
@@ -12,7 +12,7 @@ for s,off,t,x in curves():
     if ok.mean()<.95: continue
     y=K_*x[ok]+G_*b[i[ok]]; d=(t[ok]-1)//86400000
     for k in np.unique(d): days.setdefault(int(k),[]).append(np.prod(1+y[d==k])-1)
-D_=np.array(sorted(days)); tot=np.array([np.mean(days[k]) for k in D_]); per=np.split(tot,np.flatnonzero(np.diff(D_)!=1)+1); print(len(tot),'ayrı gün,',len(per),'kesintisiz parça · günlük ort %+.3f%% sapma %.2f%% · Sharpe %.2f'%(tot.mean()*100,tot.std()*100,tot.mean()/tot.std()*365**.5),round(time.time()-t0),'sn')
+D_=np.array(sorted(days)); tot=np.array([np.mean(days[k]) for k in D_]); per=np.split(tot,np.flatnonzero(np.diff(D_)!=1)+1); print(f'hesap {EQ0:.0f} $ · paylar {K_} + {G_} ·',len(tot),'ayrı gün,',len(per),'kesintisiz parça · günlük ort %+.3f%% sapma %.2f%% · Sharpe %.2f'%(tot.mean()*100,tot.std()*100,tot.mean()/tot.std()*365**.5),round(time.time()-t0),'sn')
 dd=lambda r:(1-np.cumprod(1+r)/np.maximum.accumulate(np.r_[1,np.cumprod(1+r)])[1:]).max()*100   # the honest expectation: every 55-day window of the calendar
 w=[r[i:i+55] for r in per for i in range(len(r)-54)]; v=np.array([np.prod(1+x)-1 for x in w])*100; f=np.array([dd(x) for x in w])
 print(f'55 günlük {len(v)} pencere: ort {v.mean():+.1f} ortanca {np.median(v):+.1f} · kârda %{(v>0).mean()*100:.0f} · en kötü {v.min():+.1f}, kötü %5 {np.quantile(v,.05):+.1f}, iyi %5 {np.quantile(v,.95):+.1f} · pencere içi düşüş ort {f.mean():.1f} en çok {f.max():.1f} · bütün günlerde en büyük düşüş %{max(dd(r) for r in per):.1f}')

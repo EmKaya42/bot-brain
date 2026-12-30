@@ -1,5 +1,5 @@
 # conditions 2 – 4 of hipotez95.md with real position tracking: signals from the backtest (every new trade sized by the day's factor), basket = target weights × factor with the cost of the change
-import os, sys, numpy as np; S0 = os.environ['SCRATCH']; BT0 = S0 + '/bt'; os.environ['CURVES'] = 'r95:Pqs20gs'; os.environ['CURVEJOBS'] = BT0 + '/r88_jobs.txt'; sys.path.insert(0, __import__('os').path.dirname(__import__('os').path.abspath(__file__))); from f95 import SET; sys.path.insert(0, S0 + '/r65'); os.chdir(S0 + '/r65')
+import os, sys, numpy as np; ARG = sys.argv[1:]; S0 = os.environ['SCRATCH']; BT0 = S0 + '/bt'; os.environ['CURVES'] = 'r95:Pqs20gs'; os.environ['CURVEJOBS'] = BT0 + '/r88_jobs.txt'; sys.path.insert(0, __import__('os').path.dirname(__import__('os').path.abspath(__file__))); from f95 import SET; sys.path.insert(0, S0 + '/r65'); os.chdir(S0 + '/r65')
 from t66 import *; import l, combo54 as cb
 z = np.load(S0 + '/r69/c2.npz'); C2 = (z['E'] + z['H']) / 2; A0 = int((np.datetime64('2024-02-25') - o.day[0]).astype(int)); uo = o.top(60); Co = (ls3(o, score(o), uo) + ls3(o, l.flow(10), uo)) / 2; PA = sh + A0; W = fb.cut(C2); W[PA:] = 0; Wo = l.cut(Co); L = min(o.D, p.D - sh)      # Binance futures until 24 Feb 2024, then the live universe of OKX (as in scripts/r68/mc.py)
 for i, n in enumerate(onm):
@@ -41,7 +41,7 @@ def calendar(name, A, N):
     (d, a), (_, b) = A, N; q = (d >= Y21); print(f'  {name:34s} 2021–26: Sharpe {shp(a[q]):.2f} → {shp(b[q]):.2f} · toplam {a[q].sum() * 100:+.0f} → {b[q].sum() * 100:+.0f} · sapma {a[q].std() * 100:.2f} → {b[q].std() * 100:.2f} · en büyük düşüş {dd(a[q]):.1f} → {dd(b[q]):.1f} · en kötü gün {a[q].min() * 100:.1f} → {b[q].min() * 100:.1f} · fark t {tt((b - a)[q]):+.2f} (aynı sapmada {tt((b * a[q].std() / b[q].std() - a)[q]):+.2f})')
     r = d >= APR20; r &= ~q; print(f'  {"":34s} 2020 Nis–Ara: Sharpe {shp(a[r]):.2f} → {shp(b[r]):.2f} · toplam {a[r].sum() * 100:+.1f} → {b[r].sum() * 100:+.1f} · düşüş {dd(a[r]):.1f} → {dd(b[r]):.1f}')
 if __name__ == '__main__':
-    V = sys.argv[1:] or ['vm']; base = rows('', ''); A = days('', ''); print('43 dönem, gerçek pozisyon takibi ve masraf:')
+    V = ARG or ['vm']; base = rows('', ''); A = days('', ''); print('43 dönem, gerçek pozisyon takibi ve masraf:')
     for v in V: compare(v + ' ikisi de', rows(v, v), base)
     v = V[0]; compare(v + ' yalnız sinyaller', rows(v, ''), base); compare(v + ' yalnız sepet', rows('', v), base); print('her takvim günü bir kez:')
     for v in V: calendar(v, A, days(v, v))

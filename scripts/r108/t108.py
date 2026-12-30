@@ -1,9 +1,9 @@
 # Research 108: both sides of the bot on the never opened years 2018-2019 (dollar candles from Binance spot) and the question of the shares. Rule: bt/r41/hipotez108.md
 # usage: SCRATCH=<scratchpad> python3 -W ignore t108.py [variant of the signals, default Nqs20gsu60]
-import os,sys; sys.path.insert(0,'/home/user/bot-brain/scripts/r97'); os.environ['SCRATCH']
+import os,sys; ARG=sys.argv[1:]; sys.path.insert(0,'/home/user/bot-brain/scripts/r97'); os.environ['SCRATCH']
 from pay100 import *
 import xs54; from okx54 import ls3 as LS,score as SC_
-V=sys.argv[1] if len(sys.argv)>1 else 'Nqs20gsu60'
+V=ARG[0] if ARG else 'Nqs20gsu60'
 q=xs54.P('panel_spot.npz'); q.names=np.array([str(x) for x in q.names]); Wq=LS(q,SC_(q),q.top(60)); Bq=r4of(q,Wq)
 def fresh(curves):
     os.environ['CURVES']=curves; os.environ['CURVEJOBS']=S0+'/bt/s108_jobs7.txt'; R=[]
