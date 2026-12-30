@@ -197,7 +197,7 @@ tr.row td{transition:background .2s}tr.row:hover td{background:rgba(255,255,255,
       <div class="chart" id="chart"><svg id="svg"></svg><div class="tip" id="tip"></div></div>
     </div>
     <div class="panel">
-      <div class="ph">BU DÖNEMİN SEÇİMİ <span class="sub" id="plansub"></span></div>
+      <div class="ph">SEÇİM SIRASI <span class="sub" id="plansub"></span></div>
       <div class="pb" id="plan"></div>
     </div>
   </div>
@@ -339,12 +339,13 @@ function chart(m) {
 
 function plan(m) {
   const rg = m.regime || {}, R = m.rule;
-  $('plansub').textContent = `${R.days < 60 ? 'aylık' : '3 aylık'} · ${R.top} hisse · eşit ağırlık`;
+  $('plansub').textContent = `${m.lastRebal ? 'bugünkü sıra' : 'ilk alım'} · ${R.days < 60 ? 'aylık' : '3 aylık'} · ${R.top} hisse · eşit ağırlık`;
   let h = '';
   if (!rg.on) h += `<p class="note" style="margin-bottom:8px"><b class="neg">Endeks 200 günlük ortalamanın altında.</b> Kural bunu beklemez: endeksten güçlü giden hisseler zayıf piyasada da tutulur. Bu yüzden düşüşler derin olabilir (testte en kötü düşüş ~%33).</p>`;
   const cands = m.watch.filter(w => w.pick).slice(0, R.top + 3);
-  const when = m.lastRebal ? '' : `<p class="note" style="margin-bottom:8px"><b>Bekleyen alımlar:</b> ${m.short === 'BIST' ? 'Borsa İstanbul açılınca (10:00 TSİ, ilk kontrol ~10:40)' : 'New York açılınca (17:30 TSİ, ilk kontrol ~18:40)'} işaretli hisseler eşit tutarla alınır. Fiyat o anki fiyat olur.</p>`;
-  h += when + (cands.length ? `<table><tr><th>#</th><th>HİSSE</th><th class="n">6 AY / ENDEKS</th><th>GRAFİK</th><th>ŞİRKET</th></tr>` + cands.map(w => `<tr><td class="dim mono">${w.rank}</td><td><span class="sym">${esc(w.s)}</span> ${w.plan ? '<span class="pill g">SEÇİLDİ</span>' : w.veto ? `<span class="pill r" title="${esc(w.veto)}">${/haber/.test(w.veto) ? 'HABER' : 'GRAFİK'}</span>` : '<span class="pill">yedek</span>'} ${w.held ? '<span class="pill y">elde</span>' : ''}</td><td class="n ${cls(w.rs)}">${pct(w.rs)}</td><td>${esc((SETUP[w.setup] || [w.setup])[0])}</td><td>${w.fin?.grade ? `<span class="pill ${w.fin.grade === 'güçlü' ? 'g' : w.fin.grade === 'zayıf' ? 'r' : ''}">${esc(w.fin.grade)}</span>` : '<span class="dim">—</span>'}</td></tr>`).join('') + '</table>'
+  // the list is today's order and changes every day; only before the first purchase is it what will really be bought
+  const when = m.lastRebal ? `<p class="note" style="margin-bottom:8px"><b>Bu liste bugünkü sıra, alım listesi değil.</b> Elde olanlar son seçimde (${day(m.lastRebal)}) belirlendi. Alım satım yalnız seçim gününde yapılır, sıradaki ${day(m.nextRebal)}. "ilk ${R.top}": seçim bugün olsaydı alınacaklar.</p>` : `<p class="note" style="margin-bottom:8px"><b>Bekleyen alımlar:</b> ${m.short === 'BIST' ? 'Borsa İstanbul açılınca (10:00 TSİ, ilk kontrol ~10:40)' : 'New York açılınca (17:30 TSİ, ilk kontrol ~18:40)'} işaretli hisseler eşit tutarla alınır. Fiyat o anki fiyat olur.</p>`;
+  h += when + (cands.length ? `<table><tr><th>#</th><th>HİSSE</th><th class="n">6 AY / ENDEKS</th><th>GRAFİK</th><th>ŞİRKET</th></tr>` + cands.map(w => `<tr><td class="dim mono">${w.rank}</td><td><span class="sym">${esc(w.s)}</span> ${w.plan ? `<span class="pill g">${m.lastRebal ? `ilk ${R.top}` : 'SEÇİLDİ'}</span>` : w.veto ? `<span class="pill r" title="${esc(w.veto)}">${/haber/.test(w.veto) ? 'HABER' : 'GRAFİK'}</span>` : '<span class="pill">yedek</span>'} ${w.held ? '<span class="pill y">elde</span>' : ''}</td><td class="n ${cls(w.rs)}">${pct(w.rs)}</td><td>${esc((SETUP[w.setup] || [w.setup])[0])}</td><td>${w.fin?.grade ? `<span class="pill ${w.fin.grade === 'güçlü' ? 'g' : w.fin.grade === 'zayıf' ? 'r' : ''}">${esc(w.fin.grade)}</span>` : '<span class="dim">—</span>'}</td></tr>`).join('') + '</table>'
     : `<div class="empty">şu an kurala uyan hisse yok</div>`);
   h += `<p class="note" style="margin-top:10px"><b>Kural:</b> ${esc(R.text)}. Şirket haberleri çok olumsuzsa ya da grafiğinde açıklanamayan bir sıçrama varsa hisse atlanır, yerine sıradaki alınır. Bir sonraki seçimde listeden düşen satılır; arada zarar durdurma yok (uzun vade).</p>`;
   $('plan').innerHTML = h;
@@ -384,7 +385,7 @@ function watch(m) {
   for (const w of ws) {
     const st = SETUP[w.setup] || [w.setup, ''], cm = Math.max(-1, Math.min(1, w.flow.cmf * 3));
     const wi = (typeof wIdx === 'number' ? ++wIdx : (wIdx = 0));
-    h += `<tr class="row ${w.held ? 'held' : ''} ${wi >= 15 ? 'wx' : ''}" data-s="${esc(w.s)}"><td><span class="sym">${esc(w.s)}</span> ${w.plan ? '<span class="pill g">seçim</span>' : ''}<div class="nm">${esc(w.name)}</div></td>
+    h += `<tr class="row ${w.held ? 'held' : ''} ${wi >= 15 ? 'wx' : ''}" data-s="${esc(w.s)}"><td><span class="sym">${esc(w.s)}</span> ${w.plan ? `<span class="pill g">${m.lastRebal ? `ilk ${m.rule.top}` : 'seçim'}</span>` : ''}<div class="nm">${esc(w.name)}</div></td>
       <td class="n">${nf(w.px)}<br><span class="${cls(w.chg)}">${pct(w.chg, 2)}</span></td>
       <td class="n"><b>${w.score}</b><span class="dim">/80</span></td>
       <td><span class="pill ${st[1]}">${st[0]}</span><div class="dim" style="font-size:10px;margin-top:3px">RSI ${nf(w.rsi, 0)} · zirveden ${pct(w.fromHigh, 0)}</div></td>

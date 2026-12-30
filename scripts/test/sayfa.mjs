@@ -325,13 +325,28 @@ T['borsa paneli: şirketin parası ve haberleri, atlanan hisseler'] = async () =
     const silent = m.watch.find(w => !m.companyNews[w.s]); assert.match((await open(silent))[0], /son 3 günde haber yok/);
     await p.click('#filt [data-f=fin]'); assert.equal(p.$$('#watch tr.row').length, m.watch.filter(w => w.fin?.grade === 'güçlü').length); await p.click('#filt [data-f=all]');
     for (const a of m.news) assert.ok(p.text('#news').includes(a.title)); const cands = p.$$('#plan tr').slice(1);
-    for (const r of cands) { const w = m.watch.find(w => r.querySelector('.sym').textContent === w.s), t = r.textContent; assert.equal(t.includes('SEÇİLDİ'), !!w.plan, w.s); assert.equal(t.includes('HABER'), /haber/.test(w.veto || ''), `${w.s}: ${w.veto}`); assert.equal(t.includes('GRAFİK'), /grafi/.test(w.veto || ''), `${w.s}: ${w.veto}`); assert.equal(t.includes('yedek'), !w.plan && !w.veto, w.s); }
+    for (const r of cands) { const w = m.watch.find(w => r.querySelector('.sym').textContent === w.s), t = r.textContent; assert.equal(t.includes(`ilk ${m.rule.top}`), !!w.plan, w.s); assert.equal(t.includes('HABER'), /haber/.test(w.veto || ''), `${w.s}: ${w.veto}`); assert.equal(t.includes('GRAFİK'), /grafi/.test(w.veto || ''), `${w.s}: ${w.veto}`); assert.equal(t.includes('yedek'), !w.plan && !w.veto, w.s); }
     if (m === us) { assert.ok(cands.some(r => r.textContent.includes('HABER')) && cands.some(r => r.textContent.includes('GRAFİK')), 'atlanan hisseler listede'); assert.match(p.text('#plan'), /200 günlük ortalamanın altında/); }
   }
   assert.equal(grades.size, 4, 'örnekte eksik not: ' + [...grades]);
   const q = new Page('borsa.html', { now, answer: () => s }); await q.pass(500); clean(q, 'HTML içeren metinler');
   // a list without any news, and a market that has never been checked
   for (const m of Object.values(state.markets)) { m.news = []; m.companyNews = {}; m.watch.forEach(w => { w.news = null; w.fin = null; w.pick = false; }); } const r = new Page('borsa.html', { now, answer: () => state }); await r.pass(500); clean(r, 'haber yok'); assert.match(r.text('#news'), /haber y/); assert.match(r.text('#plan'), /kurala uyan hisse yok/);
+};
+// today's order is not what the bot holds: a share it never bought was shown as "SEÇİLDİ" (30 Dec 2026)
+T['borsa paneli: bugünkü sıra alım listesi sanılmaz, ilk alımdan önce ise alım listesidir'] = async () => {
+  let differ = 0, first = 0;
+  for (const name of ['ilk', 'orta', 'son']) for (const fresh of [false, true]) {
+    const { now, state } = read('borsa_' + name), p = new Page('borsa.html', { now, answer: () => state }); for (const m of Object.values(state.markets)) if (fresh) { m.lastRebal = 0; m.nextRebal = null; m.positions = []; m.watch.forEach(w => { w.held = false; }); } await p.pass(500);
+    for (const m of Object.values(state.markets)) {
+      await p.click(`.tab[data-mk=${m.id}]`); await p.click('#filt [data-f=all]'); const t = p.text('#plan'), sub = p.text('#plansub'), list = p.$$('#watch tr.row').map(r => [m.watch.find(w => w.s === r.dataset.s), r.querySelector('td').textContent]), top = `ilk ${m.rule.top}`;
+      if (m.lastRebal) {
+        assert.doesNotMatch(t, /SEÇİLDİ|Bekleyen/, `${name} ${m.id}`); assert.match(t, /bugünkü sıra, alım listesi değil/); assert.match(sub, /^bugünkü sıra · /); for (const x of [m.lastRebal, m.nextRebal]) assert.ok(t.includes(new Date(x).toLocaleDateString('tr-TR', { day: '2-digit', month: 'long', year: 'numeric' })), `${name} ${m.id}: ${t.slice(0, 260)}`);
+        for (const [w, s] of list) { assert.equal(s.includes(top), !!w.plan, w.s); assert.ok(!s.includes('seçim'), w.s); } differ += m.watch.filter(w => w.plan && !w.held).length;
+      } else { first++; assert.match(t, /Bekleyen alımlar/); assert.match(sub, /^ilk alım · /); assert.doesNotMatch(t, /bugünkü sıra/); assert.ok(m.watch.some(w => w.plan)); for (const [w, s] of list) { assert.equal(s.includes('seçim'), !!w.plan, w.s); assert.ok(!s.includes(top), w.s); } assert.equal((t.match(/SEÇİLDİ/g) || []).length, m.watch.filter(w => w.plan).length, name); }
+    } clean(p, name);
+  }
+  assert.ok(differ > 0, 'örnekte sırası ilk N olup elde olmayan hisse yok'); assert.ok(first >= 6);
 };
 T['borsa paneli: bir borsanın hatası öbüründe görünmez, sunucu hatası'] = async () => {
   const { now, state } = read('borsa_son'); state.markets.bist.lastError = 'XU100.IS endeks verisi alınamadı'; let a = state;
