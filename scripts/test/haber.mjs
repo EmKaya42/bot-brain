@@ -91,6 +91,19 @@ await run('haber', {
     for (const w of ['not', 'never', "isn't", 'hasn’t']) for (const m of ['', ' yet', ' been', ' yet been']) assert.equal(counts(`Plan ${w}${m} approved`), false, w + m); assert.equal(counts('Nothing yet: plan approved'), true);
     for (const w of ['False claim', 'It falsely said', 'Fake report', 'What if', 'Unless', 'Whether', 'Once']) for (const x of ['approves', 'approved', 'gets approval of the ETF']) { assert.equal(lex(`${w} the DAO ${x}`).s, 0, `${w} ${x}`); if (!/fals|fake/i.test(w) || !/ /.test(x)) for (const c of ',;:') assert.equal(lex(`${w} one${c} the DAO ${x}`).s, 2, `${w}${c} ${x}`); }
     assert.equal(counts('Once-tiny plan approved'), true); assert.equal(lex('SEC approves ban on an ETF').s, -2); assert.equal(lex('SEC approves an ETF').s, 4); },
+  'kripto: kötü bir şeyin artması iyi haber, azalması kötü haber değildir (kelimeler ikinci kez yazıldı)': () => {
+    const ill = { hacks: -3, hacking: 0, theft: 0, thefts: 0, phishing: 0, scams: -2, fraud: -2, frauds: -2, crime: 0, crimes: 0, exploits: -3, attacks: -1.5, 'rug pulls': -3, losses: 0, liquidations: -1, outflows: -1.5, inflation: 0, unemployment: 0, layoffs: 0, shorts: 0, 'short positions': 0, 'short interest': 0, 'short bets': 0, volatility: 0, difficulty: 0 };
+    const up = { surge: 1.5, soar: 2, jumps: 1, jumped: 1, climbs: 1, rises: 1, 'hit all-time high': 2, 'at record high': 2 }, down = { plunge: -2, crash: -2, tumble: -1.5, slump: -1.5, drop: -1, falls: -1, fell: -1, slides: -1, slips: -1, dipped: -1, sink: -1.5, sank: -1.5, decline: -1 };
+    for (const [w, v] of Object.entries(ill)) {
+      for (const m of Object.keys({ ...up, ...down })) { const s = lex(`Crypto ${w} ${m}`).s; assert.ok(s === v || (s === 0 && m in down), `${w} ${m}: ${s}`); }
+      for (const m of ['hit a new', 'hits its', 'reach an', 'reaches another', 'reached a fresh', 'set a new', 'sets their', 'at an', 'near a', 'nears a', 'to an', 'surge to a', 'soar to an', 'jumped by 9% to a', 'climbs more than 9.5% to', 'rises over 9% to', 'rose nearly 9% to another', 'surged about 9% to', 'climbed almost 9% to a new', 'have hit a', 'has reached an', 'had set a']) for (const h of ['all-time high', 'record high']) assert.equal(lex(`Crypto ${w} ${m} ${h}`).s, v, `${w} ${m} ${h}`);
+      for (const m of ['Surge', 'Jump', 'Rise', 'Gain', 'Record high', 'Drop', 'Decline', 'Plunge', 'Slump', 'Slide']) for (const x of ['in', 'of', 'in the crypto', 'of crypto-linked']) assert.equal(lex(`${m} ${x} ${w}`).s, v, `${m} ${x} ${w}`);
+      for (const m of 'fall falls fell falling drop drops dropped dropping decline declines declined declining decrease decreases decreased decreasing slow slows slowed slowing slow_down ease eases eased easing cool cools cooled cooling plunge plunges plunged slump slumps slumped slid slide slides shrink shrinks shrank down'.split(' ').map(x => x.replace('_', ' ')))
+        for (const h of ['', ' have', ' has', ' had', ' are', ' were', ' is', ' was']) assert.equal(lex(`Crypto ${w}${h} ${m} 12%`).s, 0, `${w}${h} ${m}`);
+      for (const l of [' and', ' from', ' through', ' in', ' due to', ',']) assert.equal(lex(`Hacks${l} crypto ${w}${l} losses fell`).s, 0, `hacks${l} ${w}`);
+    }
+    for (const end of ['', ',', ';', ':', '.', '?', '!', ' – report', ' — report', ' $5M', ' 12%', ...'as after following ahead in on at with for but and amid amidst to by from below above under over past more less again down nearly about almost while since despite during this last'.split(' ').map(x => ` ${x} noon`)]) { assert.equal(lex(`Crypto thefts soar${end}`).s, 0, `soar${end}`); assert.equal(lex(`Crypto hacks fell${end}`).s, 0, `fell${end}`); }
+    assert.deepEqual(['Crypto thefts soar bitcoin', 'Hacks slow bitcoin', 'Attacks tumble bitcoin', 'Crypto exchange outflows surge', 'Surge in exchange outflows', 'Anti-theft surge', 'Surge in one two three losses', 'Rally in volatility', 'Bitcoin surge', 'Shorts surge as bitcoin soars', 'Shorts and longs liquidated', 'A short liquidation', 'Shacks fell'].map(x => lex(x).s), [2, -3, -3, 1.5, 1.5, 1.5, 1.5, 1.5, 1.5, 2, -1, 0, -1]); },
   'hisse: her sözün puanı, altın haberinde de': () => { words(SHARES, share); assert.equal(SHARES.split(',').length, 123); },
   'kripto: toplamın yuvarlanması, özetin yarısı, en çok dört işaret': () => {
     const a = (title, desc) => analyzeArticle({ title, desc }); assert.deepEqual([a('hacked and stolen again').score, a('approved, soars, rally', '').score, a('approved', 'tumble').score, a('x', 'launch').score, a('launch', 'launch').score], [-4, 4, 2, 0.3, 0.8]);
@@ -258,7 +271,37 @@ await run('haber', {
       0 | $150,000,000,000 Coming to Bitcoin Market Once BlackRock BTC ETF Gets Approved, Predicts Bloomberg Analyst
       0 | What happens to XRP if the ETF gets approval
       2 | Once-tiny bank's token plan approved
-      -- buying back shares, or nothing, is not buying coins; a denied breach is none; a bad sign is bad
+      -- more of something bad is no good news (old headlines, read on 31 Dec 2026)
+      0 | Bitcoin, Ethereum And Other Crypto-related Thefts Soar To $1.38B In First Half Of 2024, Almost Double Compared To Last Year: Report
+      0 | North Korea’s crypto hacking hit all-time high in 2023
+      0 | Crypto Phishing Losses Soar to Near $500 Million in 2024, Affecting 330,000 Users
+      0 | Pendle Token Theft Surges, $5.62M Lost From Recent Permit Phishing
+      -3 | Crypto Hacks Surged to $92.5M in April 2025: Immunefi
+      -2 | FBI reports a 45% surge in losses tied to crypto fraud in 2023
+      -1.5 | Bitcoin, Ethereum ETF Outflows Surge ahead of Trump’s Tariff Liberation Day
+      -- less of it is no bad news
+      0 | Crypto losses from fraud and hacks declined 12% in May — Immunefi
+      0 | Crypto Losses Through Hacks and Rug Pulls Decreased 20% in 2024
+      0 | Crypto rug pulls have slowed, but are now more devastating: DappRadar
+      1 | Losses due to crypto hacks fall 67%, Bitcoin DeFi interest rises: Finance Redefined
+      0 | GBTC Outflows Slow Down, Signaling Potential Turnaround for Bitcoin Market
+      0 | Bitcoin Tags $59,000 as US CPI Inflation Falls to 3%
+      -- a livelier market, a harder puzzle for the miners and bets on a fall say nothing either way
+      0 | Bitcoin volatility drops below Nasdaq and S&P 500 for first time since 2018
+      0 | Challenges Mount For Bitcoin Miners As Difficulty Surges To Record High
+      0 | Bitcoin network difficulty jumps more than 9% to new all-time high
+      0 | Bitcoin mining difficulty hits fresh all-time high following record network hash rate
+      0 | Bitcoin Miners Catch a Break: Network Difficulty Slides 3.34%
+      0 | Dogecoin Shorts Hit All-Time High
+      1.5 | Over $300M in Shorts Liquidated as Bitcoin Surges Past $91K
+      0 | Bitcoin Peaks at $69,404 as Short Liquidations Surpass $27M
+      -- what the bad thing does to something else is bad; coins that leave an exchange are no loss
+      -3.5 | Attacks crash the Solana network
+      -4.5 | Exploits sink DeFi token
+      -1.5 | Attacks slow the Solana network
+      -5 | $560K exploit crashes token price by more than 40%: Unibot exploit
+      1.5 | Bitcoin exchange outflows surge
+      -1 | Longs liquidated
       0 | Strategy pauses Bitcoin purchases, buys back $243M in STRC shares
       0 | Michael Saylor’s Strategy Raises $300 Million, Buys Zero Bitcoin
       1 | Strategy buys 2,500 BTC
@@ -279,6 +322,9 @@ await run('haber', {
       2 | Tether supply at record high
       0 | Bitcoin trades 40% below its October 2025 all-time high
       -1 | XRP slides further from its record high
+      -- the point inside a number ends no sentence
+      0 | Gold climbs 9.5% to record high
+      2 | Nvidia falls. Bitcoin at record high
       -- short words inside longer ones: rates in accelerates, oil in turmoil, ether in whether, dollar in billion-dollar
       1 | Bitcoin accelerates gains
       -1.5 | Bitcoin turmoil deepens slump
