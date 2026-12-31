@@ -63,5 +63,6 @@ await Promise.all(Array.from({ length: SLOTS }, async () => {
   }
 }));
 console.log(`testler: ${n} iş, ${bad.length} hata · ${sec(t0)}, aynı anda ${SLOTS}`);
+if (!n) { console.error('Bu adla test yok: ' + only); process.exit(1); }   // a wrong name must not look like "0 errors"
 if (bad.length) { console.error('GEÇMEYEN TEST: ' + bad.join(', ') + ` · ayrıntı ${DIR}`); process.exit(1); }
 rmSync(DIR, { recursive: true, force: true });
