@@ -244,6 +244,10 @@ def test_the_probe_of_the_prices():
         want = {'mint': 'B', 'age': 200, 'traders': 9, 'chg': 5.0, 'mcap': 13500, 'back': 0.81, 'via': ['Pump.fun', 'Pump.fun'], 'page': 2.0, 'src': 'geckoterminal', 'pair': 'OTHER', 'list': 0.5,
                 'dex': 0.333, 'dex_curve': 0.333, 'last': 1.111, 'last_age': 40}
         assert {k: d['rows'][0][k] for k in want} == want and [r['mint'] for r in d['rows']] == ['B', 'A'] and d['rows'][1]['page'] == 1.0 and d['rows'][1]['pair'] == 'SOL' and d['rows'][1]['last'] is None, d['rows']
+        w.answers['currently-live'] = [{'mint': 'L', 'description': 'x' * 500}] * 5
+        d = json.loads(ask(load(), 'GET', '/api/pump?probe=raw', {}, b'')[2])
+        assert [d[k]['pool']['attributes']['address'] for k in ('sol', 'other')] == ['PA', 'PB'] and d['other']['trades']['data'][0]['attributes']['kind'] == 'buy' and d['sol']['trades'] is None, d
+        assert d['live'] == [{'mint': 'L', 'description': 'x' * 90}] * 2 and d['sol']['dex']['pairs'][0]['priceUsd'] == '0.0000045' and d['sol']['quote']['outAmount'], d
         w.answers['swap/v1/quote'] = 400
         sources._CACHE.clear()
         d = json.loads(ask(load(), 'GET', '/api/pump?probe=prices', {}, b'')[2])

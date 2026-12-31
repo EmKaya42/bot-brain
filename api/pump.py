@@ -7,6 +7,7 @@ GET  ?dry=1                   → one tick on a fresh state (nothing kept).
 GET  ?probe=1                 → which data sources answer from this server (pump.fun, GeckoTerminal, Solana RPC, Jupiter).
      ?probe=facts             → what Jupiter says of the coins the Scout sees at this moment, next to what their trade lists say.
      ?probe=prices            → the price of the same coins at the same moment from every source: which one is old?
+     ?probe=raw               → what the sources really send for two coins, one traded against SOL and one against something else.
 """
 import gzip
 import json
@@ -137,22 +138,51 @@ def probe_facts():
     return out
 
 
+def listed_pools():
+    """{coin: (what it is traded against, its raw row)} out of the lists this process has just read"""
+    from pumpbot import sources
+    out = {}
+    for r in [v for u, (_, v) in list(sources._CACHE.items()) if 'pools?' in u and isinstance(v, dict)]:
+        for p in r.get('data') or []:
+            base, quote = (sources._at(p, 'relationships', k, 'data', 'id') or '' for k in ('base_token', 'quote_token'))
+            out[base.replace('solana_', '')] = quote.replace('solana_', ''), p
+    return out
+
+
+def probe_raw():
+    """the most traded fresh coin against SOL and the most traded one against something else: every source's answer as it came, long texts cut"""
+    from pumpbot import scout, sources
+    now = time.time()
+    src = LiveSource(now + 40)
+    sol = src.sol_usd() or 60
+    coins = [c for c in src.new_coins() if not scout.wrong_age(c, now)]
+    facts, pools = src.facts([c['mint'] for c in coins]), listed_pools()
+    cut = lambda x: {k: cut(v) for k, v in x.items()} if isinstance(x, dict) else [cut(v) for v in x[:2]] if isinstance(x, list) else x[:90] if isinstance(x, str) else x      # noqa: E731
+    out = {'sol_usd': sol}
+    for name, same in (('sol', True), ('other', False)):
+        c = max((c for c in coins if c['mint'] in pools and (pools[c['mint']][0] == SOL_MINT) == same), key=lambda c: (facts.get(c['mint']) or {}).get('traders') or 0, default=None)
+        if c:
+            m, get = c['mint'], lambda name, url: cut(src._get(name, url))
+            out[name] = {'pool': cut(pools[m][1]), 'trades': get('geckoterminal', f'{sources.GT}/networks/solana/pools/{c["pool"]}/trades'), 'page': get('jupiter', f'{src.jup}/tokens/v2/search?query={m}'),
+                         'price': get('jupiter', f'{src.jup}/price/v3?ids={m}'), 'quote': get('jupiter', f'{src.jup}/swap/v1/quote?inputMint={SOL_MINT}&outputMint={m}&amount=20000000&slippageBps=2500'),
+                         'dex': get('dexscreener', f'https://api.dexscreener.com/latest/dex/tokens/{m}')}
+    out['live'] = cut(src._get('pump.fun', f'{sources.PUMP}/coins/currently-live?offset=0&limit=60&includeNsfw=false', sources.PUMP_HDR))
+    out['used'], out['errors'] = src.used, src.errors[:20]
+    return out
+
+
 def probe_prices():
     """How old is the price each source tells? The most traded fresh coins, all sources asked within a second: what an order would get now (Jupiter's quotes there and
     back; the middle of the two is the price without the fees) next to the coin's page, the list, DexScreener and, for the first ones, the last trade of the trade
     list with its age. The numbers of the sources are parts of the middle: 1 = the price of now. pair: what the coin is traded against on its curve."""
-    from pumpbot import page, route, scout, sources
+    from pumpbot import page, route, scout
     now = time.time()
     src = LiveSource(now + 40)
     sol = src.sol_usd() or 60
     coins = [c for c in src.new_coins() if not scout.wrong_age(c, now)]
     facts = src.facts([c['mint'] for c in coins])
     traded = sorted((c for c in coins if page.told(facts.get(c['mint'])) and (facts[c['mint']]['traders'] or 0) > 1), key=lambda c: -facts[c['mint']]['traders'])
-    pair = {}
-    for r in [v for u, (_, v) in list(sources._CACHE.items()) if 'pools?' in u and isinstance(v, dict)]:
-        for p in r.get('data') or []:
-            base, quote = (sources._at(p, 'relationships', k, 'data', 'id') or '' for k in ('base_token', 'quote_token'))
-            pair[base.replace('solana_', '')] = quote.replace('solana_', '')
+    pair = {m: q for m, (q, _) in listed_pools().items()}
     out = {'sol_usd': sol, 'coins': len(coins), 'known': len(facts), 'traded': len(traded), 'not_sol': sum(pair.get(c['mint'], SOL_MINT) != SOL_MINT for c in coins), 'rows': []}
     for i, c in enumerate(traded[:8]):
         f, t0 = facts[c['mint']], time.time()
@@ -197,7 +227,7 @@ class handler(BaseHTTPRequestHandler):
     def do_GET(self):
         q = parse_qs(urlparse(self.path).query)
         if q.get('probe'):
-            return self._send(200, {'facts': probe_facts, 'prices': probe_prices}.get(q['probe'][0], probe)())
+            return self._send(200, {'facts': probe_facts, 'prices': probe_prices, 'raw': probe_raw}.get(q['probe'][0], probe)())
         if q.get('dry'):   # one tick on a fresh paper state, nothing kept: shows what the bot sees right now
             t0 = time.time()
             src = LiveSource(t0 + C.TICK_BUDGET_S)
