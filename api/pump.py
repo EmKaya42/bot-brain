@@ -7,6 +7,7 @@ GET  ?dry=1                   → one tick on a fresh state (nothing kept).
 GET  ?probe=1                 → which data sources answer from this server (pump.fun, GeckoTerminal, Solana RPC, Jupiter).
      ?probe=facts             → what Jupiter says of the coins the Scout sees at this moment, next to what their trade lists say.
      ?probe=prices            → the price of the same coins at the same moment from every source: which one is old?
+     ?probe=trades            → the trade lists of the most traded fresh coins (research 115: what does an order get a few seconds later? goes away with it)
      ?probe=raw               → what the sources really send for two coins, one traded against SOL and one against something else;
                                 with &mint=<coin>&from=<unix s>&to=<unix s>: for that coin, and what each minute in between cost.
 """
@@ -216,6 +217,34 @@ def probe_prices():
     return out
 
 
+def probe_trades():
+    """Research 115. As many trade lists as GeckoTerminal hands out in a row, the most traded fresh coins first, in its own order: [unix s, block, buy, SOL, pieces,
+    wallet]. Coins worth less than at their launch are left out (only the agent of the Mayhem mode sells that low), and those not traded against SOL. pad makes the
+    answer long enough to be kept in a file by whoever asks."""
+    from pumpbot import curve, page, scout, sources
+    now = time.time()
+    src = LiveSource(now + 40)
+    sol = src.sol_usd() or 60
+    coins = [c for c in src.new_coins() if not scout.wrong_age(c, now)]
+    facts = src.facts([c['mint'] for c in coins])
+    traded = sorted((c for c in coins if page.told(facts.get(c['mint'])) and (facts[c['mint']]['px'] or 0) * 1e9 / sol >= 28), key=lambda c: -(facts[c['mint']]['traders'] or 0))
+    supply = {t['id']: [t.get('circSupply'), t.get('totalSupply')] for u, (_, v) in list(sources._CACHE.items()) if 'tokens/v2/search' in u for t in v or []}
+    out = {'t': round(now), 'sol_usd': sol, 'coins': [[c['mint'], c['symbol'], round(c['created']), supply.get(c['mint']), facts.get(c['mint'])] for c in coins], 'trades': {}, 'pad': 'x' * 100_000}
+
+    def row(d):
+        a = d['attributes']
+        buy = a['kind'] == 'buy'
+        other, own = ('from', 'to') if buy else ('to', 'from')
+        assert a[f'{other}_token_address'] == SOL_MINT
+        return [round(sources._ts(a['block_timestamp'])), a.get('block_number'), int(buy), float(a[f'{other}_token_amount']), float(a[f'{own}_token_amount']), (a.get('tx_from_address') or '')[:5]]
+    for c in traded[:12]:
+        r = src._get('geckoterminal', f'{sources.GT}/networks/solana/pools/{c.get("pool") or curve.address(c["mint"])}/trades')
+        if r:
+            out['trades'][c['mint']] = src._each('geckoterminal', row, r.get('data'))
+    out['used'], out['errors'] = src.used, src.errors[:20]
+    return out
+
+
 def unpack(raw: bytes) -> bytes:
     """the body as it is, or unzipped when it begins like a gzip file (never more than MAX_BODY: a small file can hold a huge one)"""
     if raw[:2] != b'\x1f\x8b':
@@ -248,7 +277,7 @@ class handler(BaseHTTPRequestHandler):
             if q['probe'][0] == 'raw':
                 start, end = (int(q[k][0]) if (q.get(k) or [''])[0].isdigit() else 0 for k in ('from', 'to'))
                 return self._send(200, probe_raw(mint, start, end))
-            return self._send(200, {'facts': probe_facts, 'prices': probe_prices}.get(q['probe'][0], probe)())
+            return self._send(200, {'facts': probe_facts, 'prices': probe_prices, 'trades': probe_trades}.get(q['probe'][0], probe)())
         if q.get('dry'):   # one tick on a fresh paper state, nothing kept: shows what the bot sees right now
             t0 = time.time()
             src = LiveSource(t0 + C.TICK_BUDGET_S)

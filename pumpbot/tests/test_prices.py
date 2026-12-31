@@ -148,7 +148,7 @@ def test_without_a_price_of_this_moment_nothing_is_bought():
 
 def test_two_prices_far_apart_buy_nothing():
     for ask, fine in ((0.81, True), (0.79, False), (1.24, True), (1.26, False), (0.31, False), (9.0, False)):
-        with Fun(ask=ask) as w:
+        with Fun(ask=ask, bid=ask) as w:
             st, view = w.look()
             t = view['cands'][0]['brain']['thoughts'][-1]
             assert (len(st['positions']) == 1) is fine and (fine or (t.startswith('Route: iki fiyat arasında %') and t.endswith(' fark var, alınmadı'))), (ask, t)
@@ -158,10 +158,37 @@ def test_two_prices_far_apart_buy_nothing():
 def test_the_size_of_the_coin_is_judged_at_the_price_of_the_order():
     """the list says 200 SOL, there is no page; the order says what the coin is really worth"""
     for ask, why in ((1.0, None), (1.6, None), (1.7, 'piyasa değeri yüksek'), (0.175, None), (0.165, 'piyasa değeri düşük')):
-        with Fun(page=None, ask=ask) as w:
+        with Fun(page=None, ask=ask, bid=ask) as w:
             st, view = w.look()
             t = view['cands'][0]['brain']['thoughts'][-1]
             assert (len(st['positions']) == 1) is (why is None) and (why is None or t == f'Route: {why}, alınmadı'), (ask, t)
+
+
+def test_a_coin_nobody_takes_back_is_not_bought():
+    """31 December 2026: a coin of pump.fun's Mayhem mode could be bought at 1,924 $, and nobody would have taken it back. The money such a coin wins on paper is
+    money nobody pays. 0.93: 0.9875 × 0.93 × 0.9875 = 0.907 of the money comes back, 0.92: 0.897"""
+    for bid, why in ((None, 'geri satılamıyor'), (0.5, "hemen geri satılsa paranın %51'i gidiyor"), (0.92, "hemen geri satılsa paranın %10'u gidiyor"), (0.93, None), (1.0, None)):
+        with Fun(bid=bid) as w:
+            st, view = w.look()
+            b = view['cands'][0]['brain']
+            assert b['action'] == 'BUY' and (len(st['positions']) == 1) is (why is None) and (why is None or b['thoughts'][-1] == f'Route: {why}, alınmadı'), (bid, b)
+            assert why is None or (st['cash'] == 15 and st['seen'] == {'COIN': w.t0}), 'looked at again after four minutes, like every other coin that was not bought'
+            there, back = [dict(x.split('=') for x in u.split('?')[1].split('&')) for u in w.asked if 'swap/v1/quote' in u]
+            assert (there['outputMint'], back['inputMint'], back['outputMint'], back['amount']) == ('COIN', 'COIN', SOL_MINT, w.quote('swap/v1/quote?' + '&'.join(f'{k}={v}' for k, v in there.items()))['outAmount']), (there, back)
+
+
+def test_an_exchange_that_says_nothing_stops_no_order():
+    """busy, broken, not there, an empty answer: only a clear "nobody takes it" is one"""
+    for odd in (429, 503, 500, 404, {}, None, {'outAmount': '0'}):
+        with Fun() as w:
+            w.answers['swap/v1/quote'] = lambda u, w=w, odd=odd: w.quote(u) if f'inputMint={SOL_MINT}' in u else odd
+            bought(w)
+    with Web() as w:                                                                                   # the word belongs to the last quote alone
+        s = LiveSource()
+        for a, said in ((400, True), (503, False), (400, True), ({'outAmount': '5', 'routePlan': []}, False), (400, True), (429, False), (400, False)):      # the last one is not even sent: the host has asked for a rest
+            w.answers['swap/v1/quote'] = a
+            assert bool(s.quote('A', 'B', 7)) is isinstance(a, dict) and s.no_route is said, (a, said)
+        assert len(w.asked) == 6, w.asked
 
 
 def test_a_drained_coin_is_worth_its_price():

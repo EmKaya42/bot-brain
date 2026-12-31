@@ -103,6 +103,8 @@ def norm_pump_trade(t: dict) -> dict:
 
 class Source:
     """Interface. Override what you can serve; the rest stays empty."""
+    no_route = False                      # the last quote: the exchange said that nobody takes this coin (a busy or silent exchange has said nothing)
+
     def sol_usd(self) -> float | None: return None
     def new_coins(self) -> list: return []
     def coin(self, mint: str) -> dict | None: return None
@@ -175,7 +177,7 @@ class LiveSource(Source):
             elif kind and code in (400, 403, 404, 410, 451, 530):
                 _DEAD[kind] = now + DEAD_FOR_S
             self.errors.append(f'{name}: {e}')
-            self.said = e.said
+            self.code, self.said = code, e.said
             return None
         self.used[name] = self.used.get(name, 0) + 1
         if ttl:
@@ -417,7 +419,9 @@ class LiveSource(Source):
     # --- Route data
     @safe()
     def quote(self, in_mint, out_mint, amount_raw):
+        self.code = None
         r = self._get('jupiter', f'{self.jup}/swap/v1/quote?inputMint={in_mint}&outputMint={out_mint}&amount={int(amount_raw)}&slippageBps=2500')
+        self.no_route = self.code == 400
         out = _int(_at(r, 'outAmount'))
         if not out or out < 0:
             return None

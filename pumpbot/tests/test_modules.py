@@ -121,7 +121,7 @@ def test_route_takes_what_an_order_would_get():
     c = {'mint': 'r', 'complete': True, **NO_PRICE}
     o = Orders(90_000 * 10 ** 6)                                       # 1.99 $ buy 90,000 pieces
     f = route.buy(c, 2.0, SOL, o)
-    assert o.asked == [(SOL_MINT, 'r', int(1.99 / SOL * 1e9))] and f['venue'] == 'Jupiter (R)' and f['impact'] == 0.013, (o.asked, f)
+    assert o.asked == [(SOL_MINT, 'r', int(1.99 / SOL * 1e9)), ('r', SOL_MINT, 90_000 * 10 ** 6)] and f['venue'] == 'Jupiter (R)' and f['impact'] == 0.013, (o.asked, f)
     assert abs(f['tokens'] - 90_000 * 0.985) < 1e-6 and abs(f['now'] - 1.99 * 0.9875 / 90_000) < 1e-15 and abs(f['px'] - 2 / (90_000 * 0.985)) < 1e-15, f
     now = f['now']
     for x, fine in ((1.0, True), (1.2499, True), (1.2501, False), (1 / 1.2499, True), (1 / 1.2501, False), (100, False)):          # the page and the order check each other

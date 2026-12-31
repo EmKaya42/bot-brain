@@ -3,7 +3,7 @@
 In order: Jupiter's quote for exactly this size, asked at the moment of the order (pump.fun's fee is inside; coins on the curve get one too) → the curve math from
 the price on the coin's page → that price with a slippage allowance. A list or a service that may be minutes late never tells what a buy costs: on 31 December
 2026 a coin was "bought" at a third of its price and "won" 129% within 23 seconds. On top come a network fee per transaction and a latency penalty, because a
-real bot would not be first in the block.
+real bot would not be first in the block. Before a coin is bought the exchange is asked for the way back too: what nobody takes back is worth nothing.
 """
 from . import config as C, curve
 from .sources import SOL_MINT
@@ -38,6 +38,11 @@ def buy(coin: dict, usd: float, sol_usd: float, src=None) -> dict:
         apart = max(now / known, known / now) - 1 if known else 0
         if apart > C.PRICE_GAP:
             return {'why': f'iki fiyat arasında %{apart * 100:.0f} fark var'}
+        back = src.quote(coin['mint'], SOL_MINT, q['out'])
+        if back is None and src.no_route:
+            return {'why': 'geri satılamıyor'}
+        if back and back['out'] < lam * C.BACK_MIN:
+            return {'why': f'hemen geri satılsa paranın {C.part(100 - back["out"] / lam * 100)} gidiyor'}
     elif not known:
         return {'why': 'taze fiyat yok'}
     elif on_curve(coin):

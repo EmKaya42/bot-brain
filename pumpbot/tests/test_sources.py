@@ -278,6 +278,14 @@ def test_the_probe_of_the_prices():
         d = json.loads(ask(load(), 'GET', '/api/pump?probe=prices', {}, b'')[2])
         assert [(r['mint'], r['mcap'], r['page_mcap'], r['ask'], r['via'], r['no'], r['fit']) for r in d['rows']] == [
             (m, None, p, 15000, ['Pump.fun', None], said, fit) for m, p, said, fit in (('B', 27000, no.said[:160], True), ('A', 13500, '', False))], d['rows']
+        its_row = lambda kind, s, n, a, b, other=sources.SOL_MINT: {'attributes': {'kind': kind, 'block_timestamp': iso(s), 'block_number': n, 'from_token_amount': a, 'to_token_amount': b, 'tx_from_address': 'WALLET7',      # noqa: E731
+                                                                                  'from_token_address': other if kind == 'buy' else 'A', 'to_token_address': 'A' if kind == 'buy' else other}}
+        w.answers['pools/PA/trades'] = {'data': [its_row('sell', 3, 12, '500', '0.25'), its_row('buy', 9, 11, '0.5', '1000'), its_row('buy', 9, 11, '7', '1', 'OTHER'), 'x']}
+        w.answers['tokens/v2/search'][2].update(usdPrice=28 * SOL / 1e9 * 0.99, stats5m={'numTraders': 50}, circSupply=1e9, totalSupply=2e9)      # N: below the price of the launch
+        sources._CACHE.clear(), w.asked.clear()
+        d = json.loads(ask(load(), 'GET', '/api/pump?probe=trades', {}, b'')[2])
+        assert list(d['trades']) == ['B', 'A'] and d['trades']['B'] == [] and [[round(time.time()) - r[0], *r[1:]] for r in d['trades']['A']] == [[3, 12, 0, 0.25, 500.0, 'WALLE'], [9, 11, 1, 0.5, 1000.0, 'WALLE']] and len(d['pad']) == 100_000, d['trades']
+        assert {c[0]: c[3] for c in d['coins']} == {**dict.fromkeys(('A', 'B', fungus, 'Q'), None), 'A': [None, None], 'B': [None, None], 'N': [1e9, 2e9]} and [u for u in w.asked if u.endswith('/trades')] == [f'{sources.GT}/networks/solana/pools/P{m}/trades' for m in 'BA'], d['coins']
 
 
 def test_what_a_service_says_when_it_refuses():

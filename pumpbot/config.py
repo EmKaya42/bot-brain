@@ -49,6 +49,10 @@ FALLBACK_SLIP = 0.04             # when neither the curve nor a quote is availab
 PRICE_GAP = 0.25                 # the quote and the coin's page this far apart: nothing is bought, a sale counts the lower one (a real order would allow the same slippage).
                                  # Measured 31 Dec 2026: at the same moment they are 0.3% apart (median of 30), 2.4% at most
 
+BACK_MIN = 0.90                  # a coin is bought only when the exchange would take it back at once for at least this part of the money. 31 Dec 2026: 0.974 on
+                                 # the curve, 0.994 after it; 0.47–0.89, or no offer at all, where the agent of pump.fun's Mayhem mode (it gets a second billion
+                                 # coins for nothing) has emptied the curve: such a coin can be bought, and its price on paper is money nobody pays
+
 # Exit
 HARD_SL = -0.18                  # close at −18%
 EARLY_WINDOW_S = 120             # first 2 minutes:

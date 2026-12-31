@@ -31,7 +31,7 @@
    - İşlem başı özsermayenin %12'si (güven yüksekse %18), en az 1 $.
    - En fazla 3 açık pozisyon.
    - Günde −%35 olunca yeni giriş yok.
-7. **Route** (`route.py`): fiyat emir anında sorulur: Jupiter'ın tam bu tutar için verdiği teklif (eğrideki coinler dahil, pump.fun ücreti içinde).
+7. **Route** (`route.py`): fiyat emir anında sorulur: Jupiter'ın tam bu tutar için verdiği teklif (eğrideki coinler dahil, pump.fun ücreti içinde). Alıştan önce geri satışı da sorulur: kimsenin almadığı ya da %10'dan çok kaybettiren coin alınmaz (`BACK_MIN`; pump.fun'ın Mayhem modundaki coinler).
    - Teklif yoksa coinin sayfasındaki fiyattan, eğri hesabıyla. O da yoksa alınmaz ("taze fiyat yok"); satış son işlemlerin ya da son görülen fiyatla, daha yüksek masrafla yapılır.
    - Teklif ile sayfa arasında %25'ten çok fark varsa alınmaz (ölçülen fark %0,3, en çok %2,4). Satışta sayfadan çok yüksek bir teklife inanılmaz, çok düşüğüne inanılır.
    - Scout'un piyasa değeri sınırları emrin fiyatıyla bir kez daha sorulur.
