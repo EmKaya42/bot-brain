@@ -6,6 +6,7 @@ POST {"state": {...} | null}  → runs Exit → Scout → Check/Tape → Brain �
 GET  ?dry=1                   → one tick on a fresh state (nothing kept).
 GET  ?probe=1                 → which data sources answer from this server (pump.fun, GeckoTerminal, Solana RPC, Jupiter).
      ?probe=facts             → what Jupiter says of the coins the Scout sees at this moment, next to what their trade lists say.
+     ?probe=prices            → the price of the same coins at the same moment from every source: which one is old?
 """
 import gzip
 import json
@@ -136,6 +137,40 @@ def probe_facts():
     return out
 
 
+def probe_prices():
+    """How old is the price each source tells? The most traded fresh coins, all sources asked within a second: what an order would get now (Jupiter's quotes there and
+    back; the middle of the two is the price without the fees) next to the coin's page, the list, DexScreener and, for the first ones, the last trade of the trade
+    list with its age. The numbers of the sources are parts of the middle: 1 = the price of now. pair: what the coin is traded against on its curve."""
+    from pumpbot import page, route, scout, sources
+    now = time.time()
+    src = LiveSource(now + 40)
+    sol = src.sol_usd() or 60
+    coins = [c for c in src.new_coins() if not scout.wrong_age(c, now)]
+    facts = src.facts([c['mint'] for c in coins])
+    traded = sorted((c for c in coins if page.told(facts.get(c['mint'])) and (facts[c['mint']]['traders'] or 0) > 1), key=lambda c: -facts[c['mint']]['traders'])
+    pair = {}
+    for r in [v for u, (_, v) in list(sources._CACHE.items()) if 'pools?' in u and isinstance(v, dict)]:
+        for p in r.get('data') or []:
+            base, quote = (sources._at(p, 'relationships', k, 'data', 'id') or '' for k in ('base_token', 'quote_token'))
+            pair[base.replace('solana_', '')] = quote.replace('solana_', '')
+    out = {'sol_usd': sol, 'coins': len(coins), 'known': len(facts), 'traded': len(traded), 'not_sol': sum(pair.get(c['mint'], SOL_MINT) != SOL_MINT for c in coins), 'rows': []}
+    for i, c in enumerate(traded[:8]):
+        f, t0 = facts[c['mint']], time.time()
+        b = src.quote(SOL_MINT, c['mint'], 20_000_000)
+        s = src.quote(c['mint'], SOL_MINT, b['out']) if b else None
+        d = src._dexscreener(c['mint']) or {}
+        trs = src.trades(c) if i < 4 else []
+        mid = 0.02 * sol / (b['out'] / 1e6) * (s['out'] / 20_000_000) ** 0.5 if s else None
+        part = lambda px, mid=mid: round(px / mid, 3) if px and mid else None      # noqa: E731
+        out['rows'].append({'mint': c['mint'], 'symbol': c['symbol'], 'age': round(now - c['created']), 'traders': f['traders'], 'chg': f['chg'], 'mcap': mid and round(mid * 1e9),
+                            'back': s and round(s['out'] / 20_000_000, 3), 'via': [q and q['route'] for q in (b, s)], 'page': part(f['px']), 'src': c['src'], 'pair': 'SOL' if pair.get(c['mint']) == SOL_MINT else pair.get(c['mint']),
+                            'list': part(route.spot_usd(c, sol)), 'dex': part(d.get('price_usd')), 'dex_curve': part(route.spot_usd(d, sol)) if d else None,
+                            'last': part(trs[-1]['sol'] / trs[-1]['tokens'] * sol) if trs and trs[-1]['tokens'] else None,
+                            'last_age': round(time.time() - trs[-1]['t']) if trs else None, 'ms': round((time.time() - t0) * 1000)})
+    out['used'], out['errors'] = src.used, src.errors[:20]
+    return out
+
+
 def unpack(raw: bytes) -> bytes:
     """the body as it is, or unzipped when it begins like a gzip file (never more than MAX_BODY: a small file can hold a huge one)"""
     if raw[:2] != b'\x1f\x8b':
@@ -162,7 +197,7 @@ class handler(BaseHTTPRequestHandler):
     def do_GET(self):
         q = parse_qs(urlparse(self.path).query)
         if q.get('probe'):
-            return self._send(200, (probe_facts if q['probe'][0] == 'facts' else probe)())
+            return self._send(200, {'facts': probe_facts, 'prices': probe_prices}.get(q['probe'][0], probe)())
         if q.get('dry'):   # one tick on a fresh paper state, nothing kept: shows what the bot sees right now
             t0 = time.time()
             src = LiveSource(t0 + C.TICK_BUDGET_S)

@@ -224,6 +224,32 @@ def test_the_probe_of_the_pages():
         assert [u for u in w.asked if 'search' in u] == [f'{sources.JUPS[0]}/tokens/v2/search?query=A,B,N'], w.asked
 
 
+def test_the_probe_of_the_prices():
+    """the same coins, all sources at one moment, as parts of what an order would get"""
+    from .sunucu import ask, load
+    iso = lambda s: datetime.fromtimestamp(time.time() - s, timezone.utc).isoformat()                # noqa: E731
+    page = lambda m, n, px: {'id': m, 'dev': 'D', 'usdPrice': px, 'stats5m': {'numBuys': 9, 'numTraders': n, 'priceChange': 5}}        # noqa: E731
+    quote = lambda u: {'outAmount': 200_000 * 10 ** 6 if f'inputMint={sources.SOL_MINT}' in u else 16_200_000, 'routePlan': [{'swapInfo': {'label': 'Pump.fun'}}]}      # noqa: E731
+    with Web() as w:                                                  # 0.02 SOL of 150 $ buy 200,000 pieces, they bring 0.0162 SOL: 3 $ × √0.81 / 200,000 = 0.0000135 $
+        pools = [pool(m, m, pool_created_at=iso(s), base_token_price_native_currency='0.000000045') for m, s in (('A', 100), ('B', 200), ('C', 9000), ('N', 300))]
+        for p, m in zip(pools, (sources.SOL_MINT, 'OTHER', 'OTHER', None)):
+            p['relationships']['quote_token'] = {'data': m and {'id': 'solana_' + m}}
+        w.answers.update({'new_pools': {'data': pools},
+                          'tokens/v2/search': [page('A', 7, 1.35e-5), page('B', 9, 2.7e-5), page('N', 1, 1e-5)], 'swap/v1/quote': quote,
+                          'dexscreener': lambda u: {'pairs': [{'baseToken': {'address': u[-1]}, 'dexId': 'pumpfun', 'priceNative': '0.00000003', 'priceUsd': '0.0000045'}]},
+                          'pools/PB/trades': {'data': [{'attributes': {'kind': 'buy', 'block_timestamp': iso(40), 'from_token_amount': '1', 'to_token_amount': '10000000'}}]}})
+        code, _, body = ask(load(), 'GET', '/api/pump?probe=prices', {}, b'')
+        d = json.loads(body)
+        assert code == 200 and (d['sol_usd'], d['coins'], d['known'], d['traded'], d['not_sol']) == (SOL, 3, 3, 2, 2), d
+        want = {'mint': 'B', 'age': 200, 'traders': 9, 'chg': 5.0, 'mcap': 13500, 'back': 0.81, 'via': ['Pump.fun', 'Pump.fun'], 'page': 2.0, 'src': 'geckoterminal', 'pair': 'OTHER', 'list': 0.5,
+                'dex': 0.333, 'dex_curve': 0.333, 'last': 1.111, 'last_age': 40}
+        assert {k: d['rows'][0][k] for k in want} == want and [r['mint'] for r in d['rows']] == ['B', 'A'] and d['rows'][1]['page'] == 1.0 and d['rows'][1]['pair'] == 'SOL' and d['rows'][1]['last'] is None, d['rows']
+        w.answers['swap/v1/quote'] = 400
+        sources._CACHE.clear()
+        d = json.loads(ask(load(), 'GET', '/api/pump?probe=prices', {}, b'')[2])
+        assert [(r['mcap'], r['page'], r['via']) for r in d['rows']] == [(None, None, [None, None])] * 2, d['rows']
+
+
 def test_the_function_never_gives_back_a_broken_record():
     from .sunucu import ask, load
     api, src = load(), market()
