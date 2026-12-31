@@ -111,19 +111,19 @@ function main(s, now, { ok, note, look }) {
 
 // Two states of the same account: a before b
 function between(a, b, { ok, note }) {
-  const all = s => new Map([...s.closed, ...s.positions].map(p => [p.id, p])), A = all(a), B = all(b), full = b.closed.length >= 50, first = Math.min(...b.closed.map(c => c.closedAt)), span = `${at(a.lastTick)} → ${at(b.lastTick)}`;
+  const all = s => new Map([...s.closed, ...s.positions].map(p => [p.id, p])), A = all(a), B = all(b), more = b.stats.trades - a.stats.trades, place = new Map(a.closed.map((c, i) => [c.id, i])), span = `${at(a.lastTick)} → ${at(b.lastTick)}`;
   ok(a.createdAt === b.createdAt, `hesap baştan başlamış (${at(b.createdAt)})`);
   if (a.createdAt !== b.createdAt) return;
   const booked = x => x ? x.closedAt ? x.realized ?? x.pnl : x.realized || 0 : 0;
   for (const [id, x] of A) {
     const y = B.get(id);
-    // the list keeps the last 50: only a trade closed before all of them may be missing
-    if (!y) { ok(full && (x.closedAt ? x.closedAt <= first : b.stats.trades - a.stats.trades >= 50), `${id} kayboldu (${span})`); continue; }
+    // the list keeps the last 50: only a trade that the new ones pushed over its end may be missing
+    if (!y) { ok((place.get(id) ?? 0) + more >= 50, `${id} kayboldu (${span})`); continue; }
     ok(Math.abs(y.entry / x.entry - 1) < 1e-9 && y.dir === x.dir && y.openedAt === x.openedAt, `${id} girişi değişti (${span})`);
     if (x.closedAt) ok(x.pnl === y.pnl && x.closedAt === y.closedAt, `kapanmış ${id} değişti: ${usd(x.pnl)} → ${usd(y.pnl)} (${span})`);
   }
   const moved = sum([...B.values()], y => booked(y) - booked(A.get(y.id))), net = (b.basket?.net || 0) - (a.basket?.net || 0), gap = b.balance - a.balance - moved - net;
-  const more = b.stats.trades - a.stats.trades, fresh = b.closed.filter(c => !a.closed.some(x => x.id === c.id)).length;
+  const fresh = b.closed.filter(c => !a.closed.some(x => x.id === c.id)).length;
   if (more >= 50) note(`${span}: arada ${more} işlem, son 50 işlemlik liste karşılaştırmaya yetmiyor`);
   else { ok(more === fresh, `işlem sayacı ${more} arttı, listede ${fresh} yeni işlem var (${span})`); ok(Math.abs(gap) <= 0.02, `bakiyede işlemi olmayan ${usd(gap)} (${span})`); }
   const miss = (b.lastTick - a.lastTick) / (15 * MIN) - (b.ticks - a.ticks);

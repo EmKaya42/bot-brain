@@ -404,7 +404,7 @@ function run(S, { from, to }) {
   };
   const close = (p, price, why, t, maker = false) => {
     fill(p, price, p.qty, maker);
-    trades.push({ coin: p.coin, dir: p.dir, pnl: p.realized, R: p.rSum, why, t, openedAt: p.openedAt, entry: p.entry, qty: p.qty0, r: p.r, atrS: p.atrS, sizePct: p.sizePct, agree: p.agree, flow: p.flow, riskX: p.riskX, added: !!p.added, choppy: !!p.choppy, ext15: p.ext15, ext1h: p.ext1h, parts: p.parts, pull: p.pull, brS: p.brS, brO: p.brO, brD: p.brD, ...(p.feat ? { nR: p.realized / (p.qty0 * p.r), feat: p.feat } : {}) });
+    trades.push({ coin: p.coin, dir: p.dir, pnl: p.realized, R: p.rSum, why, t, openedAt: p.openedAt, entry: p.entry, qty: p.qty0, r: p.r, atrS: p.atrS, sizePct: p.sizePct, agree: p.agree, flow: p.flow, riskX: p.riskX, added: !!p.added, choppy: !!p.choppy, ext15: p.ext15, ext1h: p.ext1h, parts: p.parts, pull: p.pull, brS: p.brS, brO: p.brO, brD: p.brD, ...(p.conf == null ? {} : { conf: p.conf }), ...(p.feat ? { nR: p.realized / (p.qty0 * p.r), feat: p.feat } : {}) });
     if (L && p.ctx) learnFromClose(L, { coin: p.coin, dir: p.dir, R: p.rSum, pnl: p.realized, why, closedAt: t, ctx: p.ctx });
     open.splice(open.indexOf(p), 1); closed(p.coin, p.dir, p.rSum, t);
   };
@@ -609,7 +609,11 @@ function run(S, { from, to }) {
       // S.brTrend 'up' / 'down': market-wide signals (share >= 20%) only while breadth is rising / falling vs 4h ago
       if (S.brTrend && br[r.dir] >= 0.2 && brD(r.dir) != null && (S.brTrend === 'up' ? brD(r.dir) < -(S.brTol || 0) : brD(r.dir) > 0)) continue;   // S.brTol: falling by more than this
       if (S.rsMin != null && rsOf(r) < S.rsMin) continue;                                        // Research 26: only coins stronger than BTC in the trade's direction             // ... skip the middle band (neither alone nor market-wide)
-      const plan = planTrade(r.dir, r.price, slice(r.coin, '15m', T), slice(r.coin, '1H', T), S, { now: T, funding: fundAt(r.coin, T, S.fr), fundingAvg: fundAvg(r.coin, T) });
+      const ctx = { now: T, funding: fundAt(r.coin, T, S.fr), fundingAvg: fundAvg(r.coin, T) }, k15 = slice(r.coin, '15m', T), planAt = px => planTrade(r.dir, px, k15, slice(r.coin, '1H', T), S, ctx);
+      // Research 119: would the plan also hold at the last closed 15-minute price? A check some minutes later can see a level broken that the candle had not broken.
+      // S.conf: only when it holds at both prices (no better: +0.2 points per 55 days, t 0.7)
+      const plan = planAt(r.price), closed = S.late && k15.length ? planAt(k15.at(-1).c) : plan;
+      if (S.conf && !closed.ok) continue;
       if (!plan.ok || (S.noLong && r.dir === 'LONG') || (S.noShort && r.dir === 'SHORT')) continue;
       const agree = Math.max(r.longs, r.shorts);
       let flow = null;
@@ -685,7 +689,7 @@ function run(S, { from, to }) {
       // Research 8: how stretched the entry is: distance from the 15m and 1H EMA20 in ATRs (in the trade's direction)
       const extOf = (k, a) => { if (!k || k.length < 21 || !a) return null; let e = k[0].c; const m = 2 / 21; for (const c of k) e = c.c * m + e * (1 - m); return +((r.dir === 'LONG' ? 1 : -1) * (r.price - e) / a).toFixed(2); };
       const k1h = slice(r.coin, '1H', T, 60);
-      Object.assign(p, { agree, flow, riskX, choppy, brS: +br[r.dir].toFixed(3), brO: +br[r.dir === 'LONG' ? 'SHORT' : 'LONG'].toFixed(3), brD: brD(r.dir) == null ? null : +brD(r.dir).toFixed(3), parts: S.flow ? flowParts : null, ext15: extOf(slice(r.coin, '15m', T, 60), plan.atrS), ext1h: extOf(k1h, atr(k1h, 14)) });
+      Object.assign(p, { agree, flow, riskX, choppy, ...(S.late ? { conf: closed.ok } : {}), brS: +br[r.dir].toFixed(3), brO: +br[r.dir === 'LONG' ? 'SHORT' : 'LONG'].toFixed(3), brD: brD(r.dir) == null ? null : +brD(r.dir).toFixed(3), parts: S.flow ? flowParts : null, ext15: extOf(slice(r.coin, '15m', T, 60), plan.atrS), ext1h: extOf(k1h, atr(k1h, 14)) });
       // Research 39: FEAT=1 adds the signal's features (lib/meta.js) and its result after fees (nR) to the DUMP list
       if (process.env.FEAT) {
         const B = COINS.includes('BTC') ? 'BTC' : COINS[0], v6 = usdVol(r.coin, T, 144) / 6;
@@ -952,6 +956,7 @@ function run(S, { from, to }) {
     // Research 78: every check m minutes late · the live bot's own selection · the exit settings again, since the half at +1R is booked where it belongs
     for (const m of [5, 10, 14]) V[`${pre}s20gsL${m}`] = { ...V[`${pre}s20gs`], late: m };
     for (const n of [100, 75, 60, 45, 30]) V[`${pre}s20gsu${n}`] = { ...V[`${pre}s20gs`], vol: { n } };   // Research 98: signal trades only in the n coins with the largest 24-hour volume
+    for (const m of [5, 10]) { V[`${pre}s20gsu60L${m}`] = { ...V[`${pre}s20gsu60`], late: m }; V[`${pre}s20gsu60L${m}c`] = { ...V[`${pre}s20gsu60L${m}`], conf: true }; }   // Research 119
     V[`${pre}s20gsu60d30`] = { ...V[`${pre}s20gs`], vol: { n: 60, d: 30 } };   // Research 99: … with the largest volume of the last 30 days
     for (const [k, h] of [['h0', [0]], ['h01', [0, 1]], ['h230', [23, 0]], ['h12', [12]]]) V[`${pre}s20gsu60${k}`] = { ...V[`${pre}s20gsu60`], blockHours: h };   // Research 101: the lab's h0 and tp25 on the live rules
     for (const [k, r] of [['tp225', 2.25], ['tp25', 2.5], ['tp275', 2.75]]) V[`${pre}s20gsu60${k}`] = { ...V[`${pre}s20gsu60`], tpR: r };

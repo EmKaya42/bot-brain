@@ -124,6 +124,9 @@ const cases = {
     assert.deepEqual(only(() => {}), []); assert.match(only(s => { s.closed.splice(20, 1, row(53)); s.stats.trades++; s.balance++; }).join(), /^k\d+ kayboldu/); assert.match(only(s => { s.closed[10].pnl = 2; s.closed[10].realized = 1; }).join(), /^kapanmış k\d+ değişti: 1.00 \$ → 2.00 \$/);
     assert.match(only((s, o) => { o.positions = [{ ...row(99), closedAt: undefined, realized: 0 }]; }).join(), /^k99 kayboldu/);
     assert.match(only(s => { s.closed = s.closed.slice(0, 49); }).join(), /^k\d+ kayboldu/, 'liste 50 değilken hiçbir işlem eksik olamaz');
+    // two trades of one check stand in the order they were written, not of their minutes (RAVE 20:33 behind ZRO 20:29, 31 Dec 2026): what counts is the place in the list
+    assert.deepEqual(only((s, o) => { o.closed[47].closedAt = o.closed[46].closedAt + 4 * MIN; }), []); assert.match(only(s => { s.closed[49] = row(2); }).join(), /^k3 kayboldu[^,]*$/, 'yeri dolmayan işlem eksik olamaz');
+    assert.match(only((s, o) => { o.closed[46].closedAt = o.closed[49].closedAt - 10 * HOUR; s.closed[49] = row(2); }).join(), /^k3 kayboldu[^,]*$/, 'en eski dakikalı işlem de yerinde durmalı');
     // more trades in between than the list can hold: said, not guessed
     const many = (k, held) => { const x = structuredClone([a, b]), l = x[1].data; if (held) x[0].data.positions = [{ ...row(99), closedAt: undefined, realized: 0 }]; l.closed = Array.from({ length: 50 }, (_, i) => row(50 + k - 1 - i)); l.stats.trades = x[0].data.stats.trades + k; l.balance = x[0].data.balance + k; const r = examine(x, {}, 0); return [r.bad.filter(m => / → /.test(m)), r.notes.filter(m => /yetmiyor/.test(m)).length]; };
     assert.deepEqual(many(49), [[], 0]); assert.deepEqual(many(50), [[], 1]); assert.deepEqual(many(60), [[], 1]); assert.match(many(49, true)[0].join(), /^k99 kayboldu/); assert.deepEqual(many(50, true)[0], []);
