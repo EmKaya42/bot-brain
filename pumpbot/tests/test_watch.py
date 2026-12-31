@@ -6,7 +6,7 @@ from bisect import bisect
 
 from pumpbot import config as C, watch
 from pumpbot.pipeline import tick
-from .fake import FakeSource, SOL, buys, make_coin, move, said, worth
+from .fake import SOL, buys, move, said, worth
 from .test_days import PAGE_LAG, books, run
 from .test_facts import FLOW, Poor, fresh
 from .test_pipeline import NOW, market

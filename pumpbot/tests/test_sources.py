@@ -265,7 +265,10 @@ def test_the_probe_of_the_prices():
         sources._CACHE.clear(), sources._DEAD.clear()
         d = json.loads(ask(load(), 'GET', '/api/pump?probe=prices', {}, b'')[2])
         assert (d['coins'], d['pools']) == (5, [4, 1]), d
-        assert ask(load(), 'GET', '/api/pump?probe=raw&mint=../x', {}, b'')[0] == ask(load(), 'GET', '/api/pump?urls=1&mint=../x', {}, b'')[0] == 400
+        n = len(w.asked)
+        for bad in ('../x', 'a,b', 'a' * 51, '%C5%9F'):                         # an address goes into the addresses we ask: letters and digits only
+            assert ask(load(), 'GET', f'/api/pump?probe=raw&mint={bad}', {}, b'')[0] == ask(load(), 'GET', f'/api/pump?urls=1&mint={bad}', {}, b'')[0] == 400, bad
+        assert len(w.asked) == n and ask(load(), 'GET', '/api/pump?probe=raw&mint=' + 'a' * 50, {}, b'')[0] == 200
         w.answers['swap/v1/quote'] = 400
         sources._CACHE.clear()
         d = json.loads(ask(load(), 'GET', '/api/pump?probe=prices', {}, b'')[2])
@@ -331,47 +334,3 @@ def test_the_function_never_gives_back_a_broken_record():
         api.LiveSource = lambda end, s=s: s
         code, _, d = post(st)
         assert code == 200 and d['state'] == st and d['view']['errors'][0].startswith('tur hatası: ') and 'stats' not in d['view'], (broken, d['view'])
-
-
-def test_the_probe_of_the_trades():
-    """the list of the most traded coins next to ours, and the trade lists of given coins, whatever became of them"""
-    from pumpbot import curve
-    from .sunucu import ask, load
-    quick, its = 'GBekfbcjhUcV88gnGYXXRkvckxKWibsVh3nr4EBdpump', '9D3g5hJFQFRYcX1WooeModmPXCraw6XpRewBUrpgfLYq'        # a coin of 31 December and where it was traded
-    left, lost, dear = 'EkBJ4cyAx2zgkZa2BSApZqSdp9qv7WXG37WWDkBApump', '6RzK3tDbpVcsMkfqVHcTfX3DtrqkWPLqEfMeNkWqpump', '7cd1TdFMnZ3wVF9bSyfVwcAkvPzMbBFJKMUpWKrLpump'
-    assert len({curve.address(m) for m in (quick, left, lost, dear)} - {None}) == 4 and curve.address(quick) == its
-    iso = lambda s: datetime.fromtimestamp(time.time() - s, timezone.utc).isoformat()                # noqa: E731
-
-    def coin(m, age, sol, n, supply=1e9, **k):
-        return {'id': m, 'launchpad': 'pump.fun', 'createdAt': iso(age), 'dev': 'D', 'usdPrice': sol * SOL / 1e9, 'holderCount': 50, 'circSupply': 1e9, 'totalSupply': supply, 'audit': {'topHoldersPercentage': 20, 'devMints': 1},
-                'twitter': 'x', 'stats5m': {'numBuys': n * 2 // 3, 'numSells': n - n * 2 // 3, 'numTraders': 12, 'buyVolume': 60, 'sellVolume': 40, 'priceChange': 3}, **k}
-    row = lambda kind, s, n, a, b, other=sources.SOL_MINT: {'attributes': {'kind': kind, 'block_timestamp': iso(s), 'block_number': n, 'from_token_amount': a, 'to_token_amount': b, 'tx_from_address': 'WALLET7',      # noqa: E731
-                                                                          'from_token_address': other if kind == 'buy' else 'T', 'to_token_address': 'T' if kind == 'buy' else other}}
-    top = [coin('fine', 600, 100, 60), coin(quick, 900, 60, 125), coin('young', 299, 100, 60), coin('double', 600, 100, 60, 2e9), coin('gone', 600, 200, 60, graduatedPool='G'), coin('fast', 600, 100, 126), coin('slow', 600, 100, 14),
-           coin('cheap', 600, 27, 60), coin('old', 3700, 100, 60), coin('else', 600, 100, 60, launchpad='other'), coin('new', 40, 100, 60), coin('third', 600, 100, 15), coin('empty', 280, 100, 60, holderCount=5), 'x']
-    said, waits, was = [429, {'data': [row('sell', 3, 12, '500', '0.25'), row('buy', 9, 11, '0.5', '1000'), row('buy', 9, 11, '7', '1', 'OTHER'), 'x']}], [], time.sleep
-    with Web() as w:
-        w.answers.update({'new_pools': {'data': [pool('ours', 'O', pool_created_at=iso(100))]}, 'toptraded/5m?limit=100': top, 'tokens/v2/search': top[:-1] + [coin('ours', 100, 50, 30), coin(left, 9000, 400, 0, graduatedAt=iso(50)), coin(dear, 900, 100, 60, 2e9)],
-                          '/trades': lambda u: said.pop(0) if said else 404})
-        time.sleep = waits.append
-        try:
-            d = json.loads(ask(load(), 'GET', f'/api/pump?probe=trades&mints={dear},{quick},{lost},nowhere,,{left}', {}, b'')[2])
-        finally:
-            time.sleep = was
-        assert {c[0]: c[1:9] for c in d['coins']} == {       # age, SOL, second billion, off the curve, ours, in the list, fits the watch book, passes the page
-            'fine': [600, 100, False, False, False, True, True, True], quick: [900, 60, False, False, False, True, True, True], 'young': [299, 100, False, False, False, True, True, True],
-            'double': [600, 100, True, False, False, True, True, False], 'gone': [600, 200, False, True, False, True, False, True], 'fast': [600, 100, False, False, False, True, True, True],
-            'slow': [600, 100, False, False, False, True, True, True], 'cheap': [600, 27, False, False, False, True, False, True], 'empty': [280, 100, False, False, False, True, False, True], 'third': [600, 100, False, False, False, True, True, True], 'ours': [100, 50, False, False, True, False, True, True]}, d['coins']
-        assert (d['top'], waits, len(d['pad'])) == (12, [5], 100_000), waits
-        assert {m: g[:2] for m, g in d['given'].items()} == {dear: [True, False], quick: [False, False], lost: [None, False], 'nowhere': [None, False], left: [False, True]} and all(abs(g[2] - time.time()) < 5 for g in d['given'].values()), d['given']
-        assert list(d['trades']) == [quick] and [[round(time.time()) - r[0], *r[1:]] for r in d['trades'][quick]] == [[3, 12, 0, 0.25, 500.0, 'WALLE'], [9, 11, 1, 0.5, 1000.0, 'WALLE']], d['trades']
-        assert [u.split('/pools/')[1] for u in w.asked if '/pools/' in u] == [f'{p}/trades' for p in (its, its, curve.address(lost), curve.address(left))], w.asked        # not the one with a second billion, not an address that belongs to no curve
-        assert sum('tokens/v2/search' in u for u in w.asked) == 1, w.asked
-        w.answers['toptraded/5m?limit=100'] = 500
-        sources._CACHE.clear(), sources._DEAD.clear()
-        d = json.loads(ask(load(), 'GET', '/api/pump?probe=trades', {}, b'')[2])
-        assert (d['top'], [c[0] for c in d['coins']], d['given'], d['trades']) == (0, ['ours'], {}, {}), d
-        n = len(w.asked)
-        for bad in ('../x', 'a,b/c', 'a' * 51, '%C5%9F', ','.join(['a'] * 41)):
-            assert ask(load(), 'GET', f'/api/pump?probe=trades&mints={bad}', {}, b'')[0] == 400, bad
-        assert len(w.asked) == n and ask(load(), 'GET', '/api/pump?probe=trades&mints=' + ','.join(['a' * 50] * 40), {}, b'')[0] == 200

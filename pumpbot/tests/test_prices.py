@@ -3,7 +3,7 @@ and "won" 2.21 $ within 23 seconds. Here every service has its own idea of the p
 import json
 from datetime import datetime, timezone
 
-from pumpbot import config as C, curve, scout, sources, tape
+from pumpbot import config as C, curve, sources, tape
 from pumpbot.pipeline import tick
 from pumpbot.sources import LiveSource, SOL_MINT, norm_pump_coin
 from .fake import SOL, buys
