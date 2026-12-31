@@ -177,6 +177,16 @@ def test_a_coin_nobody_takes_back_is_not_bought():
             assert (there['outputMint'], back['inputMint'], back['outputMint'], back['amount']) == ('COIN', 'COIN', SOL_MINT, w.quote('swap/v1/quote?' + '&'.join(f'{k}={v}' for k, v in there.items()))['outAmount']), (there, back)
 
 
+def test_a_coin_with_a_second_billion_is_not_bought():
+    """pump.fun's Mayhem mode: everything else speaks for the coin, and its page does not say who holds how much"""
+    for supply, bought_ in (({}, True), ({'circSupply': 1e9, 'totalSupply': 1e9}, True), ({'circSupply': 1e9, 'totalSupply': 2e9}, False)):
+        with Fun() as w:
+            w.out = {'audit': {'devMints': 1}, **supply}
+            st, view = w.look()
+            assert len(st['positions']) == bought_, (supply, [c['brain'] for c in view['cands']])
+            assert bought_ or [c['check']['reject'] for c in view['cands']] == ["ilk 10 cüzdan arzın %50'sini tutuyor"], view['cands']
+
+
 def test_an_exchange_that_says_nothing_stops_no_order():
     """busy, broken, not there, an empty answer: only a clear "nobody takes it" is one"""
     for odd in (429, 503, 500, 404, {}, None, {'outAmount': '0'}):

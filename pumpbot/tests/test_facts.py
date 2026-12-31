@@ -53,6 +53,20 @@ def test_reading_the_pages():
             assert LiveSource().facts(['A']) == {}, odd
 
 
+def test_the_second_billion_lies_in_one_hand():
+    """31 December 2026: 13 of 30 fresh coins had 2 billion pieces and 1 billion in circulation, the rest belongs to pump.fun's selling agent. Of two of the 13 the
+    page did not say how much the largest holders have; "unknown" would have let them through"""
+    for circ, every, told, want in ((1e9, 2e9, None, 50), (1e9, 2e9, 47.2, 50), (1e9, 2e9, 66.0, 66), ('1000000000', '2000000000', 'x', 50), (1e9, 1e9, None, None), (1e9, 1e9, 21.5, 21.5), (9.6e8, 9.6e8, None, None),
+                                    (None, 2e9, None, None), (1e9, None, 21.5, 21.5), (0, 2e9, None, None), (1e9, 0, None, None), (1.1e9, 1e9, 21.5, 21.5), (1.1e9, 1e9, None, None), (9e8, 1e9, None, 10), (9e8, 1e9, 21.5, 21.5)):
+        with Web() as w:
+            w.answers['tokens/v2/search'] = [token('A', circSupply=circ, totalSupply=every, audit={'devMints': 3, **({} if told is None else {'topHoldersPercentage': told})})]
+            f = LiveSource().facts(['A'])['A']
+            assert f['top10'] == want or None not in (f['top10'], want) and abs(f['top10'] - want) < 1e-9, (circ, every, told, f['top10'])
+            c = make_coin('A', NOW - 300, 15, creator=None, socials=1)
+            why = page.gate(*page.judge(c, {**said(), 'top10': f['top10']}))
+            assert (why == f"ilk 10 cüzdan arzın {C.part(want or 0, True)} tutuyor") is (want is not None and want > 35) and (why is None or want > 35), (want, why)
+
+
 def test_an_empty_list_of_coins_is_no_answer():
     with Web() as w:
         for said_, want in (([], None), ({'coins': []}, None), (None, None), ([{'mint': 'A', 'complete': True}], [('A', True)]), ({'coins': [{'mint': 'B'}]}, [('B', False)])):

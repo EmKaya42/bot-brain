@@ -320,8 +320,9 @@ class LiveSource(Source):
         """Jupiter's pages of up to 100 coins in one request: {mint: {px, dev, launches, grads, top10, dev_pct, holders, socials, buys, sells, buy_usd, sell_usd,
         traders, chg, graduated, pool}}. px = USD per token, a few seconds old; graduated = it has left the curve (else None), pool = where it is traded since then;
         launches = coins this wallet has made, this one included; grads = how many of them left the curve; top10 and dev_pct = % of the supply (the curve is no
-        holder); from buys on it is the last five minutes, chg = the change of the price in %. None = Jupiter does not say; it leaves zeros out, so trades of the
-        last hours and none of the last five minutes mean that there was none.
+        holder; pieces that do not circulate lie in one hand: in pump.fun's Mayhem mode a selling agent gets as many again for nothing);
+        from buys on it is the last five minutes, chg = the change of the price in %. None = Jupiter does not say; it leaves zeros out, so trades of the last
+        hours and none of the last five minutes mean that there was none.
         A coin it does not know is missing."""
         mints = list(dict.fromkeys(mints))
         rs = [self._get('jupiter', f'{self.jup}/tokens/v2/search?query={",".join(mints[i:i + 100])}', kind='jup-facts', ttl=5) for i in range(0, len(mints), 100)]
@@ -330,8 +331,11 @@ class LiveSource(Source):
             a, s = t.get('audit') or {}, t.get('stats5m') or {}
             if not s and any(t.get(k) for k in ('stats1h', 'stats6h', 'stats24h')):
                 s = dict.fromkeys(('numBuys', 'numSells', 'numTraders'), 0)
+            circ, every, top10 = _num(t.get('circSupply')), _num(t.get('totalSupply')), _num(a.get('topHoldersPercentage'))
+            if circ and every and circ < every:
+                top10 = max(top10 or 0, 100 * (1 - circ / every))
             return t['id'], {'px': _num(t.get('usdPrice')), 'dev': t.get('dev'), 'launches': _int(a.get('devMints')), 'grads': _int(a.get('devMigrations')),
-                             'top10': _num(a.get('topHoldersPercentage')), 'dev_pct': _num(a.get('devBalancePercentage')), 'holders': _int(t.get('holderCount')),
+                             'top10': top10, 'dev_pct': _num(a.get('devBalancePercentage')), 'holders': _int(t.get('holderCount')),
                              'socials': sum(bool(t.get(k)) for k in ('twitter', 'telegram', 'website')), 'buys': _int(s.get('numBuys')), 'sells': _int(s.get('numSells')),
                              'buy_usd': _num(s.get('buyVolume')), 'sell_usd': _num(s.get('sellVolume')), 'traders': _int(s.get('numTraders')), 'chg': _num(s.get('priceChange')),
                              'graduated': True if t.get('graduatedAt') or t.get('graduatedPool') else None, 'pool': t.get('graduatedPool') or None}
