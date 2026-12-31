@@ -81,6 +81,16 @@ await run('haber', {
     all(2, 'The crash is over', 'Panic may be behind us', 'The worst is over'); all(0, 'It recovers funds', 'It recovered the lost funds', 'A recovery plan'); all(1, 'It recovers from the crash', 'Coin rebounds from a sharp sell-off'); all(-3, 'It snaps losing streak after hack');
     all(1, 'Exchange resumes trading after hack', 'Bridge restores full operations after an outage'); all(-3, 'Hack even in winter'); all(0, 'Quiet even after a hack', 'Holding even through crash'); all(1, 'Even in a crash it gains'); all(1.5, 'CFTC grants no-action relief', 'It does not require a licence', 'The regulator just blessed it');
     all(2, 'ETF gets approval', 'Approval of the new ETF', 'MiCA body approving it'); all(0, 'Holders approve a plan'); assert.deepEqual(lex('Hack at bridge').hits, ['hack']); },
+  'kripto: onay, onaylanan şey kadar iyidir (kelimeler ikinci kez yazıldı)': () => {
+    const counts = t => lex(t).hits.some(h => h.startsWith('approve')), bad = 'tariff tariffs sanction sanctions moratorium moratoriums ban bans arrest arrests extradition extraditions complaint complaints indictment indictments lawsuit lawsuits class_action class_actions kill_switch liquidation wind-down wind_down winddown crackdown restriction restrictions curbs seizure seizures forfeiture forfeitures fine fines penalty penalties strike strikes attack attacks hike hikes reissuance layoff layoffs job_cuts'.split(' ').map(w => w.replace('_', ' '));
+    for (const w of bad) { assert.equal(counts(`DAO approves ${w}`), false, w); assert.equal(counts(`DAO approved a very big new $5.5B ${w}`), false, w); assert.equal(counts(`DAO approves a very big and new long ${w}`), true, `${w}: altıncı sözden sonra`); assert.equal(counts(`DAO approves ${w}zz`), true, `${w}zz`); assert.equal(counts(`DAO approves plan for ${w}`), true, `plan for ${w}`);
+      assert.equal(counts(`New ${w} approved`), false, w); assert.equal(counts(`The ${w} to the US approved`), false, w); assert.equal(counts(`The ${w} in one two three approved`), true, `${w}: dördüncü sözden sonra`); for (const c of ['as', 'while', 'but', 'after']) assert.equal(counts(`The ${w} ${c} plan approved`), true, `${w} ${c}`); }
+    for (const w of ['lifting of', 'easing', 'ease of', 'eases', 'ending', 'end of', 'ends', 'removal of', 'repeal of', 'reversal of', 'scrapping', 'reduced', 'refund of', 'relief from', 'exemption from', 'pause of', 'suspension of', 'dismissal of', 'settlement of', 'dropping']) { assert.equal(counts(`Court approves ${w} sanctions`), true, w); assert.equal(counts(`Court approves the one two three four ${w} sanctions`), true, w); }
+    assert.deepEqual(['Court approves sanctions relief', 'Court approves a sanctions exemption', 'Senate approves new big tariff and steel refunds', 'Senate approves new big tariff and some steel refunds'].map(counts), [true, true, true, false]);
+    assert.deepEqual(['Court approves sale of $5M in coins', 'Court approves sales of $5M in coins', 'Estate approved to sell coins', 'Estate approved to liquidate coins', 'Court approving extradition as it approves it'].map(counts), [false, false, false, false, false]); assert.deepEqual(['DAO approves sale of new coins', 'Firm approved to selloff', 'Senate approves CBDC ban', 'DAO approves fine-tuning'].map(counts), [true, true, true, true]);
+    for (const w of ['not', 'never', "isn't", 'hasn’t']) for (const m of ['', ' yet', ' been', ' yet been']) assert.equal(counts(`Plan ${w}${m} approved`), false, w + m); assert.equal(counts('Nothing yet: plan approved'), true);
+    for (const w of ['False claim', 'It falsely said', 'Fake report', 'What if', 'Unless', 'Whether', 'Once']) for (const x of ['approves', 'approved', 'gets approval of the ETF']) { assert.equal(lex(`${w} the DAO ${x}`).s, 0, `${w} ${x}`); if (!/fals|fake/i.test(w) || !/ /.test(x)) for (const c of ',;:') assert.equal(lex(`${w} one${c} the DAO ${x}`).s, 2, `${w}${c} ${x}`); }
+    assert.equal(counts('Once-tiny plan approved'), true); assert.equal(lex('SEC approves ban on an ETF').s, -2); assert.equal(lex('SEC approves an ETF').s, 4); },
   'hisse: her sözün puanı, altın haberinde de': () => { words(SHARES, share); assert.equal(SHARES.split(',').length, 123); },
   'kripto: toplamın yuvarlanması, özetin yarısı, en çok dört işaret': () => {
     const a = (title, desc) => analyzeArticle({ title, desc }); assert.deepEqual([a('hacked and stolen again').score, a('approved, soars, rally', '').score, a('approved', 'tumble').score, a('x', 'launch').score, a('launch', 'launch').score], [-4, 4, 2, 0.3, 0.8]);
@@ -203,7 +213,7 @@ await run('haber', {
       4 | XRP News: SEC Finally Approves First XRP Spot ETF in the U.S.
       4 | Hong Kong Approves Solana ETF Ahead of United States
       2 | SEC Approves Bitwise XRP ETF, Immediately Delays Ruling
-      2 | Bitcoin briefly spiked 10% after a false report said the SEC approved BlackRock's spot bitcoin ETF
+      0 | Bitcoin briefly spiked 10% after a false report said the SEC approved BlackRock's spot bitcoin ETF
       0 | SEC delays 19th XRP short ETF approval as Bitco...
       0 | SOL ETF Approvals Delayed Until October by SEC
       0 | VanEck Files for BNB ETF With SEC; Litecoin ETF Approval Odds Rise to 47%
@@ -215,6 +225,39 @@ await run('haber', {
       -- an approval that a court takes back is none (these and the next group: read on 30 Dec 2026)
       -2 | CFTC Overstepped in Approving Stock Perps, Judge Rules, Halting Kalshi and Coinbase Bets
       0 | Judge blocks U.S. approval of single-stock bets on Kalshi, Coinbase and Bitnomial
+      -- an approval is as good as what is approved: the first one was read live on 31 Dec 2026 (+3), the others among 338 old headlines with the word
+      0 | 'NYE day massacre': Bond market melts down, hitting bitcoin, as Trump approves copper tariffs, mulls Iran strikes
+      0 | New York State Senate Approves Bitcoin Mining Moratorium
+      0 | European Union Approves Smart Contract Kill Switch
+      0 | MakerDAO Approves Emergency Fee Hikes in Response to DAI Stability Concerns
+      0 | Cronos Approves Controversial $5.6B CRO Reissuance Proposal with Crypto.com’s Influence
+      0 | Do Kwon Moved LFG’s Bitcoin After Court Approved Arrest, Prosecutors Claim
+      0 | Montenegro Court Finally Approves Do Kwon Extradition to United States
+      0 | BREAKING: Terra Founder Do Kwon’s Extradition To The US Approved
+      0 | Genesis Approved to Sell $1.6 Billion Grayscale Bitcoin Trust Shares
+      -1 | FTX approved to liquidate $744M in Grayscale assets to pay creditors
+      -1 | Court Approves FTX Liquidation Plan – Here’s the Full List of Cryptos to Be Sold
+      -2 | U.S. DOJ Approved to Sell 69,370 Bitcoin, Sparking a Crypto Crash
+      -1.5 | Compound Finance Governance Attack Approved With $24 Million Allocated to goldCOMP
+      -1.5 | US federal judge approves of Justice Dept criminal complaint on using crypto to evade sanctions
+      2 | Court approves Genesis settlement of $175M to FTX, expunges billions in claims
+      2 | Japan Approves SHIB for Fast-Track Listings Ahead of Major Tax Reform
+      2 | Arbitrum DAO Approves $222 Million for Gaming Ecosystem Expansion
+      4 | SEC Approves Options Trading for BlackRock Bitcoin ETF on Nasdaq
+      -- lifting something bad is good
+      2 | Treasury approves lifting of sanctions on a mixer
+      2 | Senate approves tariff refunds
+      -- one that has not come, that is false or that is only an "if" is none
+      0 | Robinhood Stablecoin Plans Are Not Yet Approved
+      -3 | BREAKING: Gary Gensler Says SEC’s X Account Hacked, Bitcoin Spot ETFs Not Yet Approved
+      -3 | BREAKING: Gary Gensler says BTC ETFs haven’t been approved, SEC Twitter account hacked
+      0 | Fake “Bitcoin Spot ETF Approved” Source Allegedly Opened a Long Position Before the News
+      0 | Hacker Commandeers Official SEC X Account, Falsely Claims Regulator Has Approved Spot Bitcoin ETF
+      0 | XRP price to $10–$50 'plausible' if spot ETF approved, ChatGPT says
+      0 | Solana meme coins to go Ballistic if SEC Approves SOL ETF
+      0 | $150,000,000,000 Coming to Bitcoin Market Once BlackRock BTC ETF Gets Approved, Predicts Bloomberg Analyst
+      0 | What happens to XRP if the ETF gets approval
+      2 | Once-tiny bank's token plan approved
       -- buying back shares, or nothing, is not buying coins; a denied breach is none; a bad sign is bad
       0 | Strategy pauses Bitcoin purchases, buys back $243M in STRC shares
       0 | Michael Saylor’s Strategy Raises $300 Million, Buys Zero Bitcoin
@@ -329,6 +372,11 @@ await run('haber', {
     nothing: ['Lilly to seek FDA approval for Foundayo in sleep apnea', 'Lilly to seek second sleep apnea approval after Foundayo reduces disease severity in Phase 3', 'Shareholders vote for merger, awaiting regulatory approval', 'Teck: Firm Awaits China Approval for Anglo Teck Merger',
       'FDA Decision Watch: Camurus, Hansa Biopharma Await US Approvals', 'Approval of the new plant still pending', 'Judge blocks approval of the merger', 'Deal closes without approval', 'EU delays its long expected approval', 'Approval denied', 'Regulators deny approval'],
   }),
+  'hisse: onay, onaylanan şey kadar iyidir': () => {
+    const s = t => sentiment(t, true).score;
+    for (const [v, t] of [[-1, "'NYE day massacre': Bond market melts down, hitting bitcoin, as Trump approves copper tariffs, mulls Iran strikes"], [0, 'Union approves strike at Disney parks'], [-1, 'Board approves layoffs at Intel'], [0, 'Judge approves class action against Tesla'],
+      [1.5, 'FDA approves Lilly pill'], [2, 'Disney board approves dividend'], [3, 'Board approves $10 billion buyback'], [0.5, 'Senate approves tariff refunds'], [0, 'What it means if FDA approves the pill'], [0, 'What it means if the pill wins approval']]) assert.equal(s(t), v, t);
+  },
   'hisse: altının, doların ya da petrolün iniş çıkışı hisse haberi değildir': () => {
     meaning(t => sentiment(t).score, {
       nothing: ['ABD Doları 21 ayın rekor seviyesine yükselişinin ardından tükeniş belirtileri gösteriyor', 'Altının Kilogramı 6 Milyon 140 Bin Liraya Düştü', 'ALTIN FİYATLARI 14 KASIM: Gram altın yeni güne düşüşle başladı! Altın fiyatları neden yükselmiyor?', 'Altın ve gümüşte sert düşüş! Fed mesajı piyasaları hareketlendirdi',
