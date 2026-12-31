@@ -7,7 +7,8 @@ GET  ?dry=1                   → one tick on a fresh state (nothing kept).
 GET  ?probe=1                 → which data sources answer from this server (pump.fun, GeckoTerminal, Solana RPC, Jupiter).
      ?probe=facts             → what Jupiter says of the coins the Scout sees at this moment, next to what their trade lists say.
      ?probe=prices            → the price of the same coins at the same moment from every source: which one is old?
-     ?probe=raw               → what the sources really send for two coins, one traded against SOL and one against something else.
+     ?probe=raw               → what the sources really send for two coins, one traded against SOL and one against something else;
+                                with &mint=<coin>&from=<unix s>&to=<unix s>: for that coin, and what each minute in between cost.
 """
 import gzip
 import json
@@ -149,24 +150,33 @@ def listed_pools():
     return out
 
 
-def probe_raw():
-    """the most traded fresh coin against SOL and the most traded one against something else: every source's answer as it came, long texts cut"""
+def probe_raw(mint=None, start=0, end=0):
+    """the most traded fresh coin against SOL and the most traded one against something else: every source's answer as it came, long texts cut. Or one coin, whatever
+    its age, with the price of every minute from start to end: what did a trade of the bot really look like?"""
     from pumpbot import scout, sources
     now = time.time()
     src = LiveSource(now + 40)
     sol = src.sol_usd() or 60
-    coins = [c for c in src.new_coins() if not scout.wrong_age(c, now)]
-    facts, pools = src.facts([c['mint'] for c in coins]), listed_pools()
     cut = lambda x: {k: cut(v) for k, v in x.items()} if isinstance(x, dict) else [cut(v) for v in x[:2]] if isinstance(x, list) else x[:90] if isinstance(x, str) else x      # noqa: E731
+    get = lambda name, url: cut(src._get(name, url))      # noqa: E731
+
+    def told(m, pool):
+        return {'trades': pool and get('geckoterminal', f'{sources.GT}/networks/solana/pools/{pool}/trades'), 'page': get('jupiter', f'{src.jup}/tokens/v2/search?query={m}'),
+                'price': get('jupiter', f'{src.jup}/price/v3?ids={m}'), 'quote': get('jupiter', f'{src.jup}/swap/v1/quote?inputMint={SOL_MINT}&outputMint={m}&amount=20000000&slippageBps=2500'),
+                'dex': get('dexscreener', f'https://api.dexscreener.com/latest/dex/tokens/{m}')}
     out = {'sol_usd': sol}
-    for name, same in (('sol', True), ('other', False)):
-        c = max((c for c in coins if c['mint'] in pools and (pools[c['mint']][0] == SOL_MINT) == same), key=lambda c: (facts.get(c['mint']) or {}).get('traders') or 0, default=None)
-        if c:
-            m, get = c['mint'], lambda name, url: cut(src._get(name, url))
-            out[name] = {'pool': cut(pools[m][1]), 'trades': get('geckoterminal', f'{sources.GT}/networks/solana/pools/{c["pool"]}/trades'), 'page': get('jupiter', f'{src.jup}/tokens/v2/search?query={m}'),
-                         'price': get('jupiter', f'{src.jup}/price/v3?ids={m}'), 'quote': get('jupiter', f'{src.jup}/swap/v1/quote?inputMint={SOL_MINT}&outputMint={m}&amount=20000000&slippageBps=2500'),
-                         'dex': get('dexscreener', f'https://api.dexscreener.com/latest/dex/tokens/{m}')}
-    out['live'] = cut(src._get('pump.fun', f'{sources.PUMP}/coins/currently-live?offset=0&limit=60&includeNsfw=false', sources.PUMP_HDR))
+    if mint:
+        pools = src._get('geckoterminal', f'{sources.GT}/networks/solana/tokens/{mint}/pools?page=1') or {}
+        first = [p['attributes']['address'] for p in pools.get('data') or []][:3]
+        out['coin'] = {'pools': cut(pools), **told(mint, None), 'minutes': {p: src.minutes({'mint': mint, 'pool': p}, start, end) for p in first if end > start}}
+    else:
+        coins = [c for c in src.new_coins() if not scout.wrong_age(c, now)]
+        facts, pools = src.facts([c['mint'] for c in coins]), listed_pools()
+        for name, same in (('sol', True), ('other', False)):
+            c = max((c for c in coins if c['mint'] in pools and (pools[c['mint']][0] == SOL_MINT) == same), key=lambda c: (facts.get(c['mint']) or {}).get('traders') or 0, default=None)
+            if c:
+                out[name] = {'pool': cut(pools[c['mint']][1]), **told(c['mint'], c['pool'])}
+        out['live'] = cut(src._get('pump.fun', f'{sources.PUMP}/coins/currently-live?offset=0&limit=60&includeNsfw=false', sources.PUMP_HDR))
     out['used'], out['errors'] = src.used, src.errors[:20]
     return out
 
@@ -226,8 +236,14 @@ class handler(BaseHTTPRequestHandler):
 
     def do_GET(self):
         q = parse_qs(urlparse(self.path).query)
+        mint = (q.get('mint') or [''])[0]
+        if mint and (not mint.isalnum() or len(mint) > 50):
+            return self._send(400, {'error': 'mint'})
         if q.get('probe'):
-            return self._send(200, {'facts': probe_facts, 'prices': probe_prices, 'raw': probe_raw}.get(q['probe'][0], probe)())
+            if q['probe'][0] == 'raw':
+                start, end = (int(q[k][0]) if (q.get(k) or [''])[0].isdigit() else 0 for k in ('from', 'to'))
+                return self._send(200, probe_raw(mint, start, end))
+            return self._send(200, {'facts': probe_facts, 'prices': probe_prices}.get(q['probe'][0], probe)())
         if q.get('dry'):   # one tick on a fresh paper state, nothing kept: shows what the bot sees right now
             t0 = time.time()
             src = LiveSource(t0 + C.TICK_BUDGET_S)
@@ -235,10 +251,7 @@ class handler(BaseHTTPRequestHandler):
             view['ms'] = round((time.time() - t0) * 1000)
             return self._send(200, {'view': view, 'log': st['log'], 'positions': st['positions']})
         if q.get('urls'):
-            mint = (q.get('mint') or ['DpA5ZzxKJ6dy7x6gmed4mvk5bVZsY5H2ozZ2ebmMpump'])[0]
-            if not mint.isalnum() or len(mint) > 50:
-                return self._send(400, {'error': 'mint'})
-            return self._send(200, probe_urls(mint, ''))
+            return self._send(200, probe_urls(mint or 'DpA5ZzxKJ6dy7x6gmed4mvk5bVZsY5H2ozZ2ebmMpump', ''))
         return self._send(200, {'ok': True, 'paper': True, 'start_usd': C.START_USD, 'state': new_state()})
 
     def do_POST(self):

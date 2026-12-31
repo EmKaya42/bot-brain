@@ -248,6 +248,10 @@ def test_the_probe_of_the_prices():
         d = json.loads(ask(load(), 'GET', '/api/pump?probe=raw', {}, b'')[2])
         assert [d[k]['pool']['attributes']['address'] for k in ('sol', 'other')] == ['PA', 'PB'] and d['other']['trades']['data'][0]['attributes']['kind'] == 'buy' and d['sol']['trades'] is None, d
         assert d['live'] == [{'mint': 'L', 'description': 'x' * 90}] * 2 and d['sol']['dex']['pairs'][0]['priceUsd'] == '0.0000045' and d['sol']['quote']['outAmount'], d
+        w.answers['tokens/A/pools'], w.answers['pools/PA/ohlcv'] = {'data': [pool('A', 'Alfa / SOL')]}, {'data': {'attributes': {'ohlcv_list': [[1_800_000_060 + 60 * i, 1, 2, 0.5, 1.5, 9] for i in range(-3, 4)]}}}
+        d = json.loads(ask(load(), 'GET', '/api/pump?probe=raw&mint=A&from=1800000000&to=1800000180', {}, b'')[2])
+        assert [k['t'] - 1_800_000_000 for k in d['coin']['minutes']['PA']] == [0, 60, 120] and d['coin']['page'][0]['id'] == 'A' and 'sol' not in d, d
+        assert ask(load(), 'GET', '/api/pump?probe=raw&mint=../x', {}, b'')[0] == ask(load(), 'GET', '/api/pump?urls=1&mint=../x', {}, b'')[0] == 400
         w.answers['swap/v1/quote'] = 400
         sources._CACHE.clear()
         d = json.loads(ask(load(), 'GET', '/api/pump?probe=prices', {}, b'')[2])
