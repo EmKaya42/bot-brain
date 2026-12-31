@@ -30,7 +30,7 @@ def looks(prices, every=15 * M, **k):
 
 def test_a_coin_is_followed_for_an_hour():
     book, asked = looks([2e-5, 3e-5, 1e-5, 9e-5])
-    row = [NOW, 'c0', 2e-5, 300, 60.0, 1, None, 20.0, None, 60, 20, 10, 700, 300, 15, 4.0, 1, None, 1, 1, 71.5]
+    row = [NOW, 'c0', 2e-5, 300, 60.0, 1, None, 20.0, None, 60, 20, 10, 700, 300, 15, 4.0, 1, None, 1, 1, 71.5, 90, 40, 1]
     assert book['open'] == [row + [1.5, 0.5]] and not book['done'] and book['n'] == 0 and asked == [['c0'], ['c0']], (book, asked)      # 45 minutes: nothing is due
     book, asked = looks([2e-5, 3e-5, 1e-5, 9e-5, 4e-5, 8e-5])
     assert book['done'] == [row + [1.5, 0.5, 2.0]] and not book['open'] and book['n'] == 1 and len(asked) == 3
@@ -124,6 +124,37 @@ def test_the_book_has_an_end():
     assert book['open'][0][1] == '08' + cs[0]['mint']
 
 
+def before(book):
+    """the same book as the bot wrote it until 31 December 2026: rows without the last three columns, and it does not say how many it has"""
+    return {k: [[*r[:21], *r[24:]] for r in v] if k in ('open', 'done') else v for k, v in json.loads(json.dumps(book)).items() if k != 'w'}
+
+
+def test_a_book_from_before_the_new_columns():
+    empty = lambda rs: [[*r[:21], None, None, None, *r[24:]] for r in rs]        # noqa: E731
+    for cut in range(9):                                                      # the new version starts at any moment of three coins' hour
+        new, old = watch.new_book(), None
+        for i in range(9):
+            now, first = NOW + i * 10 * M, i < 3
+            if i == cut:
+                old = before(new)
+                assert 'w' not in old and all(len(r) in (21, 22, 23) for r in old['open']) and all(len(r) == 24 for r in old['done'])
+            cs, fs = ([coin(f'c{i}')], {f'c{i}': said(px=1e-5)}) if first else ([], {})
+            for b in (new, old) if old else (new,):
+                watch.step(b, cs, fs, {}, now, lambda ms: {m: {'px': 1e-5 * (1 + int(m[1]) / 10)} for m in ms})
+        assert len(new['done']) == 3 and new['w'] == old['w'] == watch.N == 24 and not old['open'] and old['sum'] == new['sum'] and old['n'] == 3
+        assert [r[:21] + r[24:] for r in old['done']] == [r[:21] + r[24:] for r in new['done']] and old['done'][:cut] == empty(new['done'][:cut]) and old['done'][cut:] == new['done'][cut:], (cut, old)
+    # inside the bot, and once more when a row of it cannot be read
+    src = market()
+    src.pages = {'good': said(px=1e-5), 'bad': said(px=1e-5)}
+    st, _ = tick(None, src, NOW)
+    row = st['obs']['open'][0]
+    st['obs'].update(n=7, sum={'bütün coinler': [[7, 7.0, 0, 7.0]] * 3}, done=[[NOW - 9e3 + i, f'earlier{i}', *row[2:], 1.0, 1.0, 1.0 + i] for i in range(3)])
+    for more, left in (([], 2), ([None], 0)):
+        s = json.loads(json.dumps({**st, 'obs': {**before(st['obs']), 'open': before(st['obs'])['open'] + more}}))
+        s, view = tick(s, src, NOW + 60)
+        assert ('error' in view['watch']) == bool(more) and s['obs']['done'] == empty(st['obs']['done']) and s['obs']['open'] == empty(st['obs']['open'])[:left] and s['obs']['w'] == 24 and s['obs']['n'] == 7, (more, s['obs'])
+
+
 # ---- the groups, written a second time in plain words
 GROUPS = {
     'bütün coinler': lambda r: True,
@@ -136,8 +167,14 @@ GROUPS = {
     'alış payı <%50': lambda r: part(r) is not None and part(r) < 0.5, 'alış payı %50–55': lambda r: part(r) is not None and 0.5 <= part(r) < 0.55, 'alış payı ≥%55': lambda r: part(r) is not None and part(r) >= 0.55,
     'fiyatı düşerken': lambda r: r['chg'] is not None and r['chg'] < 0, 'fiyatı çıkarken': lambda r: r['chg'] is not None and r['chg'] >= 0,
     'yaşı <5 dk': lambda r: r['age'] < 300, 'yaşı 5–15 dk': lambda r: 300 <= r['age'] < 900, 'yaşı ≥15 dk': lambda r: r['age'] >= 900,
+    'az işlemle yükselmiş': lambda r: bool(r['trades']) and inside(r) >= 0.2 * r['trades'], 'çok işlemle yükselmiş': lambda r: bool(r['trades']) and inside(r) < 0.05 * r['trades'],
     'botun AL dediği': lambda r: r['act'] == 1,
 }
+
+
+def inside(r):
+    """SOL that has come into the curve: it begins with 30 SOL and 1,073 million pieces, their product stays the same, and a billion pieces are worth mc SOL"""
+    return (30 * 1.073 * r['mc']) ** 0.5 - 30
 
 
 def part(r):
@@ -184,6 +221,7 @@ def test_every_group_by_hand():
     for i in range(3000):
         f = said(px=1e-5, launches=some(None, 0, 1, 2, 3, 4, 5, 6, 7, 11, 12, 22, 900), grads=some(None, 0, 1, 2, 4, 7), top10=some(None, 0.0, 19.9, 20.0, 25.0, 25.1, 34.9, 35.0, 35.1, 90.0), dev_pct=some(None, 0.0, 10.0, 10.1, 60.0),
                  socials=some(0, 1, 3), buys=some(8, 9, 300), traders=some(6, 40), chg=some(None, -60.0, -0.1, 0.0, 0.1, 900.0),
+                 trades=some(None, 0, 1, 69, 70, 278, 279, 5000), wallets=some(None, 0, 30), people=some(None, 0, 2),      # 13.95 SOL came in: 0.202, 0.199, 0.0502 and 0.04999 a trade
                  **some({}, {'buy_usd': 499.0, 'sell_usd': 501.0}, {'buy_usd': 500.0, 'sell_usd': 500.0}, {'buy_usd': 549.0, 'sell_usd': 451.0}, {'buy_usd': 550.0, 'sell_usd': 450.0}, {'buy_usd': None}, {'sell_usd': None}, {'buy_usd': None, 'sell_usd': None}))
         one = watch.new_book()
         one['sum'] = book['sum']
@@ -193,7 +231,7 @@ def test_every_group_by_hand():
             watch.follow(one, {'c0': {'px': 1e-5 * some(0.02, 0.5, 1.0, 1.059, 1.06, 1.061, 9.0)}} if r.random() < 0.9 else {}, NOW + m * M)
         watch.follow(one, {}, NOW + 74 * M)
         row = watch.row_of(one['done'][0])
-        assert row['act'] in (None, 0, 1) and row['fit'] == fits(row), (row, fits(row))
+        assert row['act'] in (None, 0, 1) and row['fit'] == fits(row) and all(row[k] == f[k] for k in ('trades', 'wallets', 'people')), (row, fits(row))
         rows.append(row)
         for k, g in GROUPS.items():
             hit[k] = hit.get(k, 0) + g(row)
@@ -208,7 +246,7 @@ def test_every_group_by_hand():
 def watched():
     """A check for `run`: who must be in the book, what every finished row must say and what the table must say, worked out from the lives of the coins."""
     f = lambda *a: look(*a)        # noqa: E731
-    f.rows, f.none, told, last, before, live, ever = [], 0, [], None, 0, set(), set()
+    f.rows, f.none, f.left, told, last, before, live, ever = [], 0, set(), [], None, 0, set(), set()
 
     def look(src, st, view, now, done, new):
         nonlocal last, before
@@ -234,6 +272,11 @@ def watched():
             page = src.facts(size)
             must = {m for m in size if (page[m]['buys'] or 0) >= 8 and (page[m]['traders'] or 0) >= 6 and page[m]['holders'] >= 10} - ever
             assert {r[1] for r in obs['open'] if r[0] == t} == must, (must, obs['open'])
+            for r in obs['open']:
+                if r[0] == t:
+                    all_ = [x for x in src.life[r[1]]['trs'] if x['t'] <= now]
+                    assert r[21:] == [len(all_), len({x['user'] for x in all_}), len({x['user'] for x in all_ if x['buy'] and x['user'].endswith('0')})], (r, len(all_))
+                    f.left.add(r[21] and (inside(watch.row_of(r)) >= 0.2 * r[21]) - (inside(watch.row_of(r)) < 0.05 * r[21]))
             live.update(must)
             ever.update(must)
         assert obs['t'] == (last and round(last)) and {r[1] for r in obs['open']} == live and all(now - r[0] <= 71 * M + 900 for r in obs['open']), (last, obs)
@@ -246,7 +289,7 @@ def test_days_of_watching():
         f = watched()
         src, st, done, n = run(seed, days, check=[books, f], **more)
         assert len(f.rows) > (100 if days > 1 else 20) and sum(r['act'] is not None for r in f.rows) > (10 if days > 1 else 0) and (f.none > 50) == bool(more.get('quiet')), (seed, len(f.rows), f.none)
-        assert {r['fit'] for r in f.rows} == {0, 1} and st['obs']['n'] == len(f.rows)
+        assert {r['fit'] for r in f.rows} == {0, 1} and st['obs']['n'] == len(f.rows) and (days < 1 or f.left == {-1, 0, 1}), f.left
 
 
 def test_the_book_is_written_while_nothing_may_be_bought():
@@ -316,7 +359,7 @@ def test_a_full_record_is_small_enough():
     src, st, done, _ = run(21, 9, bad=True)                                    # every list at its limit
     assert len(st['closed']) == C.KEEP_CLOSED and len(st['log']) == C.KEEP_LOG
     mint, row = '7xKXtg2CW87d97TXJSDpbD5jBkheTqA83TZRuJosgAsU', st['obs']['done'][0]
-    long = [1_800_000_000, mint, 1.2345e-05, 3599, 329.9, 32727, 1234, 100.0, 100.0, 12345, 12345, 12345, 1234567, 1234567, 12345, -100.0, 3, 12345, 1, 1, 100.0]
+    long = [1_800_000_000, mint, 1.2345e-05, 3599, 329.9, 32727, 1234, 100.0, 100.0, 12345, 12345, 12345, 1234567, 1234567, 12345, -100.0, 3, 12345, 1, 1, 100.0, 123456, 12345, 1234]
     assert len(long) == len(watch.COLS) <= len(row)
     st['obs']['open'] = [[*long, 0.1234, 0.1234]] * C.WATCH_OPEN
     st['obs']['done'] = [[long[0], mint[:8], *long[2:], 0.1234, 0.1234, 0.1234]] * C.KEEP_WATCHED

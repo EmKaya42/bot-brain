@@ -12,14 +12,15 @@ def token(mint, **k):
     """a coin as Jupiter describes it (a count of zero is left out)"""
     return {'id': mint, 'name': 'N', 'usdPrice': 0.0000123, 'dev': 'D' + mint, 'holderCount': 12, 'twitter': 'https://x.com/a', 'website': '',
             'audit': {'devMints': 3, 'topHoldersPercentage': 21.5}, 'firstPool': {'id': 'p'},
-            'stats5m': {'numBuys': 9, 'numSells': 4, 'buyVolume': 120.5, 'sellVolume': 80, 'numTraders': 7, 'priceChange': -3.25}, **k}
+            'stats5m': {'numBuys': 9, 'numSells': 4, 'buyVolume': 120.5, 'sellVolume': 80, 'numTraders': 7, 'priceChange': -3.25},
+            'stats24h': {'numBuys': 40, 'numSells': 21, 'numTraders': 33, 'numOrganicBuyers': 2}, **k}
 
 
 def test_reading_the_pages():
     with Web() as w:
         w.answers['tokens/v2/search'] = lambda url: [token(m) for m in url.split('query=')[1].split(',')] + [token('nobody asked')]
         want = {'px': 0.0000123, 'launches': 3, 'grads': None, 'top10': 21.5, 'dev_pct': None, 'holders': 12, 'socials': 1, 'buys': 9, 'sells': 4,
-                'buy_usd': 120.5, 'sell_usd': 80.0, 'traders': 7, 'chg': -3.25, 'graduated': None, 'pool': None}
+                'buy_usd': 120.5, 'sell_usd': 80.0, 'traders': 7, 'chg': -3.25, 'graduated': None, 'pool': None, 'trades': 61, 'wallets': 33, 'people': 2}
         assert LiveSource().facts(['A', 'B', 'A']) == {'A': {**want, 'dev': 'DA'}, 'B': {**want, 'dev': 'DB'}}
         assert w.asked == [f'{sources.JUPS[0]}/tokens/v2/search?query=A,B'], w.asked
         many = [f'm{i}' for i in range(230)]
@@ -47,6 +48,15 @@ def test_reading_the_pages():
             f = LiveSource().facts(['A', 'B', 'C'])
             assert [[f[m][k] for k in ('buys', 'sells', 'traders', 'buy_usd', 'sell_usd', 'chg')] for m in 'ABC'] == [[0, 0, 0, None, None, None], [2, *[None] * 5], [None] * 6], (old, f)
             assert [page.told(f[m]) for m in 'ABC'] == [True, True, False] and [c['mint'] for c in page.sort([make_coin(m, NOW - 300, 15) for m in 'ABC'], f)[0]] == ['C']
+        # since the launch: what it leaves out is a zero, what cannot be read is unknown, and costs neither the rest of the page nor the other coins
+        for day, three in (({'numBuys': 3}, [3, 0, 0]), ({'numSells': 4, 'numOrganicBuyers': 1}, [4, 0, 1]), ({'priceChange': -40.0}, [0, 0, 0]), ({'numBuys': '3', 'numSells': 2.0, 'numTraders': '5'}, [5, 5, 0]),
+                           ({'numBuys': 'x', 'numSells': 2, 'numTraders': 5}, [None, 5, 0]), ({'numBuys': 2, 'numSells': None, 'numOrganicBuyers': 'NaN'}, [None, 0, None]),
+                           ({}, [None] * 3), (None, [None] * 3), ('x', [None] * 3), ([1], [None] * 3), (7, [None] * 3)):
+            sources._CACHE.clear()
+            w.answers['tokens/v2/search'] = [token('A', stats24h=day), token('B')]
+            f = LiveSource().facts(['A', 'B'])
+            assert [f['A'][k] for k in ('trades', 'wallets', 'people')] == three and {**f['A'], **dict.fromkeys(('trades', 'wallets', 'people'))} == {**want, 'dev': 'DA', **dict.fromkeys(('trades', 'wallets', 'people'))}, (day, f)
+            assert f['B'] == {**want, 'dev': 'DB'}
         for odd in ({}, None, 'x', {'error': 'y'}, 500, 429):
             sources._CACHE.clear(), sources._DEAD.clear()
             w.answers['tokens/v2/search'] = odd

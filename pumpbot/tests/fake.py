@@ -53,7 +53,7 @@ def offer(c, buy, n):
 def said(**k):
     """the page of a coin that passes (Source.facts), with changes"""
     return {'px': None, 'dev': 'DEV', 'launches': 1, 'grads': None, 'top10': 20.0, 'dev_pct': None, 'holders': 60, 'socials': 1, 'buys': 20, 'sells': 10,
-            'buy_usd': 700.0, 'sell_usd': 300.0, 'traders': 15, 'chg': 4.0, 'graduated': None, 'pool': None, **k}
+            'buy_usd': 700.0, 'sell_usd': 300.0, 'traders': 15, 'chg': 4.0, 'graduated': None, 'pool': None, 'trades': 90, 'wallets': 40, 'people': 1, **k}
 
 
 class FakeSource(Source):

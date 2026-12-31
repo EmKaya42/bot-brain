@@ -4,29 +4,37 @@ signs are worth anything. No rule reads the book: a sign gets into the rules onl
 
 st['obs'] = {t: when coins were last written down, open: rows still followed, done: finished rows (the newest KEEP_WATCHED, eight signs of the address are left),
 n: finished since the first day, sum: {group: [[coins, sum of the multiples, coins at WIN or higher, sum of the squares] per AFTER]}}. A row is a list: COLS first,
-then price then / price at the start, one per AFTER (None = nobody could tell). In the sums a multiple counts as CAP at most.
+then price then / price at the start, one per AFTER (None = nobody could tell). In the sums a multiple counts as CAP at most. w: how many COLS the rows have (new ones
+come at the end).
 """
 import math
 
-from . import config as C, page
+from . import config as C, curve, page
 
 COLS = ('t', 'mint', 'px', 'age', 'mc', 'launches', 'grads', 'top10', 'dev_pct', 'holders', 'buys', 'sells', 'buy_usd', 'sell_usd', 'traders', 'chg', 'socials',
-        'live', 'fit', 'act', 'score')
+        'live', 'fit', 'act', 'score', 'trades', 'wallets', 'people')
 AFTER = (15, 30, 60)                    # minutes
 WIN = 1.06                              # buying and selling costs about 5.5%: from here on there was something to earn
 CAP = 5.0                               # one coin in a thousand goes up a hundredfold: it must not make the average of its group, and no exit rule holds on that long
 N = len(COLS)
+OLD = 21                                # COLS of a book that does not say how many it has: from before trades, wallets and people (31 December 2026)
 
 
 def new_book() -> dict:
-    return {'t': None, 'open': [], 'done': [], 'n': 0, 'sum': {}}
+    return {'t': None, 'open': [], 'done': [], 'n': 0, 'sum': {}, 'w': N}
+
+
+def wide(rows: list, w: int) -> list:
+    """rows that were written with w columns: nobody can tell what would have been in the others"""
+    return [[*r[:w], *[None] * (N - w), *r[w:]] for r in rows]
 
 
 def rescue(book) -> dict:
     """after a mistake: the coins followed at this moment are given up, what was counted stays as far as it can still be read (otherwise the same mistake would be
     back at the next look)"""
     try:
-        return {**new_book(), 'n': int(book['n']), 'done': [r for r in book['done'] if isinstance(r, list) and len(r) == N + len(AFTER) and isinstance(r[1], str)],
+        done = [r for w in (OLD, N) for r in wide([r for r in book['done'] if isinstance(r, list) and len(r) == w + len(AFTER) and isinstance(r[1], str)], w)]
+        return {**new_book(), 'n': int(book['n']), 'done': done,
                 'sum': {k: [[int(n), float(s), int(w), float(q)] for n, s, w, q in book['sum'][k]] for k in GROUPS if k in book['sum']}}
     except Exception:  # noqa: BLE001
         return new_book()
@@ -53,6 +61,13 @@ def _made(r):
     return (r['grads'] or 0) / n if n and n >= 5 else None
 
 
+def _left(r):
+    """SOL that one trade has left in the curve on average since the launch: few trades that brought much, or many that went in and out (117: in a study of 655,770
+    coins no other sign told so much about which ones fill the curve, arXiv 2602.14860)"""
+    c = curve.state_from_price(r['mc'] / 1e9) if r['trades'] else None
+    return c['real_sol'] / curve.LAMPORTS / r['trades'] if c else None
+
+
 def _of(k):
     return lambda r: r[k]
 
@@ -76,6 +91,8 @@ GROUPS = {                              # in the order of the page
     'yaşı <5 dk': _in(_of('age'), 0, 300),
     'yaşı 5–15 dk': _in(_of('age'), 300, 900),
     'yaşı ≥15 dk': _in(_of('age'), 900),
+    'az işlemle yükselmiş': _in(_left, 0.2),
+    'çok işlemle yükselmiş': _in(_left, 0, 0.05),
     'botun AL dediği': lambda r: r['act'] == 1,
 }
 
@@ -105,7 +122,7 @@ def note(book: dict, coins: list, facts: dict, said: dict, now: float):
         t, k = page.judge(c, f)
         book['open'].append([round(now), c['mint'], float(f'{f["px"]:.5g}'), round(c['age']), cut(c['mcap_sol'], 1), f['launches'], f['grads'], cut(f['top10'], 1),
                              cut(f['dev_pct'], 1), f['holders'], f['buys'], f['sells'], cut(f['buy_usd'], 0), cut(f['sell_usd'], 0), f['traders'], cut(f['chg'], 1),
-                             f['socials'], c.get('live'), int(page.gate(t, k) is None), {'BUY': 1, 'PASS': 0}.get(act), score])
+                             f['socials'], c.get('live'), int(page.gate(t, k) is None), {'BUY': 1, 'PASS': 0}.get(act), score, f['trades'], f['wallets'], f['people']])
 
 
 def due(book: dict, now: float) -> list:
@@ -144,6 +161,8 @@ def follow(book: dict, facts: dict, now: float):
 
 def step(book: dict, coins: list, facts: dict, said: dict, now: float, ask) -> dict:
     """One look: first the prices that are due (ask = Source.facts for the coins this look has not read yet), then the new coins. Returns what the page shows."""
+    if (w := book.get('w', OLD)) != N:
+        book['open'], book['done'], book['w'] = wide(book['open'], w), wide(book['done'], w), N
     more = [m for m in due(book, now) if m not in facts]
     follow(book, {**facts, **(ask(more) if more else {})}, now)
     note(book, coins, facts, said, now)

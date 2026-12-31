@@ -13,8 +13,10 @@ from pumpbot import watch  # noqa: E402
 
 COST = 1.055                                # buying and selling: only an average above this earned something
 COINS, DAYS, LEAST, T = 2000, 21, 100, 4    # less than this decides nothing: t 3 after 14 days "found" a group in 2 of 5 made-up books without any effect
-SINCE = {'coinleri tutmuş geliştirici': 1_798_699_800}        # a coin of the first hours gave the idea for this group (114): for it the book begins later
+SINCE = {'coinleri tutmuş geliştirici': 1_798_699_800,        # a coin of the first hours gave the idea for this group (114): for it the book begins later
+         'az işlemle yükselmiş': 1_798_761_600, 'çok işlemle yükselmiş': 1_798_761_600}         # 117: the number of trades is in the rows since the last evening of 2026
 KEYS = [f'x{m}' for m in watch.AFTER]
+LATE = '15 dakika sonra, yükselmişse'       # 118: not when the coin is first seen, but a quarter of an hour later, and only if it has risen since
 
 
 def load(path):
@@ -33,7 +35,7 @@ def collect(answers):
             continue
         if o['n'] >= n:
             n, last = o['n'], o
-        for r in o['done']:
+        for r in watch.wide(o['done'], o.get('w', watch.OLD)):
             if rows.setdefault((r[0], r[1]), r) != r:
                 faults.append(f'{r[1]} iki cevapta farklı')
     out = [watch.row_of(r) for _, r in sorted(rows.items())]
@@ -49,6 +51,15 @@ def split(rows, name):
     """(the coins of a group, the others)"""
     f, rows = watch.GROUPS[name], [r for r in rows if r['t'] >= SINCE.get(name, 0)]
     return [r for r in rows if f(r)], [r for r in rows if not f(r)]
+
+
+def later(rows):
+    """[the coins that had risen after a quarter of an hour, the others], their multiples counted from that moment on"""
+    out = [], []
+    for r in rows:
+        if r['x15']:
+            out[r['x15'] < watch.WIN].append({**r, 'x15': None, **{k: None if r[k] is None else r[k] / r['x15'] for k in KEYS[1:]}})
+    return out
 
 
 def _days(rows, key):
@@ -85,6 +96,11 @@ def t_of(diff, se):
     return None if diff is None or not se else diff / se
 
 
+def earns(rows, key, halves):
+    n, a, se = average(rows, key)
+    return n >= LEAST and (t_of(a - COST, se) or 0) >= T and all((average(h, key)[1] or 0) > COST for h in halves(rows))
+
+
 def judge(rows):
     """[(what, group, minutes)]: 'al' = may become a rule for buying, 'ele' = may become a reason to refuse, 'bos' = the filters choose nothing. None: too early"""
     days = sorted({r['t'] // 86400 for r in rows})
@@ -96,12 +112,12 @@ def judge(rows):
     for name in watch.GROUPS:
         mine, (inside, rest) = split(rows, name)[0], split(fit, name)
         for m, k in zip(watch.AFTER, KEYS):
-            n, a, se = average(mine, k)
-            if n >= LEAST and (t_of(a - COST, se) or 0) >= T and all((average(h, k)[1] or 0) > COST for h in halves(mine)):
+            if earns(mine, k, halves):
                 out.append(('al', name, m))
             few = min(average(inside, k)[0], average(rest, k)[0])
             if few >= LEAST and (t_of(*gap(inside, rest, k)) or 0) <= -T and all((gap(*h, k)[0] or 0) < 0 for h in zip(halves(inside), halves(rest))):
                 out.append(('ele', name, m))
+    out += [('al', LATE, m) for m, k in zip(watch.AFTER, KEYS) if earns(later(rows)[0], k, halves)]
     if not any((t_of(*gap(*split(rows, 'sayıları bota uyan'), k)) or 0) >= 2 for k in KEYS):
         out.append(('bos', 'sayıları bota uyan', None))
     return out
@@ -114,8 +130,9 @@ def report(rows, n, faults):
     yield f'gözlem defteri: biten {n} coinin {len(rows)} tanesi elde, {days} gün' + (f' ({at(rows[0]["t"])} – {at(rows[-1]["t"])} UTC)' if rows else '')
     yield from (f'  UYUŞMAZLIK: {x}' for x in faults)
     yield f'{"":36}{"":>6}' + ''.join(f'{f"{m} dk":>20}' for m in watch.AFTER) + '     (t: ortalamanın 1,055\'ten farkı, günlerden)'
-    for name in watch.GROUPS:
-        mine = split(rows, name)[0]
+    late = dict(zip((LATE, '15 dakika sonra, yükselmemişse'), later(rows)))
+    for name in (*watch.GROUPS, *late):
+        mine = late[name] if name in late else split(rows, name)[0]
         if mine:
             cells = [average(mine, k) for k in KEYS]
             yield f'{name:<36}{len(mine):>6}' + ''.join(f'{"—" if a is None else with_t(f"×{a:.2f}", t_of(a - COST, se) if k >= LEAST else None):>20}' for k, a, se in cells)

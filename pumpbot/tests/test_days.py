@@ -97,7 +97,8 @@ class Market(FakeSource):
             held = sum(t['tokens'] if t['buy'] else -t['tokens'] for t in trs if t['user'] == x['dev']) / 1e7
             out[m] = {'px': self.px(m, self.now - PAGE_LAG), 'graduated': None, 'pool': None, 'dev': x['dev'], 'launches': x['made'], 'grads': x['grads'], 'top10': sum(hold[:10]), 'dev_pct': held if held > 0 else None,
                       'holders': len(hold), 'socials': 1, 'buys': len(side[0]) or None, 'sells': len(side[1]) or None, 'buy_usd': sum(side[0]) or None,
-                      'sell_usd': sum(side[1]) or None, 'traders': len({t['user'] for t in w}) or None, 'chg': None}
+                      'sell_usd': sum(side[1]) or None, 'traders': len({t['user'] for t in w}) or None, 'chg': None,
+                      'trades': len(trs) or None, 'wallets': len({t['user'] for t in trs}) or None, 'people': len({t['user'] for t in trs if t['buy'] and t['user'][-1] == '0'})}
         return out
 
     def all_trades(self, mint):

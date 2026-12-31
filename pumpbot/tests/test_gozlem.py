@@ -1,6 +1,7 @@
 """scripts/gozlem.py: reads the saved watch book by the rule written down before there was anything in it. Made-up books with a known answer."""
 import importlib.util
 import json
+from datetime import datetime, timezone
 import math
 import pathlib
 import random
@@ -22,7 +23,7 @@ OLD, YOUNG, TOP = 'yaşı ≥15 dk', 'yaşı <5 dk', 'ilk 10 cüzdanda %20–35'
 def row(day, i, *x, **k):
     """a finished coin as the bot saves it"""
     r = {'t': D0 + day * DAY + 400 * i, 'mint': f'{day:03d}{i:05d}', 'px': 1e-5, 'age': 200, 'mc': 60.0, 'launches': 1, 'grads': None, 'top10': 15.0, 'dev_pct': None, 'holders': 60, 'buys': 20,
-         'sells': 10, 'buy_usd': 700, 'sell_usd': 300, 'traders': 15, 'chg': 4.0, 'socials': 1, 'live': None, 'fit': 1, 'act': None, 'score': None, **k}
+         'sells': 10, 'buy_usd': 700, 'sell_usd': 300, 'traders': 15, 'chg': 4.0, 'socials': 1, 'live': None, 'fit': 1, 'act': None, 'score': None, 'trades': 90, 'wallets': 40, 'people': 1, **k}
     return [*(r[c] for c in watch.COLS), *(x * 3 if len(x) == 1 else x)]
 
 
@@ -33,18 +34,18 @@ def plain(rows):
 def answer(rows, n=None, keep=120):
     """what /api/pumpbot?tam=1 says when these coins are finished"""
     s = [[len(x), sum(min(v, 5) for v in x), 0, 0.0] for x in ([r[k] for r in rows if r[k] is not None] for k in (-3, -2, -1))]
-    return {'st': {'obs': {'t': 1, 'open': [], 'done': rows[-keep:], 'n': len(rows) if n is None else n, 'sum': {'bütün coinler': s}}}}
+    return {'st': {'obs': {'t': 1, 'open': [], 'done': rows[-keep:], 'n': len(rows) if n is None else n, 'sum': {'bütün coinler': s}, 'w': watch.N}}}
 
 
 def made_up(seed, days=21, a_day=200, lift=lambda k, day: 1.0):
     """coins that lose 40% on average (single coins far more or less, a whole day together ±10%); lift(coin, day): how much better this one does"""
-    r, out = random.Random(seed), []
+    r, r2, out = random.Random(seed), random.Random(f'{seed} trades'), []
     for d in range(days):
         mood = math.exp(r.gauss(0, 0.1))
         for i in range(a_day):
             fit = r.random() < 0.2
             k = {'age': r.choice((100, 500, 2000)), 'launches': r.choice((1, 4, 50)), 'grads': r.choice((None, 1, 20)), 'top10': r.uniform(5, 60), 'chg': r.gauss(0, 60), 'buy_usd': r.randint(300, 700),
-                 'sell_usd': 500, 'fit': int(fit), 'act': int(r.random() < 0.1) if fit else None}
+                 'sell_usd': 500, 'fit': int(fit), 'act': int(r.random() < 0.1) if fit else None, 'trades': r2.choice((30, 150, 900))}
             out.append(row(d, i, *(0.6 * mood * lift(k, d) * math.exp(r.gauss(0, 0.8) - 0.32) for _ in range(3)), **k))
     return out
 
@@ -137,6 +138,8 @@ def test_an_effect_is_seen_in_the_right_group():
         assert told('al', made_up(seed, lift=lambda k, d: 2.6 if k['age'] == 2000 else 1.0)) == always(OLD), seed
         rows = made_up(seed, lift=lambda k, d: 0.4 if 20 <= k['top10'] < 35 and k['fit'] else 1.0)
         assert told('ele', rows) == always(TOP) and not told('al', rows), (seed, G.judge(plain(rows)))
+        rows = made_up(seed, lift=lambda k, d: {30: 2.6, 150: 1.0, 900: 0.4}[k['trades']])
+        assert told('al', rows) == always('az işlemle yükselmiş') and always('çok işlemle yükselmiş') <= told('ele', rows), (seed, G.judge(plain(rows)))
         rows = made_up(seed, days=60, lift=lambda k, d: 0.4 if k['act'] == 1 else 1.0)
         assert told('ele', rows) == always('botun AL dediği'), (seed, G.judge(plain(rows)))                              # what the bot buys is worse than what it leaves
         found = G.judge(plain(made_up(seed, lift=lambda k, d: 1.5 if k['fit'] else 1.0)))
@@ -158,7 +161,8 @@ def test_too_early():
 
 def test_a_group_thought_up_later():
     name, since = 'coinleri tutmuş geliştirici', 1_798_699_800                                     # 31 December 2026, 06:50 UTC
-    assert G.SINCE == {name: since}
+    few, many, year = 'az işlemle yükselmiş', 'çok işlemle yükselmiş', 1_798_761_600
+    assert G.SINCE == {name: since, few: year, many: year} and datetime.fromtimestamp(year, timezone.utc).isoformat() == '2027-01-01T00:00:00+00:00'
     r = [{**watch.row_of(row(0, i, 1.0, launches=31, grads=16)), 't': since + i - 1} for i in range(3)]
     parts = lambda g: [len(x) for x in G.split(r, g)]        # noqa: E731
     assert parts(name) == [2, 0] and parts('geliştirici 10\'dan çok çıkarmış') == [3, 0] and parts(OLD) == [0, 3]
@@ -166,6 +170,26 @@ def test_a_group_thought_up_later():
     assert parts(name) == [1, 1]
     r[0]['grads'] = 5
     assert parts(name) == [1, 1] and parts('geliştirici 10\'dan çok çıkarmış') == [3, 0]
+    r = [{**watch.row_of(row(0, i, 1.0, trades=n)), 't': year + i - 1} for i, n in enumerate((None, None, 60, 150, 900))]        # 14 SOL came in
+    assert (parts(few), parts(many)) == ([1, 3], [1, 3]) and parts(OLD) == [0, 5]                                    # the coin of 2026 is in neither part
+
+
+def test_a_quarter_of_an_hour_later():
+    """118: bought not when it is first seen but fifteen minutes later, and only if it has risen by then"""
+    rows = plain([row(0, 0, 1.06, 2.12, 0.53), row(0, 1, 1.0599, 2.0, 2.0), row(0, 2, None, 2.0, 2.0), row(0, 3, 2.0, None, 9.0), row(0, 4, 0.5, 1.0, None), row(0, 5, 0.0, 1.0, 1.0)])
+    up, down = G.later(rows)
+    three = lambda rs: [[r['mint'][-1], *(r[k] and round(r[k], 3) for k in G.KEYS)] for r in rs]        # noqa: E731
+    assert three(up) == [['0', None, 2.0, 0.5], ['3', None, None, 4.5]] and three(down) == [['1', None, 1.887, 1.887], ['4', None, 2.0, None]], (three(up), three(down))
+    assert [r['x15'] for r in rows] == [1.06, 1.0599, None, 2.0, 0.5, 0.0]                                            # the book itself stays as it is
+    # ten coins a day rise by half; what they do after that decides, not where they end, and not whether the bot would have taken them at first sight
+    for half, hour, fit, want in ((1.5, 3.0, 1, {60}), (3.0, 1.5, 0, {30}), (1.5, 1.5, 1, set()), (0.9, 1.4, 0, set()), (3.0, 3.0, 0, {30, 60}), (3.0, 3.0, 1, {30, 60})):
+        rows = [r for d in range(26) for r in [*(row(d, i, 1.5, half + d % 2 / 100, hour + d % 2 / 100, fit=fit) for i in range(10)), *(row(d, 10 + i, 0.5, 0.5, 0.5, fit=fit) for i in range(80))]]
+        assert told('al', rows) == {(G.LATE, m) for m in want}, (half, hour, fit, G.judge(plain(rows)))
+    text = list(G.report(plain(rows), len(rows), []))
+    # 13 days at ×2 and 13 at ×2.00667, ten coins each: 0.94833 above the cost, standard error √(26/25 · 26 · 0.03333²) / 260 = 0.00066667
+    late = [' '.join(x.split()) for x in text if x.startswith('15 dakika sonra')]
+    assert late == ['15 dakika sonra, yükselmişse 260 — ×2.00 (t +1422.5) ×2.00 (t +1422.5)', '15 dakika sonra, yükselmemişse 2080 — ×1.00 ×1.00'], late
+    assert any(x == f'KARAR: "{G.LATE}" 60 dakikada masrafı güvenle geçiyor: alım kuralı adayı' for x in text), text
 
 
 def test_every_coin_once():
@@ -184,6 +208,17 @@ def test_every_coin_once():
         wrong = json.loads(json.dumps(a))
         wrong['st']['obs']['sum']['bütün coinler'][1 if k == 30 else 2][at] += by
         assert G.collect([wrong])[2] == [f'botun toplamı satırlarla aynı değil (x{k})'] and not G.collect([a])[2]
+    # answers from before and after the last three columns were added (31 December 2026)
+    first = json.loads(json.dumps(answer(rows[:200])))
+    o = first['st']['obs']
+    o['done'] = [[*r[:21], *r[24:]] for r in o['done']]
+    del o['w']
+    then = json.loads(json.dumps(answer(rows)))
+    for r in then['st']['obs']['done'][:20]:                              # the ones the bot has taken over from that time
+        r[21:24] = [None] * 3
+    got, n, faults = G.collect([then, first])
+    assert not faults and [r['mint'] for r in got] == [r[1] for r in rows[80:]] and [r['trades'] is None for r in got] == [True] * 120 + [False] * 100 and all(len(r) == watch.N + 3 for r in got), faults
+    assert [r['x60'] for r in got] == [r[-1] for r in rows[80:]]
     assert G.collect([{'st': {}}, a])[2] == ['satırsız cevap (?tam=1 ile alınmamış)'] and G.collect([]) == ([], 0, [])
 
 
