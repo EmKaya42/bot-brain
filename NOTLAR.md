@@ -2385,4 +2385,34 @@ Ana bot zaten 7/24 çalışıyordu. Yalnız sayfası açıkken çalışan tek bo
 - Kırmızı kalan bir durum artık kendi günlüğünü de yazar; ilk seferinde yalnız "null" yazıyordu, sebep görünmüyordu.
 
 **Canlıda (978c0d5, 21:45 UTC'den beri).** İlk bakış 21:45:50'de; 21:49'daki kontrol, sayfa kapalıyken kendiliğinden iki kez baktı. `saglik.mjs`: sorun yok. Ölçülen harcama: kontrol 48 saniye (pump'ın payı ~21), ayda ~82 GB-saat; bakış başına 40 ms işlemci, 0,0001 GB-saat.
-- **Darboğaz GeckoTerminal.** Art arda 6 cevap veriyor, sonra "çok sordun" (429); 29, 60 ve 111 saniye sonra yine 429, 94 saniye hiç sormayınca 5 cevap. Bir bakış 3 liste + coin başına 1 işlem listesi istiyor: ilk bakışta 1–3 coin değerlendiriliyor, 20 saniye sonraki ikinci bakış yeni coinler için çoğunlukla boş dönüyor. Bot kör değil ama az coine bakıyor. Listeleri başka kaynaktan (Jupiter) almak bütün hakkı işlem listelerine bırakır; önce sunucudan ölçülüyor: `?probe=lists`, `?probe=gt`.
+- **Darboğaz GeckoTerminal.** Listeleri neredeyse her zaman geliyor (dağıtım ağında 60 saniye saklanıyor); işlem listesi ve geçmiş dakikalar için bir bakışta 0–5 cevap alınabiliyor, sonrası "çok sordun" (429). Sınır adres başına ve Vercel'in adresleri ortak, sayı o yüzden değişiyor (tahmin). Bot kör değil ama az coine bakabiliyor: hakkı hangi coinlere harcadığı önemli. Çözümü bir sonraki bölümde.
+
+## Pump botu: coin sayfaları ve gözlem defteri (30 Ara 21:50 – 31 Ara 03:40 UTC)
+Kullanıcının ilk isteğindeki Check modülünün iki parçası, geliştiricinin önceki coinleri ve arzın dağılımı, canlıda hiç okunamamıştı: pump.fun ve Solana RPC sunucuya kapalı. Her coinde "geliştirici geçmişi okunamadı" yazıyordu, "10'dan çok coin çıkaranı alma" kuralı hiç çalışmamıştı.
+
+**Kaynak.** Jupiter'ın coin sayfası (`tokens/v2/search?query=<adresler>`) bir istekte 100 coin alıyor ve hepsini tek cevapta anlatıyor: geliştiricinin çıkardığı ve mezun olan coinler, ilk 10 cüzdanın payı, sahip sayısı, son 5 dakikanın alış, satış ve cüzdan sayısı. Vercel'den beş kez soruldu (30 Ara 22:14, 22:15, 22:16, 31 Ara 03:15, 03:26): 76 adayın 76'sı biliniyordu, cevap 15–19 ms. Jupiter'ın listeleri GeckoTerminal'inkilerin yerini tutmadı, onlar kaldı.
+
+**Ne görüldü.** Tekrarlar atılınca 66 ayrı coin: 56'sının 10'dan az sahibi var, 57'sini daha önce 10'dan çok coin çıkarmış cüzdanlar çıkarmış (66 coinin ortancası ~850, en çoğu 32.727), 45'i aynı dolara alınıp satılmış (kendi kendine alım satım). Gerçekten alınıp satılan 10 coin var, bütün sınırları geçen yalnız 1. Yani az bulunan işlem listeleri çoğunlukla boş kabuklara harcanıyordu; bot artık daha seyrek, ama yalnız gerçek coinlerde işlem açar.
+
+**Yapılan.**
+- Bütün adayların sayfası bir istekle okunur (`Source.facts`). Check ve Tape sınırlarını o sayılarla bile geçemeyen coin orada elenir (`page.py`), işlem listeleri kalanlara gider. Sayfası okunamayan coin eskisi gibi incelenir. Sınırların hiçbiri değişmedi, yalnız artık okunabiliyorlar.
+- **Gözlem defteri (`watch.py`):** gerçekten alınıp satılan her coin (5 dakikada ≥8 alış, ≥6 cüzdan, ≥10 sahip) bir kez yazılır, 15, 30 ve 60 dakika sonra fiyatına yeniden bakılır; bot alsa da almasa da. Sayfadaki tablo 18 gruba göre ortalamayı gösterir. Hiçbir kural deftere bakmaz; defterdeki hata işlemi etkilemez.
+- Jupiter'ın eski adresi (`lite-api.jup.ag`) kapanırsa sorular kendiliğinden `api.jup.ag` adresine gider.
+- Kayıt büyüdü: 100 kapanan işlem, dolu günlük ve 120 biten coinle sıkıştırılmış ~18 KB, ortak belleğe her yazışta 3 birim (ayda en çok ~55 bin, sınır 200 bin).
+
+**Defteri okuma ölçüsü (31 Ara, deftere tek coin yazılmadan önce yazıldı).**
+- Karar için en az 2.000 biten coin ve en az 14 ayrı gün gerekir. Aynı saatin coinleri birlikte oynar: t değeri coinlerden değil, günlük ortalamalardan hesaplanır (3 saatte bir kaydedilen cevapların toplamları arasındaki fark, `?tam=1`).
+- Alım kuralına bir işaret ancak şu üçü birden olunca girer: (1) grubun ortalaması 1,055'in üstünde (gidiş dönüş masrafı), (2) ortalamanın 1,055'ten farkı için t ≥ 3, (3) iki yarıda da 1,055'in üstünde. 17 grup × 3 süre = 51 karşılaştırma, düşük bir t şans eseri çıkar.
+- Bir grubu elemek için: botun aldığı coinlerin içinde olmalı, ortalaması ötekilerden düşük, t ≤ −3, iki yarıda da aynı yön.
+- "Sayıları bota uyan" coinler "uymayan"lardan 2 standart hata iyi değilse eldeki süzgeçler bir şey seçmiyor demektir: yeni süzgeç ekleme, bunu yaz.
+- Ortalamada 5 kattan fazlası 5 sayılır: tek bir coin grubu iyi göstermesin. Gerçek ortalama biraz daha yüksek olabilir.
+- **Tahminim (sonuçtan önce):** bir saat sonra bütün coinlerin ortalaması 0,9'un altında; uyanlar 15. dakikada uymayanlardan biraz iyi; hiçbir grup bir saat sonra 1,055'i t ≥ 3 ile geçemiyor. Yani en olası sonuç "alınacak grup yok" ve bunu birkaç işlemle değil yüzlerce coinle göstermek.
+
+**Testler:** Python 80 durum; kayıt, sayfa ve `saglik.mjs` yeni durumlarla. Bilerek konan hatalar: Python'un yeni parçalarında 88'in 87'si (kalanı etkisiz: son kaynağın hatası zaten "fiyat yok" demek), eski parçalarında 46'nın 46'sı, sayfada 99'un 99'u, `saglik.mjs`'de 82'nin 82'si, kayıtta 54'ün 54'ü görüldü.
+
+**Testlerin bulduğu kendi hatalarım:**
+- İlk turda 70 hatanın 6'sı görülmedi. İkisi gerçek kusurdu: boş geliştirici listesi "ilk coini" sayılıyordu; defterde okunamayan tek bir biten satır aynı hatayı her bakışta geri getirir, defter bir daha hiç yazılmazdı.
+- SOL fiyatını soran ilk kaynak anlamsız bir metin dönerse yedeklere (Binance, CoinGecko) hiç sorulmuyordu, o bakış boş geçerdi. Yeni adres testini yazarken çıktı.
+- Telefonda ilk sütunun kelimeleri ortadan bölünüyordu, renk de yazan sayıya değil yuvarlanmamışına göreydi (×1.06 bir satırda yeşil, birinde beyaz). Resme bakınca görüldü (ders 13).
+- `saglik.mjs`'nin iki sınırından biri hiç tek başına denenmemişti: kurduğum örnek öteki sınırı da aşıyordu.
+- JavaScript'te `null >= 0` doğru: eksik ortalama geçerli sayılıyordu (`Number.isFinite`).

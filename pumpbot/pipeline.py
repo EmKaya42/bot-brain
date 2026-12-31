@@ -6,7 +6,7 @@ happened to the open positions in between is played back minute by minute (exit.
 import time
 from datetime import datetime, timezone
 
-from . import config as C, curve, scout, tape as tape_mod, check as check_mod, brain, risk, route, exit as exit_mod
+from . import config as C, curve, scout, page, tape as tape_mod, check as check_mod, brain, risk, route, exit as exit_mod, watch
 from .sources import parallel
 
 VERSION = 1
@@ -17,7 +17,7 @@ def new_state(now: float | None = None) -> dict:
     now = now or time.time()
     return {'v': VERSION, 'start': C.START_USD, 'started': now, 'cash': C.START_USD, 'positions': [], 'closed': [],
             'log': [], 'seen': {}, 'day': {'d': None, 'eq': None}, 'peak': C.START_USD, 'max_dd': 0.0, 'ticks': 0,
-            'last': None, 'next_id': 1, 'acc': {'n': 1, 'trades': 0, 'since': now, 'before': 0.0}, 'old': [], 'tot': totals([]), 'curve': []}
+            'last': None, 'next_id': 1, 'acc': {'n': 1, 'trades': 0, 'since': now, 'before': 0.0}, 'old': [], 'tot': totals([]), 'curve': [], 'obs': watch.new_book()}
 
 
 def _upgrade(st):
@@ -27,6 +27,7 @@ def _upgrade(st):
         st['acc'] = {'n': 1, 'trades': len(st['closed']), 'since': st['started'], 'before': 0.0}
         st['old'], st['curve'] = [], []
         st['tot']['pnl'] = round(st['tot']['pnl'] + gap_of(st), 4)      # trades that had already left the list of 300
+    st.setdefault('obs', watch.new_book())
     for p in st['positions']:
         p.setdefault('looked', p.pop('last_check', p['opened']))
         p.setdefault('pool0', p['coin'].get('pool'))
@@ -136,7 +137,7 @@ def _act(st, p, a, c, ks, sol, src, now):
     pnl = p['got'] - p['cost']
     rec = {'id': p['id'], 'mint': p['mint'], 'symbol': p['symbol'], 'opened': p['opened'], 'closed': round(at),
            'cost': round(p['cost'], 4), 'got': round(p['got'], 4), 'pnl': round(pnl, 4), 'mult': round(p['got'] / p['cost'], 3), 'why': a['why'],
-           'hold_s': round(at - p['opened']), **{k: p.get(k) for k in ('score', 'live', 'fill', 'age', 'mcap', 'risk', 'tape')}}
+           'hold_s': round(at - p['opened']), **{k: p.get(k) for k in ('score', 'live', 'fill', 'age', 'mcap', 'risk', 'tape', 'prior', 'top10')}}
     st['closed'].insert(0, rec)
     count(st['tot'], rec)
     st['acc']['trades'] += 1
@@ -167,15 +168,13 @@ def _join(parts: list) -> list | None:
     return [out[t] for t in sorted(out)]
 
 
-def _enter(st, src, sol, view, now, equity):
-    """new coins: look for them, judge them, buy the best (nothing can be bought: the lists are not asked for)"""
-    view['blocked'] = risk.blocked(st, equity)
-    if view['blocked']:
-        return
-    coins = src.new_coins()
-    cands, drop = scout.scan(coins, now, st['seen'], sol)
-    view['scout'] = {'listed': len(coins), 'passed': len(cands), 'dropped': drop}
-    top = cands[:C.SCOUT_TOP_N]
+def _enter(st, src, sol, view, now, coins, facts):
+    """new coins: judge them, buy the best"""
+    cands, drop = scout.scan(coins, now, st['seen'], sol, facts)
+    good, refused = page.sort(cands, facts)
+    known = sum(page.told(facts.get(c['mint'])) for c in cands)
+    view['scout'] = {'listed': len(coins), 'passed': len(cands), 'dropped': drop, 'read': known, 'fit': known - len(refused)}
+    top = good[:C.SCOUT_TOP_N]
     for c in top:
         st['seen'][c['mint']] = now
 
@@ -183,12 +182,14 @@ def _enter(st, src, sol, view, now, equity):
     def study(c):
         full = src.coin(c['mint']) if c.get('src') != 'pump.fun' else None
         c2 = {**c, **{k: v for k, v in (full or {}).items() if v is not None}}
-        trs, ks = src.trades(c2), src.candles(c2, sol)
+        trs, ks, f = src.trades(c2), src.candles(c2, sol), facts.get(c['mint']) or {}
+        c2['creator'] = c2.get('creator') or f.get('dev')
+        c2['socials'] = max((x for x in (c.get('socials'), c2.get('socials')) if x is not None), default=None)      # DexScreener knows few of them
         if not c2.get('creator'):
             c2['creator'] = check_mod.guess_creator(c2, trs)
             c2['creator_guess'] = bool(c2['creator'])
-        return c2, trs, ks, src.creator_coins(c2.get('creator')), src.top_holders(c2['mint'])
-    for c, trs, ks, hist, hold in parallel(study, top):
+        return c2, trs, ks, src.creator_coins(c2.get('creator')), src.top_holders(c2['mint']), f
+    for c, trs, ks, hist, hold, f in parallel(study, top):
         if not trs:      # no trade list (source busy): look again next tick instead of judging blind
             st['seen'].pop(c['mint'], None)
             view['cands'].append({'mint': c['mint'], 'symbol': c.get('symbol') or c.get('name') or c['mint'][:6], 'name': c.get('name'),
@@ -198,12 +199,16 @@ def _enter(st, src, sol, view, now, equity):
                                   '_coin': c, '_ks': ks})
             continue
         tp = tape_mod.analyze(trs, ks, now, c.get('creator'))
-        ck = check_mod.analyze(c, trs, hist, hold)
+        ck = check_mod.analyze(c, trs, hist, hold, f)
         dec = brain.decide(c, tp, ck)
         view['cands'].append({'mint': c['mint'], 'symbol': c.get('symbol') or c.get('name') or c['mint'][:6], 'name': c.get('name'),
                               'mcap': c.get('mcap_usd'), 'age': round(c['age']), 'live': c.get('live'),
                               'tape': tp, 'check': ck, 'brain': dec,
                               '_coin': c, '_ks': ks})
+    for c, tp, ck in refused[:max(0, C.SHOW_N - len(top))]:      # their page alone says no: no trade list was spent on them
+        view['cands'].append({'mint': c['mint'], 'symbol': c.get('symbol') or c.get('name') or c['mint'][:6], 'name': c.get('name'),
+                              'mcap': c.get('mcap_usd'), 'age': round(c['age']), 'live': c.get('live'), 'tape': tp, 'check': ck,
+                              'brain': {**brain.decide(c, tp, ck), 'score': None}, 'page': True})
 
     # ---- Risk + Route: best first
     for v in sorted([v for v in view['cands'] if v['brain']['action'] == 'BUY'], key=lambda v: -v['brain']['score']):
@@ -223,6 +228,7 @@ def _enter(st, src, sol, view, now, equity):
              'cost': usd, 'got': 0.0, 'tp1': False, 'peak': f['px'], 'last_px': route.spot_usd(c, sol, v['_ks']) or f['px'], 'venue': f['venue'],
              'score': v['brain']['score'], 'conf': v['brain']['conf'], 'thoughts': v['brain']['thoughts'], 'live': c.get('live'),
              'fill': fill_of(c, sol), 'age': v['age'], 'mcap': round(v['mcap'] or 0), 'risk': v['check']['risk'], 'tape': v['tape']['score'],
+             'prior': v['check']['prior'], 'top10': v['check']['top10'],
              'pool0': c.get('pool'), 'coin': {k: c.get(k) for k in COIN_KEEP}}
         st['next_id'] += 1
         st['cash'] -= usd
@@ -301,13 +307,28 @@ def tick(st: dict | None, src, now: float | None = None) -> tuple[dict, dict]:
     st['max_dd'] = max(st['max_dd'], (st['peak'] - s0['equity']) / st['peak'])
     st['seen'] = {m: t for m, t in st['seen'].items() if t > now - C.SCOUT_MAX_AGE_S - 600}
 
-    # ---- Scout → Check + Tape → Brain → Risk → Route. One odd coin must not cost the exits booked above
+    # ---- Scout → Check + Tape → Brain → Risk → Route. One odd coin must not cost the exits booked above. The lists are asked for when something can be bought
+    # or when the watch book wants new coins; one request then reads the pages of all coins of the right age
+    view['blocked'] = risk.blocked(st, s0['equity'])
+    coins, facts = [], {}
     try:
-        _enter(st, src, sol, view, now, s0['equity'])
+        if not view['blocked'] or watch.wanted(st['obs'], now):
+            coins = src.new_coins()
+            facts = src.facts([c['mint'] for c in coins if c.get('mint') and not scout.wrong_age(c, now)])
+        if not view['blocked']:
+            _enter(st, src, sol, view, now, coins, facts)
     except Exception as e:  # noqa: BLE001
         view['broke'] = f'{type(e).__name__}: {e}'[:200]
     for v in view['cands']:
         v.pop('_coin', None); v.pop('_ks', None)
+
+    # ---- Watch. A mistake in here costs the coins followed at this moment, never a trade
+    try:
+        said = {v['mint']: (v['brain']['action'], v['brain']['score']) for v in view['cands'] if not v.get('page')}
+        view['watch'] = watch.step(st['obs'], scout.scan(coins, now, {}, sol, facts)[0], facts, said, now, src.facts)
+    except Exception as e:  # noqa: BLE001
+        st['obs'] = watch.rescue(st['obs'])
+        view['watch'] = {'error': f'{type(e).__name__}: {e}'[:200]}
 
     # ---- the record: newest first / in the order of the events (a playback books things that happened minutes ago)
     st['closed'] = sorted(st['closed'], key=lambda r: -r['closed'])[:C.KEEP_CLOSED]

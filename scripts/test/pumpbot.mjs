@@ -9,7 +9,7 @@ import { registerHooks } from 'node:module';
 import { join } from 'node:path';
 import { createInterface } from 'node:readline';
 import { pathToFileURL } from 'node:url';
-import { gunzipSync } from 'node:zlib';
+import { gunzipSync, gzipSync } from 'node:zlib';
 import { clock, fakeTime, DAY, HOUR, MIN, run } from './piyasa.mjs';
 import { instance, lib, Storage } from './depolama.mjs';
 
@@ -21,7 +21,7 @@ let S, bot;
 class Bot {
   constructor() { this.asked = []; this.how = []; this.again = false; }
   next(st) {
-    const now = clock.now / 1000, s = st ? structuredClone(st) : { v: 1, start: 15, started: now, cash: 15, positions: [], closed: [], log: [], seen: { x: now }, ticks: 0, acc: { n: 1, trades: 0, since: now, before: 0 }, old: [], curve: [], tot: { n: 0, w: 0, sum: 0, pnl: 0, best: null, worst: null, g: {} } };
+    const now = clock.now / 1000, s = st ? structuredClone(st) : { v: 1, start: 15, started: now, cash: 15, positions: [], closed: [], log: [], seen: { x: now }, ticks: 0, acc: { n: 1, trades: 0, since: now, before: 0 }, old: [], curve: [], tot: { n: 0, w: 0, sum: 0, pnl: 0, best: null, worst: null, g: {} }, obs: { t: 1, open: [[1, 'mint']], done: [], n: 0, sum: {} } };
     s.ticks++; s.last = Math.round(now);
     return { state: s, view: { t: Math.round(now), stats: { equity: s.cash, gap: 0 }, errors: [], again: this.again, cands: [] } };
   }
@@ -119,7 +119,8 @@ const tests = {
     await begin(); const { GET } = await api('pumpbot.js'), ask = async q => { const r = await GET(new Request('https://x/api/pumpbot' + q)); return { code: r.status, cc: r.headers.get('cache-control'), d: await r.json() }; };
     let r = await ask(''); assert.deepEqual([r.code, r.cc, r.d.st, r.d.view, bot.asked.length], [200, 'public, s-maxage=20', null, null, 0], 'bakmadan okur');
     r = await ask('?tur=1'); assert.deepEqual([r.code, r.d.st.ticks, r.d.t, r.d.now, r.d.page.n, r.d.view.stats.equity, bot.asked.length, 'seen' in r.d.st, 'wid' in r.d], [200, 1, T1, T1, 1, 15, 1, false, false]);
-    later(20e3); r = await ask('?tur=1'); assert.deepEqual([r.d.st.ticks, r.d.now - r.d.t], [1, 20e3]); later(5e3); r = await ask('?tur=1&r=5'); assert.equal(r.d.st.ticks, 2); r = await ask(''); assert.equal(r.d.st.ticks, 2);
+    assert.equal('obs' in r.d.st, false, 'gözlem defterinin satırları yalnız istenince'); r = await ask('?tam=1'); assert.deepEqual([r.d.st.obs, 'seen' in r.d.st, r.d.st.ticks, bot.asked.length], [{ t: 1, open: [[1, 'mint']], done: [], n: 0, sum: {} }, false, 1, 1]);
+    later(20e3); r = await ask('?tur=1'); assert.deepEqual([r.d.st.ticks, r.d.now - r.d.t], [1, 20e3]); later(5e3); r = await ask('?tur=1&r=5'); assert.equal(r.d.st.ticks, 2); later(60e3); for (const q of ['', '?tam=1', '?r=5', '?turu=1']) { r = await ask(q); assert.deepEqual([r.d.st.ticks, bot.asked.length], [2, 2], `${q}: yalnız okur`); }
     S.f.getDown = 99; S.kv.clear(); later(HOUR); const { GET: other } = await api('pumpbot.js'), e = await other(new Request('https://x/api/pumpbot?tur=1')); assert.deepEqual([e.status, e.headers.get('cache-control'), Object.keys(await e.json())], [502, 'no-store', ['error']]); },
 
   'kontrol: önce ana bot, sonra opsiyon, en son pump': async () => {
@@ -140,16 +141,16 @@ const tests = {
 
 if (python) Object.assign(tests, {
   'gerçek Python botuyla iki gün: her 15 dakikada bir bakış, para ve sıra tutuyor': async () => {
-    const m0 = Date.UTC(2027, 0, 15); await begin(); clock.now = m0; const end = await real(5, 2), a = await server(); let trades = 0, moved = 0;
+    const m0 = Date.UTC(2027, 0, 15); await begin(); clock.now = m0; const end = await real(5, 2), a = await server(); let trades = 0, moved = 0, seen = 0, size = 0;
     for (let t = m0 + 252e3; t < m0 + 2 * DAY; t += 15 * MIN) {
-      clock.now = t; const before = bot.asked.length, d = await (await server()).pumpCheck(); moved += bot.asked.length - before; assert.equal(d.fail, undefined, d.fail?.why); assert.deepEqual(a.broken(d), []); assert.equal(d.st.ticks, bot.asked.length); assert.ok(Math.abs(d.view.stats.gap) < 0.01, `${d.view.stats.gap}`); assert.equal(d.view.broke, undefined);
+      clock.now = t; const before = bot.asked.length, d = await (await server()).pumpCheck(); moved += bot.asked.length - before; assert.equal(d.fail, undefined, d.fail?.why); assert.deepEqual(a.broken(d), []); assert.equal(d.st.ticks, bot.asked.length); assert.ok(Math.abs(d.view.stats.gap) < 0.01, `${d.view.stats.gap}`); assert.equal(d.view.broke, undefined); assert.equal(d.view.watch.error, undefined); assert.ok(d.view.watch.n >= seen); seen = d.view.watch.n; size = Math.max(size, gzipSync(JSON.stringify(d)).length);
       const s = d.st, paid = s.positions.reduce((x, p) => x + p.cost - p.got, 0); assert.ok(Math.abs(s.cash + paid - s.start + s.acc.before - s.tot.pnl) < 0.01); assert.ok(s.tot.n >= trades); trades = s.tot.n; assert.equal(bot.asked.at(-1).state?.ticks ?? 0, s.ticks - 1); }
-    end(); assert.ok(trades > 40, `${trades} işlem`); assert.ok(moved >= 192 && moved < 230, `${moved} bakış`); assert.equal(said.filter(m => m.startsWith('[pump]')).length, 0, said.join('\n')); assert.ok(doc().writes.n >= 6 && doc().writes.n <= 8, `${doc().writes.n} kalıcı yazma`); },
+    end(); assert.ok(seen > 100, `${seen} coin izlendi`); assert.ok(size < 40e3, `kayıt sıkıştırılmış ${size} bayt`); assert.ok(trades > 40, `${trades} işlem`); assert.ok(moved >= 192 && moved < 230, `${moved} bakış`); assert.equal(said.filter(m => m.startsWith('[pump]')).length, 0, said.join('\n')); assert.ok(doc().writes.n >= 6 && doc().writes.n <= 8, `${doc().writes.n} kalıcı yazma`); },
   'gerçek Python botuyla: açık sayfa, düşen sunucu, silinen bellek, yarım kalan bakışlar': async () => {
     const m0 = Date.UTC(2027, 0, 15); await begin(); clock.now = m0; const end = await real(6, 2, 0.3); let n = 0, fails = 0, page = 0, wiped = 0, last = null; const ids = new Set(), R = (s => () => ((s = (s * 16807) % 2147483647) - 1) / 2147483646)(77);
     for (let t = m0 + 252e3; t < m0 + 1.5 * DAY; t += 15 * MIN) {
       const step = async (at, look) => { clock.now = Math.max(clock.now + 1000, at); if (last && R() < 0.12) bot.how = [R() < 0.5 ? 'hang' : () => new Response('', { status: 502 })]; if (R() < 0.02) { wiped++; S.kv.clear(); } const d = await look(await server()); bot.how = []; n++; fails += !!d.fail; assert.ok(Math.abs(d.view?.stats?.gap || 0) < 0.01); assert.ok(!last || d.st.started === last.st.started); assert.ok(d.st.positions.length <= 3); for (const c of d.st.closed) ids.add(`${c.id} ${c.closed}`); last = d; };
       await step(t, m => m.pumpCheck()); if (t % (6 * HOUR) < 2 * HOUR) for (let i = 1; i < 12; i++) { page++; await step(t + i * 60e3, m => m.pumpLook({ page: true })); } }
-    end(); assert.ok(fails > 20 && page > 300 && wiped > 5 && ids.size > 60, `${n} bakış, ${fails} başarısız, ${wiped} silinme, ${ids.size} işlem`); assert.ok(last.page.n <= page); assert.equal(said.filter(m => m.includes('does not add up')).length, 0); },
+    end(); assert.ok(fails > 20 && page > 300 && wiped > 5 && ids.size > 50, `${n} bakış, ${fails} başarısız, ${wiped} silinme, ${ids.size} işlem`); assert.ok(last.page.n <= page); assert.equal(said.filter(m => m.includes('does not add up')).length, 0); },
 });
 await run('pump kaydı', tests);

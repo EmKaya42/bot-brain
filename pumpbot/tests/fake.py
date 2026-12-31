@@ -28,14 +28,26 @@ def buys(now, n, sol=0.5, start=0, users=None, buy=True):
             for i in range(n)]
 
 
+def said(**k):
+    """the page of a coin that passes (Source.facts), with changes"""
+    return {'px': None, 'dev': 'DEV', 'launches': 1, 'grads': None, 'top10': 20.0, 'dev_pct': None, 'holders': 60, 'socials': 1, 'buys': 20, 'sells': 10,
+            'buy_usd': 700.0, 'sell_usd': 300.0, 'traders': 15, 'chg': 4.0, **k}
+
+
 class FakeSource(Source):
     def __init__(self):
         self.coins, self.trs, self.ks, self.hist, self.holders = {}, {}, {}, {}, {}
         self.mins, self.asked = {}, []          # 1-minute history by pool or mint (nothing there: no answer), and what was asked for
+        self.pages, self.paged = {}, []         # Source.facts: the page of a coin by mint, and the lists of coins that were asked for
 
     def sol_usd(self): return SOL
     def new_coins(self): return [dict(c) for c in self.coins.values()]
     def coin(self, mint): return dict(self.coins[mint]) if mint in self.coins else None
+
+    def facts(self, mints):
+        self.paged.append(list(mints))
+        return {m: dict(self.pages[m]) for m in mints if m in self.pages}
+
     def trades(self, coin): return self.trs.get(coin['mint'], [])
     def candles(self, coin, sol_usd): return self.ks.get(coin['mint'], [])
 

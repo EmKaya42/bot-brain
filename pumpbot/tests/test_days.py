@@ -6,7 +6,7 @@ import random
 import re
 from bisect import bisect
 
-from pumpbot import config as C, curve, route
+from pumpbot import check as check_mod, config as C, curve, route
 from pumpbot.pipeline import tick
 from pumpbot.sources import candles_from_trades
 from .fake import FakeSource, SOL, make_coin
@@ -18,8 +18,8 @@ DAY0 = 1_799_971_200                # a midnight (UTC)
 
 
 class Market(FakeSource):
-    """coins with a whole life of trades; every answer is what can be known at self.now. quiet: how often a request gets no answer · bad: coins that
-    crash soon after everybody has bought"""
+    """coins with a whole life of trades; every answer is what can be known at self.now, and no more than the real sources tell a server: the lists do not name
+    the developer, nobody lists his coins or the holders. quiet: how often a request gets no answer · bad: coins that crash soon after everybody has bought"""
     def __init__(self, seed, days, quiet=0.0, bad=False):
         super().__init__()
         self.seed, self.r, self.quiet, self.bad, self.now, self.life, self.busy = seed, random.Random(seed), quiet, bad, DAY0, {}, 0
@@ -48,7 +48,8 @@ class Market(FakeSource):
             v = curve.INIT_V_SOL + int(got * curve.LAMPORTS)
             px = curve.spot_price_sol(v, curve.INIT_V_SOL * curve.INIT_V_TOK // v)
             trs.append({'t': t, 'buy': buy, 'sol': s, 'tokens': s / px, 'user': who, 'sig': f'{i}-{len(trs)}', 'in': got})
-        return {'t0': t0, 'dev': f'DEV{i}', 'trs': trs, 'ts': [t['t'] for t in trs]}
+        made = random.Random(f'{self.seed} {i}').choice([1, 1, 1, 2, 4, 11, 12, 700])
+        return {'t0': t0, 'dev': f'DEV{i}', 'trs': trs, 'ts': [t['t'] for t in trs], 'made': made}
 
     def up(self, *what):
         # requests go out side by side: the answer must not depend on which of them comes first
@@ -60,14 +61,37 @@ class Market(FakeSource):
         x = self.life[m]
         n = bisect(x['ts'], self.now)
         got = x['trs'][n - 1]['in'] if n else 0.0
-        return {**make_coin(m, x['t0'], got, creator=x['dev']), 'src': 'geckoterminal', 'pool': 'P' + m}
+        return {**make_coin(m, x['t0'], got, creator=None, socials=None), 'src': 'geckoterminal', 'pool': 'P' + m}
 
     def new_coins(self):
         a, b = bisect(self.t0s, self.now - 3000), bisect(self.t0s, self.now - 1)
         return [self.state(m) for m in self.names[a:b]] if self.up('list') else []
 
     def coin(self, mint):
-        return {**self.state(mint), 'pool': None} if self.up('coin', mint) else None
+        return {**self.state(mint), 'pool': None, 'socials': 2} if self.up('coin', mint) else None
+
+    def px(self, m, t=None):
+        """USD per token, now or at the moment t"""
+        x = self.life[m]
+        n = bisect(x['ts'], self.now if t is None else t)
+        v = curve.INIT_V_SOL + int((x['trs'][n - 1]['in'] if n else 0.0) * curve.LAMPORTS)
+        return curve.spot_price_sol(v, curve.INIT_V_SOL * curve.INIT_V_TOK // v) * SOL
+
+    def facts(self, mints):
+        if not self.up('facts'):
+            return {}
+        out = {}
+        for m in mints:
+            x = self.life[m]
+            trs = self.all_trades(m)
+            w = trs[bisect(x['ts'], self.now - 300):]
+            side = [[t['sol'] * SOL for t in w if t['buy'] == b] for b in (True, False)]
+            hold = [h['amount'] / 1e7 for h in check_mod.holders_from_trades(trs)]
+            held = sum(t['tokens'] if t['buy'] else -t['tokens'] for t in trs if t['user'] == x['dev']) / 1e7
+            out[m] = {'px': self.px(m), 'dev': x['dev'], 'launches': x['made'], 'grads': None, 'top10': sum(hold[:10]), 'dev_pct': held if held > 0 else None,
+                      'holders': len(hold), 'socials': 1, 'buys': len(side[0]) or None, 'sells': len(side[1]) or None, 'buy_usd': sum(side[0]) or None,
+                      'sell_usd': sum(side[1]) or None, 'traders': len({t['user'] for t in w}) or None, 'chg': None}
+        return out
 
     def all_trades(self, mint):
         x = self.life[mint]
@@ -85,7 +109,7 @@ class Market(FakeSource):
         assert coin['pool'] == 'P' + coin['mint'], 'the pool of the entry is lost'
         return [k for k in candles_from_trades(self.all_trades(coin['mint']), SOL) if start - 60 < k['t'] <= end - 60]
 
-    def creator_coins(self, creator): return [] if self.up('creator', creator) else None
+    def creator_coins(self, creator): return None
     def top_holders(self, mint): return None
 
 

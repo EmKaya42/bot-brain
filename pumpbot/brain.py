@@ -6,27 +6,30 @@ what worried it and why it bought or passed, so each trade can be reviewed after
 from . import config as C
 
 
+def gate(tape: dict, check: dict) -> str | None:
+    """what stands in the way whatever the score"""
+    if check['reject']:
+        return check['reject']
+    if not check['ok']:
+        return f'rug riski yüksek ({check["risk"]}/100)'
+    if tape['dev_sold'] or check['dev_sold']:
+        return 'geliştirici satıyor'
+    return None if tape['ok'] else 'alım baskısı yetersiz'
+
+
 def decide(coin: dict, tape: dict, check: dict) -> dict:
     seen, worry = list(tape['why']), list(check['flags'])
     score = 0.6 * tape['score'] + 0.4 * (100 - check['risk'])
-    gate = None
-    if check['reject']:
-        gate = check['reject']
-    elif not check['ok']:
-        gate = f'rug riski yüksek ({check["risk"]}/100)'
-    elif tape['dev_sold'] or check['dev_sold']:
-        gate = 'geliştirici satıyor'
-    elif not tape['ok']:
-        gate = 'alım baskısı yetersiz'
-    elif tape['mom3'] is not None and tape['mom3'] < -0.15:
-        gate = f'fiyat düşüyor ({C.pct(tape["mom3"])} / 3 dk)'
-    elif score < C.BRAIN_MIN_SCORE:
-        gate = f'puan düşük ({score:.0f} < {C.BRAIN_MIN_SCORE})'
+    stop = gate(tape, check)
+    if stop is None and tape['mom3'] is not None and tape['mom3'] < -0.15:
+        stop = f'fiyat düşüyor ({C.pct(tape["mom3"])} / 3 dk)'
+    if stop is None and score < C.BRAIN_MIN_SCORE:
+        stop = f'puan düşük ({score:.0f} < {C.BRAIN_MIN_SCORE})'
     conf = max(0.0, min(1.0, (score - 50) / 40))
-    buy = gate is None
-    verdict = f'AL · puan {score:.0f} · güven %{conf * 100:.0f}' if buy else f'PAS · {gate}'
+    buy = stop is None
+    verdict = f'AL · puan {score:.0f} · güven %{conf * 100:.0f}' if buy else f'PAS · {stop}'
     thoughts = [f'Gördüğüm: {"; ".join(seen)}']
     if worry:
         thoughts.append(f'Kontrol: {"; ".join(worry)}')
     thoughts.append(f'Karar: {verdict}')
-    return {'action': 'BUY' if buy else 'PASS', 'score': round(score, 1), 'conf': round(conf, 2), 'gate': gate, 'thoughts': thoughts}
+    return {'action': 'BUY' if buy else 'PASS', 'score': round(score, 1), 'conf': round(conf, 2), 'gate': stop, 'thoughts': thoughts}

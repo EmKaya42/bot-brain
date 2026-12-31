@@ -9,6 +9,7 @@ SCOUT_MIN_MCAP_SOL = 34          # in SOL, so it holds whatever SOL costs: launc
 SCOUT_MAX_MCAP_SOL = 330         # graduation (~85 SOL real reserves) is ~410 SOL; up to ~85% of the curve so the
                                  # near-graduation coins of the user's video 2 are in the test too (labelled by curve %)
 SCOUT_TOP_N = 3                  # candidates checked in depth per tick (each costs 2–3 API calls)
+SHOW_N = 5                       # coins of a look the panel shows, the ones refused by their page alone included
 SCOUT_RECHECK_S = 4 * 60         # a coin that did not pass is looked at again after this long
 
 # Check: developer wallet and supply
@@ -75,6 +76,13 @@ KEEP_LOG = 120
 KEEP_OLD = 20                    # used-up accounts in the list; their result stays in a running sum
 KEEP_CURVE = 240
 CURVE_EVERY_S = 10 * 60
+
+# Watch: every coin people really trade is written down once and followed for an hour (watch.py); nothing is bought for it
+WATCH_MIN_HOLDERS = 10           # fewer: two or three wallets trading among themselves
+WATCH_EVERY_S = 10 * 60          # new coins are written down at most this often, so an open page does not change what is collected
+WATCH_OPEN = 150                 # coins followed at the same time
+WATCH_LATE_S = 10 * 60           # a price read this much later is no answer to "after a quarter of an hour"
+KEEP_WATCHED = 120               # finished rows in the record; the sums by group go on
 
 # HTTP
 HTTP_TIMEOUT_S = 6

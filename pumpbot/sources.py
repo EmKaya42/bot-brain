@@ -26,7 +26,7 @@ from .net import get_json, post_json, HttpError
 PUMP = 'https://frontend-api-v3.pump.fun'
 GT = 'https://api.geckoterminal.com/api/v2'
 RPCS = ['https://solana-rpc.publicnode.com', 'https://api.mainnet-beta.solana.com']   # free, no key; first that answers wins
-JUP = 'https://lite-api.jup.ag'
+JUPS = ('https://lite-api.jup.ag', 'https://api.jup.ag')       # the first will be switched off some day; the second takes one request every two seconds without a key
 SOL_MINT = 'So11111111111111111111111111111111111111112'
 PUMP_HDR = {'Origin': 'https://pump.fun', 'Referer': 'https://pump.fun/'}
 
@@ -37,6 +37,18 @@ def _num(x, d=None):
     except (TypeError, ValueError):
         return d
     return v if math.isfinite(v) else d          # "NaN" and "Infinity" are numbers for float(), not for us
+
+
+def _int(x):
+    v = _num(x)
+    return None if v is None else int(v)
+
+
+def _at(x, *keys):
+    """x[a][b] as far as there is something to look into"""
+    for k in keys:
+        x = x.get(k) if isinstance(x, dict) else None
+    return x
 
 
 def _txt(x, n):
@@ -96,7 +108,7 @@ class Source:
 
 
 # Per-process memory. Vercel reuses a warm instance for many requests, so this spares the rate-limited free APIs
-# (GeckoTerminal allows ~30 calls a minute) and skips endpoints that answered "gone" for a while.
+# (GeckoTerminal: its lists nearly always, single trades and minutes a handful per look) and skips endpoints that answered "gone" for a while.
 _CACHE: dict = {}      # key -> (expires, value)
 _DEAD: dict = {}       # endpoint kind -> retry after (unix s)
 DEAD_FOR_S = 15 * 60
@@ -130,6 +142,7 @@ class LiveSource(Source):
         self.errors: list[str] = []
         self.used: dict[str, int] = {}
         self.busy = 0                     # requests refused, or not even sent, because a host had asked us to slow down
+        self.jup = JUPS[0]
         self._sol = None
 
     def _get(self, name, url, headers=None, kind=None, ttl=0):
@@ -196,14 +209,18 @@ class LiveSource(Source):
     def sol_usd(self):
         if self._sol:
             return self._sol
-        r = self._get('jupiter', f'{JUP}/price/v3?ids={SOL_MINT}', ttl=20)
-        px = _num(((r or {}).get(SOL_MINT) or {}).get('usdPrice'))
+        for host in JUPS:                 # the first question of every look: who answers it gets the rest of Jupiter's questions
+            r = self._get('jupiter', f'{host}/price/v3?ids={SOL_MINT}', ttl=20)
+            px = _num(_at(r, SOL_MINT, 'usdPrice'))
+            if px:
+                self.jup = host
+                break
         if not px:
             r = self._get('binance', 'https://data-api.binance.vision/api/v3/ticker/price?symbol=SOLUSDT', ttl=20)
-            px = _num((r or {}).get('price'))
+            px = _num(_at(r, 'price'))
         if not px:
             r = self._get('coingecko', 'https://api.coingecko.com/api/v3/simple/price?ids=solana&vs_currencies=usd', ttl=30)
-            px = _num(((r or {}).get('solana') or {}).get('usd'))
+            px = _num(_at(r, 'solana', 'usd'))
         self._sol = px
         return px
 
@@ -290,20 +307,20 @@ class LiveSource(Source):
 
     @safe(dict)
     def facts(self, mints):
-        """Jupiter's page of up to 100 coins in one request: {mint: {dev, launches, grads, top10, dev_pct, holders, buys, sells, buy_usd, sell_usd, traders}}.
-        launches = coins this wallet has made, this one included; grads = how many of them left the curve; top10 and dev_pct = % of the supply; the rest is
-        the last five minutes. None = Jupiter does not say (that is not zero). A coin it does not know is missing."""
-        if not mints:
-            return {}
-        r = self._get('jupiter', f'{JUP}/tokens/v2/search?query={",".join(mints[:100])}', kind='jup-facts', ttl=20)
+        """Jupiter's pages of up to 100 coins in one request: {mint: {px, dev, launches, grads, top10, dev_pct, holders, socials, buys, sells, buy_usd, sell_usd,
+        traders, chg}}. px = USD per token; launches = coins this wallet has made, this one included; grads = how many of them left the curve; top10 and dev_pct
+        = % of the supply (the curve is no holder); from buys on it is the last five minutes, chg = the change of the price in %. None = Jupiter does not say.
+        A coin it does not know is missing."""
+        mints = list(dict.fromkeys(mints))
+        rs = [self._get('jupiter', f'{self.jup}/tokens/v2/search?query={",".join(mints[i:i + 100])}', kind='jup-facts', ttl=20) for i in range(0, len(mints), 100)]
 
         def one(t):
             a, s = t.get('audit') or {}, t.get('stats5m') or {}
-            return t['id'], {'dev': t.get('dev'), 'launches': _num(a.get('devMints')), 'grads': _num(a.get('devMigrations')),
-                             'top10': _num(a.get('topHoldersPercentage')), 'dev_pct': _num(a.get('devBalancePercentage')), 'holders': _num(t.get('holderCount')),
-                             'buys': _num(s.get('numBuys')), 'sells': _num(s.get('numSells')), 'buy_usd': _num(s.get('buyVolume')),
-                             'sell_usd': _num(s.get('sellVolume')), 'traders': _num(s.get('numTraders'))}
-        return {k: v for k, v in self._each('jupiter', one, r) if k in mints}
+            return t['id'], {'px': _num(t.get('usdPrice')), 'dev': t.get('dev'), 'launches': _int(a.get('devMints')), 'grads': _int(a.get('devMigrations')),
+                             'top10': _num(a.get('topHoldersPercentage')), 'dev_pct': _num(a.get('devBalancePercentage')), 'holders': _int(t.get('holderCount')),
+                             'socials': sum(bool(t.get(k)) for k in ('twitter', 'telegram', 'website')), 'buys': _int(s.get('numBuys')), 'sells': _int(s.get('numSells')),
+                             'buy_usd': _num(s.get('buyVolume')), 'sell_usd': _num(s.get('sellVolume')), 'traders': _int(s.get('numTraders')), 'chg': _num(s.get('priceChange'))}
+        return {k: v for r in rs for k, v in self._each('jupiter', one, r) if k in mints}
 
     # --- Tape data
     @safe(list)
@@ -367,7 +384,7 @@ class LiveSource(Source):
                       PUMP_HDR, kind='pump-creator', ttl=300)
         if isinstance(r, dict):
             r = r.get('coins') or r.get('data')
-        if not isinstance(r, list):
+        if not isinstance(r, list) or not r:          # who made a coin has made at least that one: an empty list is no answer
             return None
         return [{'mint': c.get('mint'), 'complete': bool(c.get('complete')), 'created': _ts(c.get('created_timestamp')),
                  'mcap_usd': _num(c.get('usd_market_cap'))} for c in r]
@@ -382,7 +399,7 @@ class LiveSource(Source):
     # --- Route data
     @safe()
     def quote(self, in_mint, out_mint, amount_raw):
-        r = self._get('jupiter', f'{JUP}/swap/v1/quote?inputMint={in_mint}&outputMint={out_mint}&amount={int(amount_raw)}&slippageBps=2500')
+        r = self._get('jupiter', f'{self.jup}/swap/v1/quote?inputMint={in_mint}&outputMint={out_mint}&amount={int(amount_raw)}&slippageBps=2500')
         if not r or not r.get('outAmount'):
             return None
         return {'out': int(r['outAmount']), 'impact': _num(r.get('priceImpactPct'), 0), 'route': '+'.join(

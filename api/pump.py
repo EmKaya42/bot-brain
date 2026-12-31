@@ -108,19 +108,22 @@ def probe():
 
 
 def probe_facts():
-    """the coins the Scout would look at now, with what Jupiter says of them; for the first three also what their trade lists say"""
-    from pumpbot import check, scout
+    """the coins the Scout would look at now, with what Jupiter says of them and whether that is enough; for the first three also what their trade lists say"""
+    from pumpbot import check, page, scout
     now = time.time()
     src = LiveSource(now + 40)
     sol = src.sol_usd() or 60
     coins = src.new_coins()
-    cands, drop = scout.scan(coins, now, {}, sol)
     t0 = time.time()
-    facts = src.facts([c['mint'] for c in cands])
+    facts = src.facts([c['mint'] for c in coins if not scout.wrong_age(c, now)])
+    cands, drop = scout.scan(coins, now, {}, sol, facts)
     out = {'listed': len(coins), 'passed': len(cands), 'dropped': drop, 'known': len(facts), 'ms': round((time.time() - t0) * 1000), 'coins': [], 'trades': []}
+    good, refused = page.sort(cands, facts)
+    why = {c['mint']: page.gate(t, k) for c, t, k in refused}
+    out['fit'] = len(cands) - len(refused)
     for c in cands:
-        out['coins'].append([c['symbol'], round(c['age']), c['mcap_sol'], c['scout'], c['src'], facts.get(c['mint'])])
-    for c in cands[:3]:
+        out['coins'].append([c['symbol'], round(c['age']), c['mcap_sol'], c['scout'], c['src'], facts.get(c['mint']), why.get(c['mint'])])
+    for c in good[:3]:
         trs = src.trades(c)
         w = [x for x in trs if x['t'] and x['t'] >= now - C.TAPE_WINDOW_S]
         side = lambda b: [x for x in w if x['buy'] == b]      # noqa: E731

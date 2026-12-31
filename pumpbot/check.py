@@ -27,23 +27,33 @@ def holders_from_trades(trades: list) -> list:
     return sorted(({'address': a, 'amount': v} for a, v in bal.items() if v > 0), key=lambda h: -h['amount'])
 
 
-def analyze(coin: dict, trades: list, creator_coins: list | None, holders: list | None) -> dict:
+def history(coin: dict, creator_coins: list | None, facts: dict) -> tuple[int, int] | None:
+    """(coins the same wallet made before this one, how many of them left the curve); None when nobody tells"""
+    if creator_coins is not None:
+        prior = [c for c in creator_coins if c.get('mint') != coin.get('mint')]
+        return len(prior), sum(1 for c in prior if c.get('complete'))
+    if facts.get('launches') is None:
+        return None
+    return max(0, facts['launches'] - 1), facts.get('grads') or 0           # this coin is in the count; Jupiter leaves a zero out
+
+
+def analyze(coin: dict, trades: list, creator_coins: list | None, holders: list | None, facts: dict | None = None) -> dict:
+    """facts: the coin's page (Source.facts), for what the first-hand sources do not answer"""
     risk, flags, reject = 0, [], None
-    creator = coin.get('creator')
+    creator, facts = coin.get('creator'), facts or {}
 
     # 1. past launches from the same wallet
-    if creator_coins is None:
+    past = history(coin, creator_coins, facts)
+    if past is None:
         risk += 5; flags.append('geliştirici geçmişi okunamadı')
-        prior = None
     else:
-        prior = [c for c in creator_coins if c.get('mint') != coin.get('mint')]
-        grads = sum(1 for c in prior if c.get('complete'))
-        if len(prior) > C.CHECK_MAX_DEV_LAUNCHES:
-            reject = f'seri coin çıkaran cüzdan ({len(prior)} önceki coin)'
-        elif len(prior) >= 3:
-            risk += 25; flags.append(f'{len(prior)} önceki coin, {grads} tanesi mezun')
-        elif prior:
-            flags.append(f'{len(prior)} önceki coin, {grads} tanesi mezun')
+        n, grads = past
+        if n > C.CHECK_MAX_DEV_LAUNCHES:
+            reject = f'seri coin çıkaran cüzdan ({n} önceki coin)'
+        elif n >= 3:
+            risk += 25; flags.append(f'{n} önceki coin, {grads} tanesi mezun')
+        elif n:
+            flags.append(f'{n} önceki coin, {grads} tanesi mezun')
         else:
             flags.append('geliştiricinin ilk coini')
         if grads:
@@ -93,19 +103,24 @@ def analyze(coin: dict, trades: list, creator_coins: list | None, holders: list 
         dev_sold = any(not t['buy'] for t in mine)
         if dev_sold:
             risk += 25; flags.append('geliştirici satmış')
-        if dev_pct > C.CHECK_MAX_DEV_PCT:
-            risk += 20; flags.append(f'geliştirici arzın %{dev_pct:.0f}\'ini tutuyor')
+    if facts.get('dev_pct') is not None:            # what the wallet holds now; a trade list may begin after its first buy
+        dev_pct = facts['dev_pct']
+    if dev_pct is not None and dev_pct > C.CHECK_MAX_DEV_PCT:
+        risk += 20; flags.append(f'geliştirici arzın %{dev_pct:.0f}\'ini tutuyor')
 
-    # 4. supply spread (largest account = bonding curve, left out)
+    # 4. supply spread (largest account = bonding curve, left out): the chain's own list, else the coin's page, else an estimate from the trades
     top10, est = None, False
-    if holders is None and sees_start(coin, trades):
-        holders, est = holders_from_trades(trades), True
-    if holders is None:
+    if holders is None and facts.get('top10') is not None:
+        top10 = facts['top10']
+    else:
+        if holders is None and sees_start(coin, trades):
+            holders, est = holders_from_trades(trades), True
+        if holders is not None and len(holders) > 1:
+            # on-chain list: the largest account is the bonding curve itself, left out; the trade estimate has no curve row
+            top10 = sum(sorted((h['amount'] for h in holders), reverse=True)[0 if est else 1:][:10]) / SUPPLY * 100
+    if top10 is None and holders is None:
         risk += 10; flags.append('sahip dağılımı okunamadı')
-    elif len(holders) > 1:
-        # on-chain list: the largest account is the bonding curve itself, left out; the trade estimate has no curve row
-        rest = sorted((h['amount'] for h in holders), reverse=True)[0 if est else 1:][:10]
-        top10 = sum(rest) / SUPPLY * 100
+    elif top10 is not None:
         note = ' (işlemlerden tahmin)' if est else ''
         if top10 > C.CHECK_MAX_TOP10_PCT:
             reject = reject or f'ilk 10 cüzdan arzın %{top10:.0f}\'ini tutuyor{note}'
@@ -119,7 +134,7 @@ def analyze(coin: dict, trades: list, creator_coins: list | None, holders: list 
 
     risk = max(0, min(100, risk))
     ok = reject is None and risk < C.CHECK_REJECT_RISK
-    return {'ok': ok, 'risk': risk, 'reject': reject, 'flags': flags, 'prior': None if prior is None else len(prior),
+    return {'ok': ok, 'risk': risk, 'reject': reject, 'flags': flags, 'prior': past and past[0],
             'snipe_pct': None if snipe_pct is None else round(snipe_pct, 2), 'snipers': snipers,
             'dev_pct': None if dev_pct is None else round(dev_pct, 2), 'dev_sold': dev_sold,
             'top10': None if top10 is None else round(top10, 1),

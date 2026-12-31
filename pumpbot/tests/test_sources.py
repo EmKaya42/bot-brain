@@ -1,6 +1,8 @@
 """LiveSource with made-up answers in place of the internet: what a busy, dead or odd service does to a look. And the server function around it."""
 import gzip
 import json
+import time
+from datetime import datetime, timezone
 
 from pumpbot import config as C, net, sources
 from pumpbot.pipeline import new_state, stats, tick
@@ -119,8 +121,35 @@ def test_an_odd_source_counts_as_silent():
         assert any(e.startswith('coin: beklenmeyen cevap') for e in s.errors), s.errors
         w.answers['jup.ag/price'] = {sources.SOL_MINT: {'usdPrice': 'NaN'}}                      # "NaN" is not a price of SOL: the next source is asked
         w.answers['data-api.binance'] = {'symbol': 'SOLUSDT', 'price': '151.5'}
-        sources._CACHE.clear()
-        assert LiveSource().sol_usd() == 151.5
+        for odd in ('x', ['x'], {sources.SOL_MINT: 'x'}, {sources.SOL_MINT: ['x']}, 5.5, None, 503):
+            sources._CACHE.clear(), sources._DEAD.clear()
+            w.answers['jup.ag/price'] = odd
+            assert LiveSource().sol_usd() == 151.5, odd
+        for odd in ('x', ['x'], {'price': ['x']}, {'price': 0}, None, 503):
+            sources._CACHE.clear(), sources._DEAD.clear()
+            w.answers.update({'data-api.binance': odd, 'api.coingecko': {'solana': {'usd': 149}}})
+            assert LiveSource().sol_usd() == 149, odd
+        for odd in ('x', ['x'], {'solana': 'x'}, None, 503):
+            sources._CACHE.clear(), sources._DEAD.clear()
+            w.answers['api.coingecko'] = odd
+            assert LiveSource().sol_usd() is None, odd
+
+
+def test_jupiter_moves_to_its_new_address():
+    """the free address will be switched off some day: from then on the other one gets the questions. The price of SOL, the first question of every look, finds out"""
+    old, new = (h.split('/')[2] for h in sources.JUPS)
+    said = {'price/v3': {sources.SOL_MINT: {'usdPrice': SOL}}, 'tokens/v2/search': [{'id': 'A'}], 'swap/v1/quote': {'outAmount': '7'}, 'data-api.binance': {'price': '151.5'}}
+    with Web() as w:
+        def look(**first):
+            sources._CACHE.clear(), sources._DEAD.clear(), w.asked.clear()
+            w.answers = {**{k.replace('_', '-') + '.jup.ag': v for k, v in first.items()}, **said}
+            s = LiveSource()
+            return s.sol_usd(), list(s.facts(['A'])), (s.quote('a', 'b', 5) or {}).get('out'), [u.split('/')[2] for u in w.asked]
+        assert look() == (SOL, ['A'], 7, [old] * 3)
+        for gone in (404, 410, 403, 451, 500, {}, None, 'x'):
+            assert look(lite_api=gone) == (SOL, ['A'], 7, [old] + [new] * 3), (gone, w.asked)
+        assert look(lite_api=404, **{'//api': 404}) == (151.5, [], None, [old, new, 'data-api.binance.vision', old, old])
+        assert look(lite_api=429) == (151.5, [], None, [old, 'data-api.binance.vision'])             # asked to slow down: Jupiter gets no question for a while
 
 
 def test_an_odd_coin_does_not_cost_the_exits():
@@ -180,6 +209,21 @@ def test_an_old_record_goes_on():
 
 
 # ---- the server function
+def test_the_probe_of_the_pages():
+    """what I read to measure the sources: which coins pass, what their page says, and why the page refuses one"""
+    from .sunucu import ask, load
+    iso = lambda s: datetime.fromtimestamp(time.time() - s, timezone.utc).isoformat()                # noqa: E731
+    page = lambda m, n: {'id': m, 'dev': 'D', 'usdPrice': 1e-5, 'audit': {'devMints': n}, 'stats5m': {'numBuys': 9, 'numTraders': 8, 'buyVolume': 60, 'sellVolume': 40}}        # noqa: E731
+    with Web() as w:
+        w.answers.update({'new_pools': {'data': [pool(m, m, pool_created_at=iso(s), base_token_price_native_currency='0.00000006') for m, s in (('A', 100), ('B', 200), ('C', 9000), ('N', 300))]},
+                          'tokens/v2/search': [page('A', 1), page('B', 500), page('C', 1)]})
+        code, _, body = ask(load(), 'GET', '/api/pump?probe=facts', {}, b'')
+        d = json.loads(body)
+        assert code == 200 and (d['listed'], d['passed'], d['known'], d['fit'], d['dropped']) == (4, 3, 2, 2, {'çok eski': 1}), d
+        assert {(c[5] or {}).get('launches'): c[6] for c in d['coins']} == {1: None, 500: 'seri coin çıkaran cüzdan (499 önceki coin)', None: None} and len(d['trades']) == 2, d
+        assert [u for u in w.asked if 'search' in u] == [f'{sources.JUPS[0]}/tokens/v2/search?query=A,B,N'], w.asked
+
+
 def test_the_function_never_gives_back_a_broken_record():
     from .sunucu import ask, load
     api, src = load(), market()

@@ -189,6 +189,16 @@ function pump(d, now, { ok, note }) {
     ok(!(p.wait && ago(p.wait.t) > 60), x(`dakikalık fiyatları ${ago(p.wait?.t)} dakikadır bekliyor`));
   }
   ok(st.curve.every((x, i) => !i || x[0] >= st.curve[i - 1][0]), say('eğrinin noktaları sırasız'));
+  // the watch book (pumpbot/watch.py): coins are written down as long as some pass the Scout, nobody is followed for more than an hour and a bit, the table can be right
+  const w = v.watch, o = st.obs, first = w?.rows?.find(r => r[0] === 'bütün coinler');
+  ok(w && !w.error, say(`gözlem defteri yazılamadı (${w?.error || 'yok'})`));
+  if (w && !w.error) {
+    ok(!(v.scout?.passed > 0 && ago(w.t || st.started) > 65), say(`gözlem defterine ${ago(w.t || st.started)} dakikadır coin yazılmadı`));
+    ok(w.open <= py('WATCH_OPEN') && w.n >= 0 && !!first === w.n > 0, say(`gözlem defteri: ${w.open} coin izleniyor, ${w.n} coin bitti`));
+    ok(w.rows.every(r => r.length === 1 + w.after.length && r.slice(1).every(([k, avg, win], i) => k >= 0 && k <= Math.min(w.n, first?.[i + 1][0]) && (k ? Number.isFinite(avg) && avg >= 0 && avg <= w.cap && Number.isFinite(win) && win >= 0 && win <= 100 : avg === null))), say('gözlem defterinin tablosunda olamayacak bir sayı'));
+    const known = first?.at(-1)[0]; ok(!(w.n >= 100 && known < w.n / 2), say(`gözlem defteri: biten ${w.n} coinin yalnız ${known} tanesinin son fiyatı okunabildi`));
+    if (o) { const old = o.open.filter(r => v.t - r[0] > 95 * 60); ok(!old.length, say(`gözlem defteri: ${old.length} coin bir buçuk saattir izleniyor`)); ok(o.open.length === w.open && o.n === w.n && o.done.length === Math.min(o.n, py('KEEP_WATCHED')), say('gözlem defterinin satırları tabloyla aynı değil')); }
+  }
   // its share of the free plan: a lasting copy every 8 hours, looks for the open page
   ok(d.writes?.n <= 200, say(`bu ay ${d.writes?.n} kalıcı kayıt (beklenen ~95)`));
   ok(now - d.persistedAt <= 9 * HOUR, say(`kalıcı kayıt ${Math.round((now - d.persistedAt) / HOUR)} saattir yapılmadı`));
@@ -200,6 +210,7 @@ function pumpBetween(a, b, { ok }) {
   const due = (b.t - a.t) / (15 * MIN), miss = due - (B.ticks - A.ticks), more = B.tot.n - A.tot.n, keep = py('KEEP_CLOSED');
   ok(B.ticks >= A.ticks && more >= 0, say('kayıt geriye gitmiş')); if (B.ticks < A.ticks || more < 0) return;
   ok(miss < 2.5 + 0.1 * due, say(`${Math.round(miss)} bakış eksik`));
+  const wa = a.view?.watch, wb = b.view?.watch; ok(!(wa?.n > wb?.n), say(`gözlem defterinin sayacı geriye gitmiş: ${wa?.n} → ${wb?.n}`));
   const now = new Map([...B.closed, ...B.positions].map(p => [p.id, p]));                               // the list keeps the newest 100
   if (more < keep) for (const x of [...A.positions, ...A.closed.slice(0, keep - more)]) { const y = now.get(x.id); ok(y && y.opened === x.opened && (x.pnl === undefined || x.pnl === y.pnl), say(`${x.symbol} ${y ? 'değişti' : 'kayboldu'}`)); }
 }

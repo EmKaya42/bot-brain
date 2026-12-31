@@ -4,8 +4,9 @@ import json
 
 from pumpbot import config as C
 from pumpbot.pipeline import new_state, tick
-from .fake import FakeSource, buys, make_coin, move
+from .fake import FakeSource, buys, make_coin, move, said
 from .test_days import run
+from .test_facts import FLOW, Poor, fresh as listed
 from .test_gaps import blind, candle, opened
 from .test_pipeline import NOW, market
 
@@ -63,6 +64,23 @@ def samples():
     st, view = tick(st, src, NOW + 900)
     assert st['positions'][0]['wait'] and view['again']
     yield 'bekliyor', NOW + 900, st, view
+    src = Poor()                                                          # Jupiter's pages: one coin is bought, four are refused without a trade list
+    src.coins, src.trs = listed(6), {'c1': FLOW}
+    src.pages = {'c0': said(px=1.3e-5, launches=700, traders=30), 'c1': said(px=1.3e-5), 'c2': said(px=1.3e-5, top10=61.0), 'c3': said(px=1.3e-5, buys=4, traders=5), 'c4': said(px=1.3e-5, sell_usd=9e3, chg=-31.0),
+                 'c5': said(px=1.3e-5, launches=5, dev_pct=22.0, top10=31.0, holders=3)}
+    st, view = tick(None, src, NOW)
+    assert [(v.get('page'), v['brain']['action']) for v in view['cands']] == [(None, 'BUY')] + [(True, 'PASS')] * 4 and view['watch']['open'] == 4
+    yield 'sayfadan', NOW, st, view
+    for i in range(1, 6):                                                 # half an hour later the first prices of the watch book, an hour later the coins are finished
+        for m, p in src.pages.items():
+            p['px'] *= {'c1': 1.4, 'c4': 0.6}.get(m, 0.97)
+        src.coins, src.trs = {}, {}
+        st, view = tick(st, src, NOW + i * 900)
+        if i == 2:
+            assert view['watch']['n'] == 0 and not view['watch']['rows']
+            yield 'saati dolmayan', NOW + i * 900, json.loads(json.dumps(st)), view
+    assert view['watch']['n'] == 4 and view['watch']['rows'][0][1][0] == 4 and not st['obs']['open']
+    yield 'az coin', NOW + 5 * 900, st, view
     # days on the server: a losing run that uses an account up (more trades than the list keeps), and a winning one
     for name, seed, days, bad in (('yeni hesap', 21, 9, True), ('iyi gunler', 5, 3, False)):
         end = {}

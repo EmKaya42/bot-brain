@@ -13,13 +13,14 @@
    - Neden bu kadar erken: MadeOnSol'un 65 sinyallik ölçümünde (28 Ağu 2026) zirve medyan 1,45× ve ~4 dk sonra; 1 saat sonra medyan 0,33×.
    - Geliştirici satarsa pozisyon hemen kapanır.
 2. **Scout** (`scout.py`): yeni pump.fun coinleri. Seçilenler: 45 sn–60 dk yaşında, piyasa değeri 34–330 SOL arasında (eğrinin ~%85'ine kadar), eğriden mezun olmamış. Geçmeyen coin 4 dk sonra yeniden bakılır.
+   - **Coin sayfaları** (`page.py`): bir istekle bütün adayların geliştiricisi, sahipleri ve son 5 dakikası okunur. Check ve Tape sınırlarını o sayılarla bile geçemeyen coin orada elenir; az bulunan işlem listeleri geçebilecek olanlara kalır. Sayfası okunamayan coin elenmez, eskisi gibi incelenir.
 3. **Check** (`check.py`) geliştirici cüzdanına ve arza bakar:
-   - Önceki coinleri ve mezun olanları; 10'dan fazla önceki coin varsa red.
+   - Önceki coinleri ve mezun olanları (Jupiter'ın coin sayfası); 10'dan fazla önceki coin varsa red.
    - İlk 3 sn'deki keskin nişancıları.
    - İlk 20 alıcının yarısı satmışsa red (onların çıkışı; ölçümde 1 saat sonra yukarıda olma %6'ya karşı %39).
    - Açılışta aynı saniyede ≥3 cüzdan alım yaptıysa "paketli açılış" (risk +20).
    - Geliştiricinin elindeki payı ve satıp satmadığını.
-   - İlk 10 cüzdanın payını (Solana RPC; erişilemezse işlemlerden tahmin).
+   - İlk 10 cüzdanın payını (Solana RPC, cevap vermezse Jupiter; o da yoksa işlemlerden tahmin).
    - Sonuç 0–100 arası rug riski puanı.
 4. **Tape** (`tape.py`): son 5 dk'nın akışı.
    - Alış/satış sayısı, alışın SOL payı, farklı alıcı sayısı, net SOL.
@@ -35,12 +36,16 @@
    - İşlem başı 0,01 $ ağ ücreti.
    - %1,5 gecikme payı.
 
+## Gözlem defteri (`watch.py`)
+Bot, gerçekten alınıp satılan her coini (5 dakikada en az 8 alış, 6 işlem yapan cüzdan, 10 sahip) bir kez yazar: geliştiricinin coin sayısı, sahiplerin payı, alış payı, yaş, botun kararı. 15, 30 ve 60 dakika sonra fiyatına yeniden bakar. Alsa da almasa da; böylece hangi işaretin işe yaradığı günde birkaç işlemden değil, yüzlerce coinden öğrenilir. Hiçbir kural deftere bakmaz: sonuç önceden yazılmış ölçüyle elle değerlendirilir (`NOTLAR.md`). Tek tek satırlar: `GET /api/pumpbot?tam=1`.
+
 ## Veri (`sources.py`)
 | Veri | Kaynak |
 |---|---|
-| Yeni coin, işlem, mum, geliştirici geçmişi | pump.fun frontend API |
-| Yedek | GeckoTerminal |
-| Cüzdan dağılımı | Solana RPC `getTokenLargestAccounts` |
+| Yeni coin, işlem, mum, geliştirici geçmişi | pump.fun frontend API (sunucuya kapalı, her 15 dakikada bir denenir) |
+| Yeni coin, işlem, 1 dakikalık geçmiş | GeckoTerminal |
+| Geliştiricinin coin sayısı, ilk 10 cüzdanın payı, sahip sayısı, son 5 dakikanın toplamı | Jupiter `tokens/v2/search` (bir istekte 100 coin) |
+| Cüzdan dağılımı | Solana RPC `getTokenLargestAccounts` (sunucuya kapalı) |
 | Mezun coin fiyatı | Jupiter quote |
 | SOL fiyatı | Jupiter, yedekte Binance ve CoinGecko |
 
@@ -48,8 +53,8 @@ Bir kaynak çökerse tur devam eder; hata panelde görünür.
 
 ## Çalıştırma
 Bot 30 Aralık 2026'dan beri 7/24 çalışıyor; sayfa, telefon ya da bilgisayar açık olmasa da.
-- `POST /api/pump {state}` bir bakış yapar ve yeni durumu geri verir; kendisi hiçbir şey saklamaz (`GET ?dry=1`, `?probe=1`, `?urls=1`: kaynak denemesi).
-- Kaydı `lib/pumpbot.js` tutar ve bakışları başlatır: ana botun her kontrolünden sonra (15 dakikada bir, `api/cron.js`), sayfa açıkken yarım dakikada bir (`GET /api/pumpbot?tur=1`). `GET /api/pumpbot` yalnız okur. Dışarıdan kayıt gönderilemez, sıfırlanamaz.
+- `POST /api/pump {state}` bir bakış yapar ve yeni durumu geri verir; kendisi hiçbir şey saklamaz (`GET ?dry=1`, `?probe=1`, `?probe=facts`, `?urls=1`: kaynak denemesi).
+- Kaydı `lib/pumpbot.js` tutar ve bakışları başlatır: ana botun her kontrolünden sonra (15 dakikada bir, `api/cron.js`), sayfa açıkken yarım dakikada bir (`GET /api/pumpbot?tur=1`). `GET /api/pumpbot` yalnız okur (`?tam=1`: gözlem defterinin satırlarıyla). Dışarıdan kayıt gönderilemez, sıfırlanamaz.
 - Her bakış ortak belleğe, 8 saatte bir kalıcı depoya yazılır. Bozuk sayı taşıyan ya da kaydın devamı olmayan cevap reddedilir, kayıt olduğu gibi kalır.
 - Hesap 1 $'lık alımın altına düşüp açık pozisyonu da kalmayınca yeni bir 15 $ ile sürer; biten hesaplar sayfada tek tek, toplam sonuç "ilk günden beri" diye yazılır.
 - Kayıttaki para her bakışta yeniden sayılır (`gap`): nakit ve pozisyonların maliyeti = başlangıç + kapanan işlemler.
@@ -57,12 +62,13 @@ Bot 30 Aralık 2026'dan beri 7/24 çalışıyor; sayfa, telefon ya da bilgisayar
 
 ## Veri kaynakları (Aralık 2026 denemesi)
 Vercel sunucusundan denendi: pump.fun'un herkese açık API'si artık yalnızca `coins/currently-live` (canlı yayın yapan, çoğu eski coinler) veriyor; yeni coin listesi, işlemler, mumlar ve geliştirici geçmişi 404 dönüyor. Genel Solana RPC'leri bulut adreslerini reddediyor. Bu yüzden:
-- Scout: GeckoTerminal `new_pools` (ilk 3 sayfa) + günün en çok işlem gören pump.fun havuzları. Piyasa değeri sınırları SOL cinsinden (34–330 SOL), SOL fiyatı ne olursa olsun geçerli. Eğri rezervleri fiyattan hesaplanır (`curve.state_from_price`, k sabit).
+- Scout: GeckoTerminal `new_pools` (ilk 2 sayfa) + günün en çok işlem gören pump.fun havuzları. Piyasa değeri sınırları SOL cinsinden (34–330 SOL), SOL fiyatı ne olursa olsun geçerli. Eğri rezervleri fiyattan hesaplanır (`curve.state_from_price`, k sabit).
 - Tape ve K-line: GeckoTerminal havuz işlemleri; 1 dakikalık mumlar işlemlerden üretilir. İki bakış arası uzunsa GeckoTerminal'in 1 dakikalık geçmişi.
 - Coin ayrıntısı ve sosyal hesaplar: DexScreener.
-- Check: geliştirici cüzdanı, açılış anındaki ilk alımdan tahmin edilir; sahip dağılımı işlemlerden hesaplanır (cüzdanlar arası transferler görünmez). Geliştiricinin önceki coinleri okunamıyor.
+- Check: geliştirici cüzdanı, açılış anındaki ilk alımdan tahmin edilir; sahip dağılımı işlemlerden hesaplanır (cüzdanlar arası transferler görünmez). Geliştiricinin önceki coinleri, sahiplerin payı ve sahip sayısı 31 Aralık'tan beri Jupiter'ın coin sayfasından okunuyor.
+- Jupiter'ın anahtarsız adresi `lite-api.jup.ag` bir gün kapanacak (developers.jup.ag). O gün aynı sorular `api.jup.ag` adresine gider: her bakışın ilk sorusu SOL fiyatıdır, cevabı kim verirse sonrakiler ona sorulur. Yeni adres anahtarsız 2 saniyede bir istek alıyor.
 - Route: eğri matematiği, gerekirse Jupiter teklifi.
-- pump.fun adresleri yine ilk sırada denenir; "yok" yanıtı veren adres 15 dakika beklemeye alınır. GeckoTerminal dakikada ~30 istek sınırı için yanıtlar kısa süre önbellekte tutulur.
+- pump.fun adresleri yine ilk sırada denenir; "yok" yanıtı veren adres 15 dakika beklemeye alınır. GeckoTerminal'in listeleri neredeyse her zaman gelir; işlem listesi ve geçmiş dakikalardan bir bakışta 0–5 cevap alınabiliyor (sınır adres başına, Vercel'in adresleri ortak). Yanıtlar kısa süre önbellekte tutulur.
 
 ## Kaynaklar ve uyarılar (21 Ara 2026 araştırması)
 - pump.fun ücreti işlem başı %1,25 (%0,95 platform + %0,30 coin sahibi).
