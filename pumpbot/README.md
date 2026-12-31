@@ -37,7 +37,7 @@
    - %1,5 gecikme payı.
 
 ## Gözlem defteri (`watch.py`)
-Bot, gerçekten alınıp satılan her coini (5 dakikada en az 8 alış, 6 işlem yapan cüzdan, 10 sahip) bir kez yazar: geliştiricinin coin sayısı, sahiplerin payı, alış payı, yaş, botun kararı. 15, 30 ve 60 dakika sonra fiyatına yeniden bakar. Alsa da almasa da; böylece hangi işaretin işe yaradığı günde birkaç işlemden değil, yüzlerce coinden öğrenilir. Hiçbir kural deftere bakmaz: sonuç önceden yazılmış ölçüyle elle değerlendirilir (`NOTLAR.md`). Tek tek satırlar: `GET /api/pumpbot?tam=1`.
+Bot, gerçekten alınıp satılan her coini (5 dakikada en az 8 alış, 6 işlem yapan cüzdan, 10 sahip) bir kez yazar: geliştiricinin coin sayısı, sahiplerin payı, alış payı, yaş, botun kararı. 15, 30 ve 60 dakika sonra fiyatına yeniden bakar. Alsa da almasa da; böylece hangi işaretin işe yaradığı günde birkaç işlemden değil, yüzlerce coinden öğrenilir. Hiçbir kural deftere bakmaz: sonuç önceden yazılmış ölçüyle elle değerlendirilir (`NOTLAR.md`; hesaplayan: `python3 -I scripts/gozlem.py <kaydedilen cevaplar>`). Tek tek satırlar: `GET /api/pumpbot?tam=1`. "Coinleri tutmuş geliştirici": en az 5 önceki coini olan ve bunların en az beşte biri mezun olmuş cüzdan.
 
 ## Veri (`sources.py`)
 | Veri | Kaynak |

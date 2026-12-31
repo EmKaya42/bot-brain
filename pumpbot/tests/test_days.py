@@ -50,7 +50,7 @@ class Market(FakeSource):
             px = curve.spot_price_sol(v, curve.INIT_V_SOL * curve.INIT_V_TOK // v)
             trs.append({'t': t, 'buy': buy, 'sol': s, 'tokens': s / px, 'user': who, 'sig': f'{i}-{len(trs)}', 'in': got})
         made = random.Random(f'{self.seed} {i}').choice([1, 1, 1, 2, 4, 11, 12, 700])
-        return {'t0': t0, 'dev': f'DEV{i}', 'trs': trs, 'ts': [t['t'] for t in trs], 'made': made}
+        return {'t0': t0, 'dev': f'DEV{i}', 'trs': trs, 'ts': [t['t'] for t in trs], 'made': made, 'grads': i % 2 * (made - 1) // 3 or None}      # every other wallet had some luck
 
     def up(self, *what):
         # requests go out side by side: the answer must not depend on which of them comes first
@@ -89,7 +89,7 @@ class Market(FakeSource):
             side = [[t['sol'] * SOL for t in w if t['buy'] == b] for b in (True, False)]
             hold = [h['amount'] / 1e7 for h in check_mod.holders_from_trades(trs)]
             held = sum(t['tokens'] if t['buy'] else -t['tokens'] for t in trs if t['user'] == x['dev']) / 1e7
-            out[m] = {'px': self.px(m), 'dev': x['dev'], 'launches': x['made'], 'grads': None, 'top10': sum(hold[:10]), 'dev_pct': held if held > 0 else None,
+            out[m] = {'px': self.px(m), 'dev': x['dev'], 'launches': x['made'], 'grads': x['grads'], 'top10': sum(hold[:10]), 'dev_pct': held if held > 0 else None,
                       'holders': len(hold), 'socials': 1, 'buys': len(side[0]) or None, 'sells': len(side[1]) or None, 'buy_usd': sum(side[0]) or None,
                       'sell_usd': sum(side[1]) or None, 'traders': len({t['user'] for t in w}) or None, 'chg': None}
         return out

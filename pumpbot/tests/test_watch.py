@@ -130,6 +130,7 @@ GROUPS = {
     'sayıları bota uyan': lambda r: fits(r), 'sayıları uymayan': lambda r: not fits(r),
     'geliştiricinin ilk coini': lambda r: r['launches'] in (0, 1), 'geliştirici 1–10 coin çıkarmış': lambda r: r['launches'] is not None and 2 <= r['launches'] <= 11,
     "geliştirici 10'dan çok çıkarmış": lambda r: r['launches'] is not None and r['launches'] >= 12,
+    'coinleri tutmuş geliştirici': lambda r: r['launches'] is not None and r['launches'] >= 6 and 5 * (r['grads'] or 0) >= r['launches'] - 1,
     'ilk 10 cüzdanda <%20': lambda r: r['top10'] is not None and r['top10'] < 20, 'ilk 10 cüzdanda %20–35': lambda r: r['top10'] is not None and 20 <= r['top10'] < 35,
     'ilk 10 cüzdanda ≥%35': lambda r: r['top10'] is not None and r['top10'] >= 35,
     'alış payı <%50': lambda r: part(r) is not None and part(r) < 0.5, 'alış payı %50–55': lambda r: part(r) is not None and 0.5 <= part(r) < 0.55, 'alış payı ≥%55': lambda r: part(r) is not None and part(r) >= 0.55,
@@ -181,7 +182,7 @@ def test_every_group_by_hand():
     r, book, rows, hit = random.Random(5), watch.new_book(), [], {}
     some = lambda *v: r.choice(v)        # noqa: E731
     for i in range(3000):
-        f = said(px=1e-5, launches=some(None, 0, 1, 2, 3, 4, 11, 12, 900), grads=some(None, 0, 1, 7), top10=some(None, 0.0, 19.9, 20.0, 25.0, 25.1, 34.9, 35.0, 35.1, 90.0), dev_pct=some(None, 0.0, 10.0, 10.1, 60.0),
+        f = said(px=1e-5, launches=some(None, 0, 1, 2, 3, 4, 5, 6, 7, 11, 12, 22, 900), grads=some(None, 0, 1, 2, 4, 7), top10=some(None, 0.0, 19.9, 20.0, 25.0, 25.1, 34.9, 35.0, 35.1, 90.0), dev_pct=some(None, 0.0, 10.0, 10.1, 60.0),
                  socials=some(0, 1, 3), buys=some(8, 9, 300), traders=some(6, 40), chg=some(None, -60.0, -0.1, 0.0, 0.1, 900.0),
                  **some({}, {'buy_usd': 499.0, 'sell_usd': 501.0}, {'buy_usd': 500.0, 'sell_usd': 500.0}, {'buy_usd': 549.0, 'sell_usd': 451.0}, {'buy_usd': 550.0, 'sell_usd': 450.0}, {'buy_usd': None}, {'sell_usd': None}, {'buy_usd': None, 'sell_usd': None}))
         one = watch.new_book()

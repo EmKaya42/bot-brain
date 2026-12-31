@@ -47,6 +47,12 @@ def _before(r):
     return None if r['launches'] is None else max(0, r['launches'] - 1)     # the count of the wallet has this coin in it
 
 
+def _made(r):
+    """the share of the wallet's earlier coins that filled their curve (of all coins 2% do); None: fewer than five, too few to tell"""
+    n = _before(r)
+    return (r['grads'] or 0) / n if n and n >= 5 else None
+
+
 def _of(k):
     return lambda r: r[k]
 
@@ -58,6 +64,7 @@ GROUPS = {                              # in the order of the page
     'geliştiricinin ilk coini': _in(_before, 0, 1),
     'geliştirici 1–10 coin çıkarmış': _in(_before, 1, 11),
     'geliştirici 10\'dan çok çıkarmış': _in(_before, 11),
+    'coinleri tutmuş geliştirici': _in(_made, 0.2),
     'ilk 10 cüzdanda <%20': _in(_of('top10'), 0, 20),
     'ilk 10 cüzdanda %20–35': _in(_of('top10'), 20, 35),
     'ilk 10 cüzdanda ≥%35': _in(_of('top10'), 35),

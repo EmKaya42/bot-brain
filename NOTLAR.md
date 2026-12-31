@@ -2400,13 +2400,13 @@ Kullanıcının ilk isteğindeki Check modülünün iki parçası, geliştiricin
 - Jupiter'ın eski adresi (`lite-api.jup.ag`) kapanırsa sorular kendiliğinden `api.jup.ag` adresine gider.
 - Kayıt büyüdü: 100 kapanan işlem, dolu günlük ve 120 biten coinle sıkıştırılmış ~18 KB, ortak belleğe her yazışta 3 birim (ayda en çok ~55 bin, sınır 200 bin).
 
-**Defteri okuma ölçüsü (31 Ara, deftere tek coin yazılmadan önce yazıldı).**
-- Karar için en az 2.000 biten coin ve en az 14 ayrı gün gerekir. Aynı saatin coinleri birlikte oynar: t değeri coinlerden değil, günlük ortalamalardan hesaplanır (3 saatte bir kaydedilen cevapların toplamları arasındaki fark, `?tam=1`).
-- Alım kuralına bir işaret ancak şu üçü birden olunca girer: (1) grubun ortalaması 1,055'in üstünde (gidiş dönüş masrafı), (2) ortalamanın 1,055'ten farkı için t ≥ 3, (3) iki yarıda da 1,055'in üstünde. 17 grup × 3 süre = 51 karşılaştırma, düşük bir t şans eseri çıkar.
-- Bir grubu elemek için: botun aldığı coinlerin içinde olmalı, ortalaması ötekilerden düşük, t ≤ −3, iki yarıda da aynı yön.
+**Defteri okuma ölçüsü (31 Ara, deftere tek coin yazılmadan önce yazıldı; sınırları 06:30 UTC'de sıkılaştırıldı, nedeni bir sonraki bölümde).** Hesaplayan: `python3 -I scripts/gozlem.py <kaydedilen bütün /api/pumpbot?tam=1 cevapları>`.
+- Karar için en az 2.000 biten coin ve en az 21 (ilk yazdığım: 14) ayrı gün gerekir. Aynı saatin coinleri birlikte oynar: t değeri coinlerden değil, günlerden hesaplanır.
+- Alım kuralına bir işaret ancak şu üçü birden olunca girer: (1) grubun ortalaması 1,055'in üstünde (gidiş dönüş masrafı), (2) ortalamanın 1,055'ten farkı için t ≥ 4 (ilk: 3), (3) iki yarıda da 1,055'in üstünde. Grupta en az 100 coin olmalı. 18 grup × 3 süre = 54 karşılaştırma, düşük bir t şans eseri çıkar.
+- Bir grubu elemek için: botun seçebildiği ("sayıları bota uyan"; ilk: botun aldığı) coinlerin içinde ortalaması ötekilerden düşük, t ≤ −4 (ilk: −3), iki yarıda da aynı yön, grupta da ötekilerde de en az 100 coin.
 - "Sayıları bota uyan" coinler "uymayan"lardan 2 standart hata iyi değilse eldeki süzgeçler bir şey seçmiyor demektir: yeni süzgeç ekleme, bunu yaz.
 - Ortalamada 5 kattan fazlası 5 sayılır: tek bir coin grubu iyi göstermesin. Gerçek ortalama biraz daha yüksek olabilir.
-- **Tahminim (sonuçtan önce):** bir saat sonra bütün coinlerin ortalaması 0,9'un altında; uyanlar 15. dakikada uymayanlardan biraz iyi; hiçbir grup bir saat sonra 1,055'i t ≥ 3 ile geçemiyor. Yani en olası sonuç "alınacak grup yok" ve bunu birkaç işlemle değil yüzlerce coinle göstermek.
+- **Tahminim (sonuçtan önce):** bir saat sonra bütün coinlerin ortalaması 0,9'un altında; uyanlar 15. dakikada uymayanlardan biraz iyi; hiçbir grup bir saat sonra 1,055'i güvenle geçemiyor. Yani en olası sonuç "alınacak grup yok" ve bunu birkaç işlemle değil yüzlerce coinle göstermek.
 
 **Testler:** Python 82 durum; kayıt, sayfa ve `saglik.mjs` yeni durumlarla. Bilerek konan hatalar: Python'un yeni parçalarında 104'ün 103'ü (kalanı etkisiz: son kaynağın hatası zaten "fiyat yok" demek), eski parçalarında 46'nın 46'sı, sayfada 99'un 99'u, `saglik.mjs`'de 82'nin 82'si, kayıtta 54'ün 54'ü görüldü.
 
@@ -2419,3 +2419,21 @@ Kullanıcının ilk isteğindeki Check modülünün iki parçası, geliştiricin
 - Canlıdaki ilk bakışta görüldü (03:38, sayfadan başlatılan bakış): iki kontrolün arasında deftere yazılan coin üç fiyatını da kaçırabiliyordu. Fiyat "15 dakika sonra" sayılmak için en çok 10 dakika geç okunabiliyordu, kontroller ise 15 dakikada bir. Sınır 14 dakika oldu: arada hangi dakikada yazılırsa yazılsın her fiyat bir kez okunur (test bütün araları dener).
 - Aynı bakışta: son 5 dakikada hiç alınıp satılmayan coinin sayfasında o sayılar hiç yok (sıfırları yazmıyor). "Bilinmiyor" sayılıp işlem listesi soruluyordu; daha eski alım satımı biliniyorsa artık sıfır sayılıyor.
 - Canlıdaki ikinci bakışta: "arzın %49'ini aldı". Sayı eki kuralı (`lib/yazi.js`, 26 Ara) yalnız JavaScript yazılarına konmuştu, pump botunun Python yazılarında ek sabitti. Şimdi `config.part`: "%49'unu aldı", "%80'i satmış"; test ekleri kelimelerin kendisinden de çıkarıyor ve uydurma günlerin bütün yazılarına bakıyor. Ders: bir yazı kuralını düzeltince öteki dildeki yazılara da bak.
+
+## Defteri okuyan betik, Araştırma 114, yılbaşı provası (31 Ara 06:05–06:45 UTC)
+**Sınırlar neden sıkılaştı.** Ölçüyü hesaplayan `scripts/gozlem.py`'yi gerçek veriden önce cevabı bilinen uydurma defterlerde çalıştırdım (ders 3). İlk yazdığım sınırlar çürük çıktı: hiçbir grubun etkisi olmadığı 1.000 defterde (günde 200 coin, 14 gün, t ≤ −3) günde ~5 alımla defterlerin %42'sinde, 20 alımla %28'inde "elenecek grup" bulunuyordu.
+- Nedenleri: birkaç günle t'nin kuyruğu kalın, çarpanlar çok çarpık, küçük grupta sapma olduğundan küçük ölçülüyor, karşılaştırma çok. Eleme kararının botun aldıklarıyla (günde 2–4) verilmesi ayrıca aylar sürerdi; seçebildikleri günde ~40.
+- Yeni sınırlarla, betiğin son haliyle: yanlış "elenecek grup" 21 günde %2,7 (1.000 defter), 30 günde %2,1 (700); yanlış "alınacak grup" hiç yok. Gerçek etkiler yine görülüyor: değeri ötekilerin %70'i olan grup defterlerin %99'unda, ortalaması 1,23 olan grup %95'inde (250'şer defter, 21 gün). Coinler daha oynaksa (tek coinin sapması 0,8 yerine 1,2) değeri yarıya inen grup %97'sinde. Masrafı kıl payı geçen bir grubu (1,1) 21 günde göremez: "alınacak grup yok" bundan fazlasını söylemez.
+- Bir grup gerçekten iyiyse ötekiler "kötü" görünür: iki satır aynı bulgudur.
+- Değişiklik yapılırken defterde 14 biten coin vardı, hiçbir grubun sayısı bu karara girmedi.
+- Betik cevapları üst üste koyar (her coin bir kez), eksik satırı sayar, bütün satırlar eldeyse toplamı botun kendi toplamıyla karşılaştırır. Defter saatte ~8 coin yazıyor, bir cevapta son 120 coin (~14 saat) var: her turda bir cevap kaydetmek yeter.
+
+**Araştırma 114: "coinleri tutmuş geliştirici" (kural 06:14 UTC'de, sonuçtan önce yazıldı).** 10'dan çok coin çıkaran geliştiriciyi eleyen sınır, seri çöp üreticisini de coinleri tutmuş birini de aynı sayıyor. Fikri veren coin: geliştiricinin önceki 29 coininin 16'sı eğriyi doldurmuş, bot elemişti, 15 dakikada ×4,98 oldu. Tek coin hiçbir şey kanıtlamaz.
+- Yeni grup: en az 5 önceki coin, en az beşte biri mezun (bütün coinlerde %1,8). Bu grup 06:50 UTC'den sonra yazılan coinlerle başlar, fikri veren coin sayılmaz. Ölçü aynı.
+- Tahminim: ötekilerden iyi (bir saat sonra ~0,7'ye karşı ~0,53), ama 1,055'in altında; alım kuralı olmaz.
+
+**Defterin ilk sayıları (06:05, 14 coin):** 15, 30 ve 60 dakika sonra ×0,62, ×0,55, ×0,53. Jupiter artık alınıp satılmayan coinin de son fiyatını söylüyor: 14 coinin hepsinin üç fiyatı da okundu.
+
+**Yılbaşı provası.** Bu gece canlı bot ilk kez hem ay hem yıl değiştiriyor. Canlı kaydın kopyasında saat ve borsadan gelen bütün zaman damgaları bir gün ileri alındı, üç kontrol gerçek verilerle arka arkaya yapıldı: hata yok; aylık sayaçlar (`writes`, `use`) yeni aya geçti; sepet yeni günün ayarını yaptı, bekleyen 3 emir gerçek dakikalara bakılarak işlendi; borsadan çıkan INIT, fiyatı 24 saattir gelmeyince son fiyattan kapandı; öz denetim yalnız provanın kendi sıçramasını yazdı.
+
+**Testler:** Python 93 durum (11'i yeni, `test_gozlem.py`). Bilerek konan 53 hatanın 52'si ilk turda görüldü; kalanı (satırsız bir cevap, iyi cevapların yanında çıkış kodunu değiştirmeyebilirdi) için durum eklendi.
