@@ -13,7 +13,8 @@ What answers from a cloud server (probed Dec 2026): pump.fun's public API only s
 DexScreener, prices and quotes from Jupiter. DexScreener's price is not used: it may be minutes late (31 Dec 2026: 6 of 21
 answers more than 10% off, one at 59% of the price of the moment). Public Solana RPCs refuse cloud IPs. The pump.fun calls stay first in line
 and park themselves for 15 minutes after a "not here" answer, so they cost nothing while down.
-  trade:   {t (unix s), buy (bool), sol (float SOL, also when the coin is traded against something else), tokens (float whole tokens), user, sig}
+  trade:   {t (unix s), buy (bool), sol (float SOL, also when the coin is traded against something else), tokens (float whole tokens), user, sig,
+            block (number, where the source tells it)}, oldest first, also inside a block as far as a candle needs it (curve.in_order)
   candle:  {t, o, h, l, c, v}  price in USD per whole token, 1-minute candles, oldest first
 """
 import functools
@@ -354,7 +355,7 @@ class LiveSource(Source):
         r = self._get('pump.fun', f'{PUMP}/trades/all/{coin["mint"]}?limit=200&offset=0&minimumSize=0', PUMP_HDR,
                       kind='pump-trades', ttl=6)
         if isinstance(r, list) and r:
-            return sorted(self._each('pump.fun', norm_pump_trade, r), key=lambda x: x['t'] or 0)
+            return curve.in_order(self._each('pump.fun', norm_pump_trade, r))
         pool = coin.get('pool') or self._gt_pool(coin['mint'])
         if not pool:
             return []
@@ -370,8 +371,8 @@ class LiveSource(Source):
                 sol = sol * rate if rate else (_num(a.get('volume_in_usd')) or 0) / (self.sol_usd() or math.inf)
                 if not sol:
                     return None
-            return {'t': _ts(a.get('block_timestamp')), 'buy': buy, 'sol': sol, 'tokens': tok, 'user': a.get('tx_from_address'), 'sig': a.get('tx_hash')}
-        return sorted(self._each('geckoterminal', trade, (r or {}).get('data')), key=lambda x: x['t'] or 0)
+            return {'t': _ts(a.get('block_timestamp')), 'buy': buy, 'sol': sol, 'tokens': tok, 'user': a.get('tx_from_address'), 'sig': a.get('tx_hash'), 'block': _int(a.get('block_number'))}
+        return curve.in_order(self._each('geckoterminal', trade, (r or {}).get('data')))
 
     def _gt_pool(self, mint):
         r = self._get('geckoterminal', f'{GT}/networks/solana/tokens/{mint}/pools?page=1', ttl=600)

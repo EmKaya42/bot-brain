@@ -1,5 +1,7 @@
 """Pump.fun bonding curve math (virtual constant product). Raw units: lamports and 6-decimal token units."""
 import hashlib
+import math
+from itertools import groupby, permutations
 
 LAMPORTS = 1_000_000_000
 TOKEN_UNIT = 1_000_000
@@ -77,6 +79,35 @@ def buy_impact(v_sol: int, v_tok: int, sol_in: int) -> float:
     if tok == 0:
         return float('inf')
     return (sol_in / tok) / (v_sol / v_tok) - 1
+
+
+def _ends(t: dict) -> tuple[float, float]:
+    """pieces on the curve before and after a trade: their product is k / price, their difference is what was traded"""
+    n = t['tokens']
+    mid = math.hypot(n / 2, math.sqrt(INIT_V_SOL / LAMPORTS * INIT_V_TOK / TOKEN_UNIT * n / t['sol']))
+    return (mid + n / 2, mid - n / 2) if t['buy'] else (mid - n / 2, mid + n / 2)
+
+
+def in_order(trades: list) -> list:
+    """Trades, oldest first. GeckoTerminal tells the second and the block of a trade, not its place inside the block: a third of the neighbours stood wrong (51 lists,
+    31 Dec 2026), most of all in a crash, when many sell in one block, and the close of the minute was then the price of any of them. On the curve a trade starts
+    where the one before it ended, and a block as a whole moves it by what was sold less what was bought: that names its first and its last trade. Those between
+    them stay as told, no candle needs their order. (Exact on the curve against SOL; in a pool with another k a guess, for a graduated coin right in two of
+    three blocks, where chance names one in four.)"""
+    out, at = [], None
+    key = lambda t: (t['t'] or 0, t.get('block') or 0)      # noqa: E731
+    for _, group in groupby(sorted(trades, key=key), key):
+        group = list(group)
+        told = [(t, *_ends(t)) for t in group if t['sol'] > 0 and t['tokens'] > 0]
+        if len(told) > 1:
+            net = sum(-t['tokens'] if t['buy'] else t['tokens'] for t, _, _ in told)
+            first, last = min(permutations(told, 2), key=lambda x: abs(x[1][2] - x[0][1] - net) + (abs(x[0][1] - at) if at else 0))
+            group = [first[0], *(t for t in group if t is not first[0] and t is not last[0]), last[0]]
+            at = last[2]
+        elif told:
+            at = told[0][2]
+        out += group
+    return out
 
 
 def state_from_price(px_sol: float) -> dict | None:
