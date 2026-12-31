@@ -2408,7 +2408,7 @@ Kullanıcının ilk isteğindeki Check modülünün iki parçası, geliştiricin
 - Ortalamada 5 kattan fazlası 5 sayılır: tek bir coin grubu iyi göstermesin. Gerçek ortalama biraz daha yüksek olabilir.
 - **Tahminim (sonuçtan önce):** bir saat sonra bütün coinlerin ortalaması 0,9'un altında; uyanlar 15. dakikada uymayanlardan biraz iyi; hiçbir grup bir saat sonra 1,055'i t ≥ 3 ile geçemiyor. Yani en olası sonuç "alınacak grup yok" ve bunu birkaç işlemle değil yüzlerce coinle göstermek.
 
-**Testler:** Python 81 durum; kayıt, sayfa ve `saglik.mjs` yeni durumlarla. Bilerek konan hatalar: Python'un yeni parçalarında 95'in 94'ü (kalanı etkisiz: son kaynağın hatası zaten "fiyat yok" demek), eski parçalarında 46'nın 46'sı, sayfada 99'un 99'u, `saglik.mjs`'de 82'nin 82'si, kayıtta 54'ün 54'ü görüldü.
+**Testler:** Python 82 durum; kayıt, sayfa ve `saglik.mjs` yeni durumlarla. Bilerek konan hatalar: Python'un yeni parçalarında 104'ün 103'ü (kalanı etkisiz: son kaynağın hatası zaten "fiyat yok" demek), eski parçalarında 46'nın 46'sı, sayfada 99'un 99'u, `saglik.mjs`'de 82'nin 82'si, kayıtta 54'ün 54'ü görüldü.
 
 **Testlerin bulduğu kendi hatalarım:**
 - İlk turda 70 hatanın 6'sı görülmedi. İkisi gerçek kusurdu: boş geliştirici listesi "ilk coini" sayılıyordu; defterde okunamayan tek bir biten satır aynı hatayı her bakışta geri getirir, defter bir daha hiç yazılmazdı.
@@ -2418,3 +2418,4 @@ Kullanıcının ilk isteğindeki Check modülünün iki parçası, geliştiricin
 - JavaScript'te `null >= 0` doğru: eksik ortalama geçerli sayılıyordu (`Number.isFinite`).
 - Canlıdaki ilk bakışta görüldü (03:38, sayfadan başlatılan bakış): iki kontrolün arasında deftere yazılan coin üç fiyatını da kaçırabiliyordu. Fiyat "15 dakika sonra" sayılmak için en çok 10 dakika geç okunabiliyordu, kontroller ise 15 dakikada bir. Sınır 14 dakika oldu: arada hangi dakikada yazılırsa yazılsın her fiyat bir kez okunur (test bütün araları dener).
 - Aynı bakışta: son 5 dakikada hiç alınıp satılmayan coinin sayfasında o sayılar hiç yok (sıfırları yazmıyor). "Bilinmiyor" sayılıp işlem listesi soruluyordu; daha eski alım satımı biliniyorsa artık sıfır sayılıyor.
+- Canlıdaki ikinci bakışta: "arzın %49'ini aldı". Sayı eki kuralı (`lib/yazi.js`, 26 Ara) yalnız JavaScript yazılarına konmuştu, pump botunun Python yazılarında ek sabitti. Şimdi `config.part`: "%49'unu aldı", "%80'i satmış"; test ekleri kelimelerin kendisinden de çıkarıyor ve uydurma günlerin bütün yazılarına bakıyor. Ders: bir yazı kuralını düzeltince öteki dildeki yazılara da bak.

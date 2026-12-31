@@ -66,7 +66,7 @@ def analyze(coin: dict, trades: list, creator_coins: list | None, holders: list 
         snipers = len({t['user'] for t in early})
         snipe_pct = sum(t['tokens'] for t in early) / SUPPLY * 100
         if snipe_pct > C.CHECK_MAX_SNIPE_PCT:
-            reject = reject or f'ilk {C.CHECK_SNIPE_WINDOW_S} sn keskin nişancılar arzın %{snipe_pct:.0f}\'ini aldı'
+            reject = reject or f'ilk {C.CHECK_SNIPE_WINDOW_S} sn keskin nişancılar arzın {C.part(snipe_pct, True)} aldı'
         elif snipers >= 5:
             risk += 20; flags.append(f'{snipers} keskin nişancı (arzın %{snipe_pct:.1f})')
         elif snipers:
@@ -85,9 +85,9 @@ def analyze(coin: dict, trades: list, creator_coins: list | None, holders: list 
             sold = {t['user'] for t in trades if not t['buy'] and t.get('user') in first}
             early_exit = len(sold) / len(first)
             if early_exit >= C.CHECK_EARLY_EXIT_SHARE:
-                reject = reject or f'ilk alıcıların %{early_exit * 100:.0f}\'i satmış (onların çıkışı)'
+                reject = reject or f'ilk alıcıların {C.part(early_exit * 100)} satmış (onların çıkışı)'
             elif early_exit >= 0.3:
-                risk += 15; flags.append(f'ilk alıcıların %{early_exit * 100:.0f}\'i satmış')
+                risk += 15; flags.append(f'ilk alıcıların {C.part(early_exit * 100)} satmış')
         launch = [ts for ts in first.values() if ts <= coin['created'] + 5]
         bundled = max((launch.count(ts) for ts in set(launch)), default=0)
         if bundled >= C.CHECK_BUNDLE_MIN:
@@ -106,7 +106,7 @@ def analyze(coin: dict, trades: list, creator_coins: list | None, holders: list 
     if facts.get('dev_pct') is not None:            # what the wallet holds now; a trade list may begin after its first buy
         dev_pct = facts['dev_pct']
     if dev_pct is not None and dev_pct > C.CHECK_MAX_DEV_PCT:
-        risk += 20; flags.append(f'geliştirici arzın %{dev_pct:.0f}\'ini tutuyor')
+        risk += 20; flags.append(f'geliştirici arzın {C.part(dev_pct, True)} tutuyor')
 
     # 4. supply spread (largest account = bonding curve, left out): the chain's own list, else the coin's page, else an estimate from the trades
     top10, est = None, False
@@ -123,7 +123,7 @@ def analyze(coin: dict, trades: list, creator_coins: list | None, holders: list 
     elif top10 is not None:
         note = ' (işlemlerden tahmin)' if est else ''
         if top10 > C.CHECK_MAX_TOP10_PCT:
-            reject = reject or f'ilk 10 cüzdan arzın %{top10:.0f}\'ini tutuyor{note}'
+            reject = reject or f'ilk 10 cüzdan arzın {C.part(top10, True)} tutuyor{note}'
         elif top10 > 25:
             risk += 15; flags.append(f'ilk 10 cüzdan %{top10:.0f}{note}')
         else:

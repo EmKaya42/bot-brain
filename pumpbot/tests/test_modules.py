@@ -105,5 +105,29 @@ def test_exit_rules():
     assert 'süre doldu' in a[0]['why']
 
 
+def aloud(n):
+    """the endings of a share from the words themselves: the last vowel of the last word decides (49 → dokuz → 'u, 'unu). Second version of config.part"""
+    ones, tens = 'sıfır bir iki üç dört beş altı yedi sekiz dokuz'.split(), 'on yirmi otuz kırk elli altmış yetmiş seksen doksan'.split()
+    w = ones[n % 10] if n % 10 or not n else tens[n % 100 // 10 - 1] if n % 100 else 'yüz'
+    v = {'a': 'ı', 'ı': 'ı', 'e': 'i', 'i': 'i', 'o': 'u', 'u': 'u', 'ö': 'ü', 'ü': 'ü'}[[c for c in w if c in 'aeıioöuü'][-1]]
+    e = ('s' if w[-1] in 'aeıioöuü' else '') + v
+    return e, f'{e}n{v}'
+
+
+def test_the_ending_of_a_share():
+    assert [aloud(n) for n in (0, 6, 14, 30, 49, 50, 80, 100)] == [('ı', 'ını'), ('sı', 'sını'), ('ü', 'ünü'), ('u', 'unu'), ('u', 'unu'), ('si', 'sini'), ('i', 'ini'), ('ü', 'ünü')]
+    for n in range(1000):
+        assert (C.part(n), C.part(n, True)) == tuple(f"%{n}'{e}" for e in aloud(n)), n
+    assert C.part(48.67, True) == "%49'unu" and C.part(79.6) == "%80'i" and C.part(0.2, True) == "%0'ını"
+    c = make_coin('x', NOW - 300, 15)
+    early = lambda tokens, sold=0: [{'t': c['created'] + 1 + i % 2, 'buy': True, 'sol': 3, 'tokens': tokens, 'user': f'S{i}', 'sig': ''} for i in range(10)] + \
+        [{'t': c['created'] + 60, 'buy': False, 'sol': 1, 'tokens': 1e5, 'user': f'S{i}', 'sig': ''} for i in range(sold)]        # noqa: E731
+    assert check.analyze(c, early(4.9e7), [], None)['reject'] == "ilk 3 sn keskin nişancılar arzın %49'unu aldı"
+    assert check.analyze(c, early(1e6, 9), [], None)['reject'] == "ilk alıcıların %90'ı satmış (onların çıkışı)"
+    assert "ilk alıcıların %40'ı satmış" in check.analyze(c, early(1e6, 4), [], None)['flags']
+    assert "geliştirici arzın %14'ünü tutuyor" in check.analyze(c, [], [], None, {'dev_pct': 14.4})['flags']
+    assert check.analyze(c, [], [], None, {'top10': 56.3})['reject'] == "ilk 10 cüzdan arzın %56'sını tutuyor"
+
+
 def test_a_sign_stands_before_the_percent():
     assert [C.pct(x) for x in (0.07, -0.18, 0.004, -0.004, 0, -1, 2.5)] == ['+%7', '−%18', '%0', '%0', '%0', '−%100', '+%250']

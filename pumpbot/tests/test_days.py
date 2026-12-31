@@ -11,6 +11,7 @@ from pumpbot.pipeline import tick
 from pumpbot.sources import candles_from_trades
 from .fake import FakeSource, SOL, make_coin
 from .test_gaps import opened
+from .test_modules import aloud
 from .test_pipeline import NOW
 from .test_replay import by_hand
 
@@ -143,6 +144,9 @@ def books(src, st, view, now, done, new):
     assert st['cash'] > -1e-9 and len(st['positions']) <= C.MAX_OPEN and math.isfinite(s['equity']) and s['equity'] >= 0
     said = [e['msg'] for e in st['log'][-4:]] + [t for c in view['cands'] for t in c['brain']['thoughts']]
     assert not [t for t in said if re.search(r'%[-+−]|[-+−][-+−]', t)], 'a sign in the wrong place'
+    for n, e, verb in re.findall(r"%([\d.]+)'(\w+) (\w+)", ' '.join(said)):
+        assert e == aloud(int(n))[{'satmış': 0, 'aldı': 1, 'tutuyor': 1}[verb]], (n, e, verb)
+        books.shares.add((int(n), verb))
     assert s['max_dd'] == round(st['max_dd'] * 100, 1) and st['max_dd'] >= 1 - s['equity'] / st['peak'] - 1e-4 and st['peak'] >= s['equity'] - 1e-4, 'the drop of this look is missing'
     assert s['trades'] == st['tot']['n'] == len(done) and s['wins'] == sum(c['pnl'] > 0 for c in done.values())
     assert s['best'] == max((c['mult'] for c in done.values()), default=None) and s['worst'] == min((c['mult'] for c in done.values()), default=None)
@@ -163,6 +167,9 @@ def books(src, st, view, now, done, new):
             assert now - p['opened'] <= C.MAX_HOLD_S, 'held too long'
     assert view['t'] == round(now) and st['last'] == view['t']
     assert len(json.dumps(st, ensure_ascii=False)) < 150_000
+
+
+books.shares = set()                # the shares the texts told: the check above must have had something to look at
 
 
 def played_back():
@@ -203,6 +210,7 @@ def test_days_with_every_answer():
         for k, v in f.seen.items():
             seen[k] = seen.get(k, 0) + v
     assert n > 150 and sum(seen.values()) > n * 0.6 and set(seen) >= {'zarar durdur', 'iz süren stop', 'süre doldu', 'erken stop'}, (n, seen)
+    assert len({x for x, _ in books.shares}) > 20 and {v for _, v in books.shares} >= {'satmış', 'tutuyor'}, books.shares
 
 
 def test_days_with_silent_sources():

@@ -93,3 +93,13 @@ def pct(x):
     """0.07 → '+%7', -0.18 → '−%18', 0.001 → '%0': the sign before the percent, as on the page."""
     n = round(x * 100)
     return ('+' if n > 0 else '−' if n < 0 else '') + f'%{abs(n)}'
+
+
+_ONES, _TENS = ('', 'i', 'si', 'ü', 'ü', 'i', 'sı', 'si', 'i', 'u'), ('', 'u', 'si', 'u', 'ı', 'si', 'ı', 'i', 'i', 'ı')
+
+
+def part(x, whom=False):
+    """80.2 → "%80'i" (satmış), 49 → "%49'u", whom: "%49'unu" (aldı, tutuyor). The ending follows the number as it is read aloud, the rule of lib/yazi.js."""
+    n = round(x)
+    e = _ONES[n % 10] or _TENS[n % 100 // 10] or ('ü' if n else 'ı')
+    return f"%{n}'{e}" + (f'n{e[-1]}' if whom else '')

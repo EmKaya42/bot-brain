@@ -72,7 +72,7 @@ def test_the_page_alone_refuses_what_cannot_pass():
                            ({'sell_usd': None}, {'buy_usd': None}, weak),                                    # one side left out is a zero
                            ({'buy_usd': None, 'sell_usd': None}, {'buys': None}, weak),                      # both left out: nobody tells, the trade list will
                            ({'launches': 11}, {'launches': 12}, 'seri coin çıkaran cüzdan (11 önceki coin)'),
-                           ({'top10': 35.0}, {'top10': 36.0}, "ilk 10 cüzdan arzın %36'ini tutuyor"),
+                           ({'top10': 35.0}, {'top10': 36.0}, "ilk 10 cüzdan arzın %36'sını tutuyor"),
                            ({'launches': 4, 'dev_pct': 10.5}, {'launches': 4, 'dev_pct': 10.5, 'top10': 25.5}, 'rug riski yüksek (60/100)'),
                            ({'launches': 4, 'dev_pct': 10.5, 'top10': 25.5, 'grads': 1}, {'launches': 4, 'dev_pct': 10.5, 'top10': 25.5, 'grads': 0}, 'rug riski yüksek (60/100)'),
                            ({'launches': 3, 'dev_pct': 10.5, 'top10': 25.5}, {'launches': 12, 'buys': 0}, 'seri coin çıkaran cüzdan (11 önceki coin)')):
