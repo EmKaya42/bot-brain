@@ -2493,6 +2493,8 @@ Bot alırken ve satarken fiyatı DexScreener'dan alıyordu: durgun coinde doğru
 
 **Yanlış alarm (hiç etkisi olmayan 4.500 uydurma defter, her grubun sınırı kendi gerçek ortalaması: en kötü hal).** "Alınacak grup" %0,2–0,7, "elenecek grup" %2,9–4,1 (yeni iki grubun payı ~%1), 118 en çok %0,1. Güç, 21 günde: "az işlemle" coinler ötekilerin 1,7 katı olsa %78, 2 katı olsa %100; "çok işlemle" 0,6 katı olsa %90; yükselen coinler sonra ×1,25 gitse %63 (×1,09'da hiç) yakalanıyor. Betik: `S/pump7/yanlis_alarm3.py`.
 
+**Geri dönüş uyarısı.** Yeni sürüm kaydı bir kez yazdıktan sonra eski sürüme dönülürse eski kod izlenen satırların üç yeni sütununu fiyat sayar. `saglik.mjs` artık her satırın sütun sayısına bakıyor (bilerek konan 11 hatanın 11'i görüldü).
+
 **Testler:** Python 133 durum. Canlı kaydın kopyasında prova: 82 biten, 7 izlenen eski satır aynen duruyor, sayaçlar değişmedi. Bilerek konan 67 hatanın 65'i ilk turda görüldü; kalan ikisi için sahne tamamlandı (kurtarılan defterin yalnız son satırı kalsa, 118 yalnız bota uyan coinlerde sayılsa), 67'nin 67'si görülüyor.
 
 ## 31 Ara'nın kısa notları

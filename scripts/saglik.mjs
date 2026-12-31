@@ -202,7 +202,9 @@ function pump(d, now, { ok, note }) {
       const r = [...o.open, ...o.done].find(r => r[0] === Math.round(x.opened) && x.mint.startsWith(r[1])), k = r ? x.mcap / (r[2] * 1e9) : 1, most = 1.01 + py('PRICE_GAP');
       ok(k > 1 / most && k < most, say(`${x.symbol}: alış ${usd(x.mcap)} piyasa değerinden yazıldı, coinin sayfası o anda ${usd(r?.[2] * 1e9)} diyordu`));
     }
-    if (o) { const old = o.open.filter(r => v.t - r[0] > 95 * 60); ok(!old.length, say(`gözlem defteri: ${old.length} coin bir buçuk saattir izleniyor`)); ok(o.open.length === w.open && o.n === w.n && o.done.length === Math.min(o.n, py('KEEP_WATCHED')), say('gözlem defterinin satırları tabloyla aynı değil')); }
+    if (o) { const old = o.open.filter(r => v.t - r[0] > 95 * 60); ok(!old.length, say(`gözlem defteri: ${old.length} coin bir buçuk saattir izleniyor`)); ok(o.open.length === w.open && o.n === w.n && o.done.length === Math.min(o.n, py('KEEP_WATCHED')), say('gözlem defterinin satırları tabloyla aynı değil'));
+      const cols = o.w ?? 21, full = cols + w.after.length;                                             // a book from before 31 Dec 2026, 16:00 UTC does not say how many
+      ok(o.open.every(r => r.length >= cols && r.length < full) && o.done.every(r => r.length === full), say('gözlem defterinde sütunu eksik ya da fazla satır')); }
   }
   // its share of the free plan: a lasting copy every 8 hours, looks for the open page
   ok(d.writes?.n <= 200, say(`bu ay ${d.writes?.n} kalıcı kayıt (beklenen ~95)`));
