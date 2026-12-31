@@ -2497,6 +2497,15 @@ Bot alırken ve satarken fiyatı DexScreener'dan alıyordu: durgun coinde doğru
 
 **Testler:** Python 133 durum. Canlı kaydın kopyasında prova: 82 biten, 7 izlenen eski satır aynen duruyor, sayaçlar değişmedi. Bilerek konan 67 hatanın 65'i ilk turda görüldü; kalan ikisi için sahne tamamlandı (kurtarılan defterin yalnız son satırı kalsa, 118 yalnız bota uyan coinlerde sayılsa), 67'nin 67'si görülüyor.
 
+## Araştırma 115, sürüyor: pump botunun kâğıttaki satış fiyatı, saniyede bir bakan gerçek botun alacağı para mı? (31 Ara)
+**Soru.** Bot dakikalık mumla satıyor: stopta en kötüsü (stop, dakikanın açılışı, kapanışı), sonra %1,25 ücret ve %1,5 gecikme payı. Gerçek bot fiyatı görür, emri gönderir, birkaç saniye sonraki fiyattan satar. Şüphe edilen yer: mumun kapanışı son işlemin **ortalama** fiyatıdır; tek büyük satışta coin ondan da aşağıda kalır (fiyatı 1'den 0,4'e indiren tek satışın ortalaması 0,63).
+
+**Kural (31 Ara 11:09'da, veriden önce yazıldı).** Aynı başlangıçlarda iki hesap: botun kendi kodu (`exit.replay`) ve ayrı yazılmış saniye saniye benzetim (emir 3 sn sonra dolar, eğrinin son işlemden sonraki fiyatından). Bir coinin bütün başlangıçları tek sayı. En az 30 coin (20'sinde stop); ortalama fark −3 puandan kötü ve 2 standart hatadan çok eksideyse ölçülen pay kâğıttaki satışa eklenir, değilse hiçbir şey değişmez. Tahmin: −2 ± 3 puan.
+
+**Örnekte bulunan hata (16:01 UTC, hiçbir sonuca bakılmadan).** İşlem listesi "şu anda son 5 dakikada 15–125 işlem gören" coinler için isteniyordu, başlangıçlar ise hep o andan önceydi. Çöküp ölen coin böyle bir örneğe giremez; kâğıdın en çok yanılabileceği yer tam o çöküşler. Yeni örnek gözlem defterinin coinleri: bot coini ilk gördüğü andan başlanır, liste en az 10 dakika sonra, coin ne yapmış olursa olsun istenir (`/api/pump?probe=trades&mints=…`). Başlangıçta coin canlı olmalı (5 dakikada ≥ 8 alış, ≥ 6 cüzdan). Son işlemden sonraki sessizlik de sayılır: önceki hal, çöküş son işlemse o başlangıcı atıyordu. Eski örnekten gelen 4 coin sayılmaz.
+
+**Araç.** `S/r115/`: `al.py` (cevapları toplar), `t115.py` (hesap; `deneme` = cevabı bilinen sahneler), `uctan115.py` (dosyadan karara, elle hesaplanmış sonuç), `boz115b.py`: bilerek konan 44 hatanın 42'si görülüyor, kalan ikisi sonucu değiştirmiyor.
+
 ## 31 Ara'nın kısa notları
 **INIT borsadan çıktı, sepet beklendiği gibi kapattı.** OKX kontratı 30 Ara 08:00 UTC'de kaldırdı; fiyatı 24 saat gelmeyince 31 Ara 08:05'teki kontrolde son fiyattan (0,19767) kapandı. Sonuç −0,362 $, ücret 0,003 $; bakiye 944,7385 → 944,3717, hesap kuruşu kuruşuna tutuyor.
 

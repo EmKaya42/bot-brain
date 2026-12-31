@@ -7,7 +7,8 @@ GET  ?dry=1                   → one tick on a fresh state (nothing kept).
 GET  ?probe=1                 → which data sources answer from this server (pump.fun, GeckoTerminal, Solana RPC, Jupiter).
      ?probe=facts             → what Jupiter says of the coins the Scout sees at this moment, next to what their trade lists say.
      ?probe=prices            → the price of the same coins at the same moment from every source: which one is old?
-     ?probe=trades            → research 115 and 116: Jupiter's list of the most traded coins against ours, and trade lists second by second (goes away with them)
+     ?probe=trades            → research 115 and 116: Jupiter's list of the most traded coins against ours, and with &mints=<coin>,<coin>… their trade lists
+                                second by second (goes away with them)
      ?probe=raw               → what the sources really send for two coins, one traded against SOL and one against something else;
                                 with &mint=<coin>&from=<unix s>&to=<unix s>: for that coin, and what each minute in between cost.
 """
@@ -217,11 +218,12 @@ def probe_prices():
     return out
 
 
-def probe_trades():
+def probe_trades(given=()):
     """Research 115 and 116; goes away with them. Jupiter's list of the 100 most traded coins of the last five minutes against our own lists: coins = [address,
     seconds old, SOL worth, does a second billion exist, left the curve, in our lists, in the new list, fits the watch book, passes the page, page]. Then as many
-    trade lists as GeckoTerminal hands out in 45 seconds, of coins whose last 300 trades reach back far enough, newest first: [unix s, block, buy, SOL, pieces,
-    wallet]. pad makes the answer long enough to be kept in a file by whoever asks."""
+    trade lists of the given coins as GeckoTerminal hands out in 45 seconds, whatever became of these coins, newest first: [unix s, block, buy, SOL, pieces, wallet];
+    given = {address: [does a second billion exist (null: no page), left the curve, when its list was read]}. pad makes the answer long enough to be kept in a file
+    by whoever asks."""
     from pumpbot import curve, page, scout, sources, watch
     t0 = time.time()
     src = LiveSource(t0 + 50)
@@ -231,20 +233,16 @@ def probe_trades():
     made = {m: sources._ts(t.get('createdAt')) for m, t in raw.items()}
     coins = {m: {'mint': m, 'created': made[m], 'socials': 0, 'pool': None, 'complete': False, 'creator': None} for m in raw if made[m]} | ours
     coins = {m: c for m, c in coins.items() if t0 - 3600 <= (c.get('created') or 0) <= t0 - 45}
-    facts = src.facts(list(coins))
+    facts = src.facts([*coins, *given])
     supply = {t['id']: (t.get('totalSupply') or 0) > 1.5 * (t.get('circSupply') or float('inf')) for u, (_, v) in list(sources._CACHE.items()) if 'tokens/v2/search' in u for t in v or []}
-    out = {'t': round(t0), 'sol_usd': sol, 'top': len(raw), 'coins': [], 'trades': {}, 'pad': 'x' * 100_000}
-    want = []
+    out = {'t': round(t0), 'sol_usd': sol, 'top': len(raw), 'coins': [], 'given': {}, 'trades': {}, 'pad': 'x' * 100_000}
     for m, c in coins.items():
         f = facts.get(m)
         c = {**scout.of_now(c, f, sol), 'age': t0 - c['created']}
         c['mcap_sol'] = (c.get('mcap_usd') or 0) / sol
         told = page.told(f)
-        n = (f['buys'] or 0) + (f['sells'] or 0) if told else 0
         out['coins'].append([m, round(c['age']), round(c['mcap_sol']), supply.get(m), bool(c.get('complete')), m in ours, m in raw,
                              bool(told and not c.get('complete') and not scout.wrong_size(c['mcap_sol']) and watch.alive(f)), bool(told and page.gate(*page.judge(c, f)) is None), f])
-        if told and not supply.get(m) and not c.get('complete') and c['age'] >= 300 and c['mcap_sol'] >= 28 and 15 <= n <= 125:
-            want.append((n, m, c.get('pool') or curve.address(m)))
 
     def row(d):
         a = d['attributes']
@@ -259,13 +257,10 @@ def probe_trades():
             if r or not sources._DEAD.pop('geckoterminal', 0):
                 return r
             time.sleep(5)                             # too many requests: a little later
-    want.sort(reverse=True)
-    out['want'] = len(want)
-    for _, m, pool in want[:1]:                       # does the free service have candles of one second?
-        r = ask(f'{pool}/ohlcv/second?aggregate=1&limit=1000&currency=usd&token=base')
-        out['second'] = len(sources._at(r, 'data', 'attributes', 'ohlcv_list') or []) if r else [getattr(src, 'code', None), getattr(src, 'said', '')[:200]]
-    for _, m, pool in want:
-        r = ask(f'{pool}/trades')
+    for m in given:
+        pool = curve.address(m)
+        r = ask(f'{pool}/trades') if pool and not supply.get(m) else None
+        out['given'][m] = [supply.get(m), bool((facts.get(m) or {}).get('graduated')), round(time.time())]
         if r:
             out['trades'][m] = src._each('geckoterminal', row, r.get('data'))
     out['used'], out['errors'] = src.used, src.errors[:20]
@@ -298,13 +293,16 @@ class handler(BaseHTTPRequestHandler):
     def do_GET(self):
         q = parse_qs(urlparse(self.path).query)
         mint = (q.get('mint') or [''])[0]
-        if mint and (not mint.isalnum() or len(mint) > 50):
+        mints = [m for m in (q.get('mints') or [''])[0].split(',') if m]
+        if len(mints) > 40 or any(not (m.isascii() and m.isalnum()) or len(m) > 50 for m in [mint, *mints] if m):
             return self._send(400, {'error': 'mint'})
         if q.get('probe'):
             if q['probe'][0] == 'raw':
                 start, end = (int(q[k][0]) if (q.get(k) or [''])[0].isdigit() else 0 for k in ('from', 'to'))
                 return self._send(200, probe_raw(mint, start, end))
-            return self._send(200, {'facts': probe_facts, 'prices': probe_prices, 'trades': probe_trades}.get(q['probe'][0], probe)())
+            if q['probe'][0] == 'trades':
+                return self._send(200, probe_trades(mints))
+            return self._send(200, {'facts': probe_facts, 'prices': probe_prices}.get(q['probe'][0], probe)())
         if q.get('dry'):   # one tick on a fresh paper state, nothing kept: shows what the bot sees right now
             t0 = time.time()
             src = LiveSource(t0 + C.TICK_BUDGET_S)
