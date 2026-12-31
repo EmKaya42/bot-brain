@@ -6,8 +6,8 @@ from bisect import bisect
 
 from pumpbot import config as C, watch
 from pumpbot.pipeline import tick
-from .fake import FakeSource, SOL, buys, make_coin, move, said
-from .test_days import books, run
+from .fake import FakeSource, SOL, buys, make_coin, move, said, worth
+from .test_days import PAGE_LAG, books, run
 from .test_facts import FLOW, Poor, fresh
 from .test_pipeline import NOW, market
 
@@ -220,15 +220,15 @@ def watched():
         before = obs['n']
         for r in rows:                                     # the finished ones: the price at the first look that could tell, in time
             live.discard(r['mint'])
-            start = src.px(r['mint'], r['t'])
+            start = src.px(r['mint'], r['t'] - PAGE_LAG)
             assert abs(r['px'] / start - 1) < 1e-4, r
             for m in (15, 30, 60):
                 when = next((x for x in told if x >= r['t'] + (m - 1) * M), None)
-                want = src.px(r['mint'], when) / start if when and when < r['t'] + (m + 14) * M else None
+                want = src.px(r['mint'], when - PAGE_LAG) / start if when and when < r['t'] + (m + 14) * M else None
                 assert (r[f'x{m}'] is None) == (want is None) and (want is None or abs(r[f'x{m}'] / want - 1) < 2e-3), (r, m, want, when)
                 f.none += want is None
         f.rows += rows
-        size = [m for m in names if 45 <= now - src.life[m]['t0'] <= 3600 and 34 <= src.px(m) * 1e9 / SOL <= 330]
+        size = [m for m in names if 45 <= now - src.life[m]['t0'] <= 3600 and 34 <= src.px(m, now - PAGE_LAG) * 1e9 / SOL <= 330]
         if (last is None or now - last >= 600) and size and up:
             last = now
             page = src.facts(size)
@@ -293,8 +293,8 @@ def test_a_mistake_in_the_book_costs_no_trade():
     for bad in broken(st):
         s = json.loads(json.dumps({**st, 'obs': bad}))
         src2 = market()
-        src2.pages = src.pages
         move(src2.coins['good'], -8)
+        src2.pages = {m: said(px=worth(c)) for m, c in src2.coins.items()}
         s, view = tick(s, src2, NOW + 60)
         assert not s['positions'] and s['tot']['n'] == 1 and 'stats' in view and 'broke' not in view, (bad, view)                # the stop works
         n += 'error' in view['watch']

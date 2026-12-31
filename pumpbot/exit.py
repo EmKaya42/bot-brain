@@ -102,8 +102,8 @@ def replay(p: dict, hist: list | None, candles: list, trades: list, now: float) 
     ends = sorted((k['t'] + 60, k['c']) for k in ks.values())
     h_to = max(hist[-1]['t'] + 60, now - C.HIST_LAG_S) if hist else float('-inf')
     k_from, k_to = float('inf'), float('-inf')
-    if candles:                                                      # a short list has lost nothing: it begins with the launch
-        k_from = float('-inf') if 0 < len(trades) < C.TRADES_CUT else candles[0]['t'] + 60
+    if candles:                                                      # a short list has lost nothing: it begins with the launch (or where the coin went when it left the curve)
+        k_from = float('-inf') if 0 < len(trades) < C.TRADES_CUT and not (p.get('coin') or {}).get('complete') else candles[0]['t'] + 60
         k_to = max(candles[-1]['t'], now - C.TRADE_LAG_S)            # a later trade shows that a minute is complete, so does some time
     dev_t = min((t['t'] for t in trades if p.get('creator') and t.get('user') == p['creator'] and not t['buy'] and t['t'] >= p['opened']), default=None)
 

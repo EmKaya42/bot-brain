@@ -30,7 +30,40 @@ def _upgrade(st):
     st.setdefault('obs', watch.new_book())
     for p in st['positions']:
         p.setdefault('looked', p.pop('last_check', p['opened']))
-        p.setdefault('pool0', p['coin'].get('pool'))
+        p['pool0'] = p.get('pool0') or p['coin'].get('pool') or curve.address(p['mint'])
+
+
+# Trades that never happened, each checked against the real prices of its minutes (NOTLAR.md, 31 Dec 2026): the coin, the moment of the buy, the highest value
+# and the largest drop of the account until then, what was wrong.
+WRONG = [('4uV6MUjrjH6uJkM1kHEWDr5B3d8gfDR9dFtxaK3nEyMQ', 1798701596.6239738, 15.0, 0.05317333333333328, 'alış eski bir fiyattan yazılmıştı, coin o anda üç kat pahalıydı')]
+
+
+def _undo(st, now, wrong=None):
+    """takes such a trade out of the record, once and visibly: what it "won" was never there"""
+    for mint, opened, top, drop, why in WRONG if wrong is None else wrong:
+        rec = next((c for c in st['closed'] if c['mint'] == mint and abs(c['opened'] - opened) < 1), None)
+        if not rec or rec['opened'] < st['acc']['since'] or st['tot']['n'] != len(st['closed']):      # done already, or too long ago to count again
+            continue
+        won, end = rec['pnl'], rec['closed']
+        st['closed'] = [c for c in st['closed'] if c is not rec]
+        st['tot'] = totals(st['closed'])
+        st['acc']['trades'] -= 1
+        st['cash'] -= won
+        st['curve'] = [[t, x if t < end else round(x - won, 3)] for t, x in st['curve'] if not round(opened) <= t < end]
+        if (st['day']['d'] or '') > _day(end):
+            st['day']['eq'] = round(st['day']['eq'] - won, 4)
+        peak = st['peak'] - won
+        st['peak'], st['max_dd'] = top, drop
+        for x in [st['start'] - st['acc']['before'] + x for t, x in st['curve'] if t >= end] + [equity_of(st)]:
+            st['peak'] = max(st['peak'], x)
+            st['max_dd'] = max(st['max_dd'], 1 - x / st['peak'])
+        st['peak'] = max(st['peak'], peak)
+        st['undone'] = [*st.get('undone', []), {'id': rec['id'], 'symbol': rec['symbol'], 'pnl': won, 't': round(now), 'why': why}]
+        _log(st, now, 'DÜZELTME', f'{rec["symbol"]} işlemi kayıttan çıkarıldı: {why}, {"−" if won < 0 else "+"}${abs(won):.2f} gerçekte yoktu · nakit ${st["cash"]:.2f}')
+
+
+def _day(t):
+    return datetime.fromtimestamp(t, timezone.utc).strftime('%Y-%m-%d')
 
 
 def _log(st, at, kind, msg):
@@ -170,7 +203,7 @@ def _join(parts: list) -> list | None:
 
 def _enter(st, src, sol, view, now, coins, facts):
     """new coins: judge them, buy the best"""
-    cands, drop = scout.scan(coins, now, st['seen'], sol, facts)
+    cands, drop = scout.scan(coins, now, {**st['seen'], **{p['mint']: now for p in st['positions']}}, sol, facts)      # what we hold was looked at a moment ago
     good, refused = page.sort(cands, facts)
     known = sum(page.told(facts.get(c['mint'])) for c in cands)
     view['scout'] = {'listed': len(coins), 'passed': len(cands), 'dropped': drop, 'read': known, 'fit': known - len(refused)}
@@ -178,10 +211,11 @@ def _enter(st, src, sol, view, now, coins, facts):
     for c in top:
         st['seen'][c['mint']] = now
 
-    # ---- Check + Tape (+ the coin's fresh reserves when the list came from elsewhere)
+    # ---- Check + Tape (DexScreener adds names and socials to a coin of GeckoTerminal's list, never a price)
     def study(c):
         full = src.coin(c['mint']) if c.get('src') != 'pump.fun' else None
         c2 = {**c, **{k: v for k, v in (full or {}).items() if v is not None}}
+        c2['pool'] = c2.get('pool') or (None if c2.get('complete') else curve.address(c2['mint']))      # pump.fun's own list does not tell it
         trs, ks, f = src.trades(c2), src.candles(c2, sol), facts.get(c['mint']) or {}
         c2['creator'] = c2.get('creator') or f.get('dev')
         c2['socials'] = max((x for x in (c.get('socials'), c2.get('socials')) if x is not None), default=None)      # DexScreener knows few of them
@@ -218,23 +252,26 @@ def _enter(st, src, sol, view, now, coins, facts):
             v['brain']['thoughts'].append(f'Risk: {why}')
             break
         usd = risk.size(st, eq, v['brain']['conf'])
-        f = route.buy(v['_coin'], usd, sol, src, v['_ks'])
-        if not f:
-            v['brain']['thoughts'].append('Route: fiyat bulunamadı, işlem yapılmadı')
+        f = {'why': 'eğriden mezun olmuş'} if v['_coin'].get('complete') else route.buy(v['_coin'], usd, sol, src)
+        why = f.get('why') or scout.wrong_size(f['now'] * 1e9 / sol)          # the Scout's limits once more, at what is known at the order
+        if why:
+            v['brain']['thoughts'].append(f'Route: {why}, alınmadı')
+            if why == 'taze fiyat yok':          # a source was silent: nobody has judged this coin, the next look tries again
+                st['seen'].pop(v['mint'], None)
             continue
-        c = v['_coin']
+        c = scout.priced(v['_coin'], f['now'], sol)          # from here on the coin is what the order said
         p = {'id': st['next_id'], 'mint': c['mint'], 'symbol': v['symbol'], 'name': c.get('name'), 'creator': c.get('creator'),
              'opened': now, 'looked': now, 'entry': f['px'], 'tokens': f['tokens'], 'tokens0': f['tokens'],
-             'cost': usd, 'got': 0.0, 'tp1': False, 'peak': f['px'], 'last_px': route.spot_usd(c, sol, v['_ks']) or f['px'], 'venue': f['venue'],
+             'cost': usd, 'got': 0.0, 'tp1': False, 'peak': f['px'], 'last_px': f['now'], 'venue': f['venue'],
              'score': v['brain']['score'], 'conf': v['brain']['conf'], 'thoughts': v['brain']['thoughts'], 'live': c.get('live'),
-             'fill': fill_of(c, sol), 'age': v['age'], 'mcap': round(v['mcap'] or 0), 'risk': v['check']['risk'], 'tape': v['tape']['score'],
+             'fill': fill_of(c, sol), 'age': v['age'], 'mcap': round(c['mcap_usd']), 'risk': v['check']['risk'], 'tape': v['tape']['score'],
              'prior': v['check']['prior'], 'top10': v['check']['top10'],
              'pool0': c.get('pool'), 'coin': {k: c.get(k) for k in COIN_KEEP}}
         st['next_id'] += 1
         st['cash'] -= usd
         st['positions'].append(p)
         _log(st, now, 'AL', f'{p["symbol"]} · ${usd:.2f} · {f["venue"]} (etki %{f["impact"] * 100:.1f}) · '
-                            f'piyasa değeri ${(c.get("mcap_usd") or 0) / 1000:.1f}K · {v["brain"]["thoughts"][-1]}')
+                            f'piyasa değeri ${c["mcap_usd"] / 1000:.1f}K · {v["brain"]["thoughts"][-1]}')
 
 
 def tick(st: dict | None, src, now: float | None = None) -> tuple[dict, dict]:
@@ -242,6 +279,7 @@ def tick(st: dict | None, src, now: float | None = None) -> tuple[dict, dict]:
     if not st or st.get('v') != VERSION:
         st = new_state(now)
     _upgrade(st)
+    _undo(st, now)
     st['ticks'] += 1
     view = {'t': round(now), 'scout': {}, 'cands': [], 'blocked': None, 'errors': []}
     sol = src.sol_usd()
@@ -253,27 +291,39 @@ def tick(st: dict | None, src, now: float | None = None) -> tuple[dict, dict]:
     closed_before = st['tot']['n']
 
     # ---- Exit: manage open positions first. The minutes nobody watched come before everything else (the free data source answers few requests)
-    def past(p):
-        c, hist = src.coin(p['mint']), None
-        if now - p['looked'] > C.GAP_S:
-            pools = [x for x in dict.fromkeys((p['pool0'], p['coin'].get('pool'), (c or {}).get('pool'))) if x] or [None]
-            hist = _join([src.minutes({**p['coin'], 'pool': x}, p['opened'] - C.TAPE_WINDOW_S, min(now, p['opened'] + C.MAX_HOLD_S + 120)) for x in pools])
-        return c, hist
     was = list(st['positions'])
+    pages = src.facts([p['mint'] for p in was]) if was else {}
+
+    def past(p):
+        f, hist = pages.get(p['mint']) or {}, None
+        told, moved = (f.get('px') or 0) > 0, f.get('graduated') and not f.get('pool')
+        c = None if told and not moved else src.coin(p['mint'])         # asked for what the page leaves open: everything, or only where the coin is traded now
+        if told:
+            c = scout.from_page({**p['coin'], 'pool': (c or {}).get('pool') or p['coin'].get('pool')}, f, sol)
+        pools = [x for x in dict.fromkeys((p['pool0'], p['coin'].get('pool'), (c or {}).get('pool'))) if x] or [None]
+        # it has left the curve and nobody says for where: its old pool is silent since then, but that is not "nobody traded"
+        lost = bool(c and c.get('complete') and p['pool0']) and pools == [p['pool0']]
+        if now - p['looked'] > C.GAP_S and not lost:
+            def ask(x):
+                return src.minutes({**p['coin'], 'pool': x}, p['opened'] - C.TAPE_WINDOW_S, min(now, p['opened'] + C.MAX_HOLD_S + 120))
+            first = ask(pools[0])             # we bought there among other buyers: no minute at all is no answer, not "nobody traded"
+            hist = _join([first, *map(ask, pools[1:])]) if first else None
+        return c, hist, lost
     left = []
-    for p, (c, hist) in zip(was, parallel(past, was)):
+    for p, (c, hist, lost) in zip(was, parallel(past, was)):
         if c:
-            c = {**c, 'pool': c.get('pool') or p['coin'].get('pool')}       # the coin page does not name the pool of the curve
+            # the coin page does not name the pool of the curve; and nobody goes back to the curve, whatever a slow source says
+            c = {**c, 'pool': c.get('pool') or p['coin'].get('pool'), 'complete': bool(c.get('complete') or p['coin'].get('complete'))}
             p['coin'] = {k: c.get(k) for k in COIN_KEEP}
         else:                                   # the stored coin still finds its trades and tells SOL from USD candles, but its old reserves are not a price
             c = {**p['coin'], **dict.fromkeys(('v_sol', 'v_tok', 'real_sol', 'mcap_usd', 'price_usd'))}
         if hist and any([_act(st, p, a, c, [], sol, src, now) for a in exit_mod.replay(p, hist, [], [], now)]):
             continue
-        left.append((p, c, hist))
+        left.append((p, c, hist, lost))
 
     def present(x):
-        return src.candles(x[0]['coin'], sol), src.trades(x[0]['coin'])
-    for (p, c, hist), (ks, trs) in zip(left, parallel(present, left)):
+        return ([], []) if x[3] else (src.candles(x[0]['coin'], sol), src.trades(x[0]['coin']))
+    for (p, c, hist, _), (ks, trs) in zip(left, parallel(present, left)):
         if now - p['looked'] > C.GAP_S and any([_act(st, p, a, c, ks, sol, src, now) for a in exit_mod.replay(p, hist, ks, trs, now)]):
             continue
         cur = route.spot_usd(c, sol, ks) or (hist[-1]['c'] if hist else None)
@@ -300,7 +350,7 @@ def tick(st: dict | None, src, now: float | None = None) -> tuple[dict, dict]:
 
     # ---- day, equity, drawdown
     s0 = stats(st)
-    day = datetime.fromtimestamp(now, timezone.utc).strftime('%Y-%m-%d')
+    day = _day(now)
     if st['day']['d'] != day:
         st['day'] = {'d': day, 'eq': s0['equity']}
     st['peak'] = max(st['peak'], s0['equity'])

@@ -197,6 +197,11 @@ function pump(d, now, { ok, note }) {
     ok(w.open <= py('WATCH_OPEN') && w.n >= 0 && !!first === w.n > 0, say(`gözlem defteri: ${w.open} coin izleniyor, ${w.n} coin bitti`));
     ok(w.rows.every(r => r.length === 1 + w.after.length && r.slice(1).every(([k, avg, win], i) => k >= 0 && k <= Math.min(w.n, first?.[i + 1][0]) && (k ? Number.isFinite(avg) && avg >= 0 && avg <= w.cap && Number.isFinite(win) && win >= 0 && win <= 100 : avg === null))), say('gözlem defterinin tablosunda olamayacak bir sayı'));
     const known = first?.at(-1)[0]; ok(!(w.n >= 100 && known < w.n / 2), say(`gözlem defteri: biten ${w.n} coinin yalnız ${known} tanesinin son fiyatı okunabildi`));
+    // what a trade cost next to the price on the coin's page at the same look: on 31 Dec 2026 a coin was "bought" at a third of its price, and "won"
+    if (o) for (const x of [...st.positions, ...st.closed]) {
+      const r = [...o.open, ...o.done].find(r => r[0] === Math.round(x.opened) && x.mint.startsWith(r[1])), k = r ? x.mcap / (r[2] * 1e9) : 1, most = 1.01 + py('PRICE_GAP');
+      ok(k > 1 / most && k < most, say(`${x.symbol}: alış ${usd(x.mcap)} piyasa değerinden yazıldı, coinin sayfası o anda ${usd(r?.[2] * 1e9)} diyordu`));
+    }
     if (o) { const old = o.open.filter(r => v.t - r[0] > 95 * 60); ok(!old.length, say(`gözlem defteri: ${old.length} coin bir buçuk saattir izleniyor`)); ok(o.open.length === w.open && o.n === w.n && o.done.length === Math.min(o.n, py('KEEP_WATCHED')), say('gözlem defterinin satırları tabloyla aynı değil')); }
   }
   // its share of the free plan: a lasting copy every 8 hours, looks for the open page
@@ -207,12 +212,13 @@ function pump(d, now, { ok, note }) {
 function pumpBetween(a, b, { ok }) {
   const A = a.st, B = b.st, span = `${at(a.t)} → ${at(b.t)}`, say = x => pumpSays(`${x} (${span})`); if (!A || !B) return;
   ok(A.started === B.started, say('kayıt baştan başlamış')); if (A.started !== B.started) return;
-  const due = (b.t - a.t) / (15 * MIN), miss = due - (B.ticks - A.ticks), more = B.tot.n - A.tot.n, keep = py('KEEP_CLOSED');
+  const was = new Set((A.undone || []).map(x => x.id)), undone = new Set((B.undone || []).map(x => x.id).filter(x => !was.has(x)));                  // taken out of the record on purpose (pipeline._undo)
+  const due = (b.t - a.t) / (15 * MIN), miss = due - (B.ticks - A.ticks), more = B.tot.n - A.tot.n + undone.size, keep = py('KEEP_CLOSED');
   ok(B.ticks >= A.ticks && more >= 0, say('kayıt geriye gitmiş')); if (B.ticks < A.ticks || more < 0) return;
   ok(miss < 2.5 + 0.1 * due, say(`${Math.round(miss)} bakış eksik`));
   const wa = a.view?.watch, wb = b.view?.watch; ok(!(wa?.n > wb?.n), say(`gözlem defterinin sayacı geriye gitmiş: ${wa?.n} → ${wb?.n}`));
   const now = new Map([...B.closed, ...B.positions].map(p => [p.id, p]));                               // the list keeps the newest 100
-  if (more < keep) for (const x of [...A.positions, ...A.closed.slice(0, keep - more)]) { const y = now.get(x.id); ok(y && y.opened === x.opened && (x.pnl === undefined || x.pnl === y.pnl), say(`${x.symbol} ${y ? 'değişti' : 'kayboldu'}`)); }
+  if (more < keep) for (const x of [...A.positions, ...A.closed.slice(0, keep - more)]) { const y = now.get(x.id); ok(undone.has(x.id) ? !y : y && y.opened === x.opened && (x.pnl === undefined || x.pnl === y.pnl), say(`${x.symbol} ${y ? 'değişti' : 'kayboldu'}`)); }
 }
 
 // docs: answers from open(). etags: { 'lab.html': '…' }. Returns { bad, notes, looks, n: rules looked at }.

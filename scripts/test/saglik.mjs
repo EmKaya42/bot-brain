@@ -17,9 +17,9 @@ if (own) writeFileSync(join(DIR, 'pump.jsonl'), spawnSync('python3', ['-B', '-m'
 const read = f => { const o = JSON.parse(readFileSync(join(DIR, f), 'utf8')), data = o.state || o; return { kind: data.markets ? 'stocks' : data.lab ? 'state' : 'options', name: f, data, now: o.now }; };
 const FULL = read('ana_dolu.json'), LAST = read('ana_son.json'), STOCKS = read('borsa_son.json'), OPT = read('defter_acik.json');
 // the pump bot: what /api/pumpbot says after each of the samples (none without Python)
-const PUMPS = Object.fromEntries((existsSync(join(DIR, 'pump.jsonl')) ? readFileSync(join(DIR, 'pump.jsonl'), 'utf8') : '').split('\n').filter(Boolean).map(JSON.parse).map(d => {
-  const data = JSON.parse(JSON.stringify(pumpAnswer({ t: d.now, st: d.state, view: d.view.stats ? d.view : { errors: d.view.errors, again: true }, page: { m: '2026-12', n: 7 }, writes: { m: '2026-12', n: 3 }, persistedAt: d.now - HOUR }))), now = d.now + 5000; return [d.name, { kind: 'pump', name: 'pump ' + d.name, data: { ...data, now }, now }];
-}));
+const pumps = whole => Object.fromEntries((existsSync(join(DIR, 'pump.jsonl')) ? readFileSync(join(DIR, 'pump.jsonl'), 'utf8') : '').split('\n').filter(Boolean).map(JSON.parse).map(d => {
+  const data = JSON.parse(JSON.stringify(pumpAnswer({ t: d.now, st: d.state, view: d.view.stats ? d.view : { errors: d.view.errors, again: true }, page: { m: '2026-12', n: 7 }, writes: { m: '2026-12', n: 3 }, persistedAt: d.now - HOUR }, whole))), now = d.now + 5000; return [d.name, { kind: 'pump', name: 'pump ' + d.name, data: { ...data, now }, now }];
+})), PUMPS = pumps(false), WHOLE = pumps(true);                     // whole: with the rows of the watch book
 if (own) rmSync(own, { recursive: true, force: true });
 assert.ok(FULL.data.positions.length >= 2 && Object.keys(FULL.data.basket.pos).length > 8 && LAST.data.closed.length > 3, 'test: örnek kayıtlar boş');
 
@@ -176,6 +176,14 @@ const cases = {
     ]);
     each([with_], [['satırlar', () => {}, null], ['96 dakikadır izlenen', S(s => { s.obs.open[1][0] -= 60; }), /^pump botu: gözlem defteri: 1 coin bir buçuk saattir izleniyor$/], ['satır eksik', S(s => { s.obs.open.pop(); }), /satırları tabloyla aynı değil$/], ['biten satır eksik', S(s => { s.obs.done.pop(); }), /satırları tabloyla aynı değil$/], ['sayaç başka', S(s => { s.obs.n++; }), /satırları tabloyla aynı değil$/]]);
     each([PUMPS['az coin']], [['99 coin, hiç son fiyat yok', W(w => { w.n = 99; for (const r of w.rows) r[3] = [0, null, null]; }), null], ['100 coin, hiç son fiyat yok', W(w => { w.n = 100; for (const r of w.rows) r[3] = [0, null, null]; }), /biten 100 coinin yalnız 0 tanesinin/]]);
+    // what a trade cost, next to the coin's page at the same look
+    let met = 0; for (const [name, d] of Object.entries(WHOLE)) if (d.data.view.stats) { assert.deepEqual(examine([d], {}, 0).bad, [], name); met += [...d.data.st.positions, ...d.data.st.closed].filter(x => [...d.data.st.obs.open, ...d.data.st.obs.done].some(r => r[0] === Math.round(x.opened) && r[1] === x.mint)).length; } assert.ok(met > 30, 'defterde satırı olan işlem: ' + met);
+    const cost = k => (p, r) => { p.mcap = r[2] * 1e9 * k; }, open1 = f => d => f(d.data.st.positions[0], d.data.st.obs.open.find(r => r[1] === 'c1')), shut = f => d => f(d.data.st.closed[0], d.data.st.obs.done.find(r => r[1] === 'c1')), dear = /^pump botu: C1: alış \d+\.\d\d \$ piyasa değerinden yazıldı, coinin sayfası o anda 13000\.00 \$ diyordu$/;
+    for (const [doc, at] of [[WHOLE.sayfadan, open1], [WHOLE['az coin'], shut]]) each([doc], [
+      ['üçte bir fiyat', at(cost(0.31)), dear], ['0,79 katı', at(cost(0.79)), dear], ['0,80 katı', at(cost(0.8)), null], ['1,255 katı', at(cost(1.255)), null], ['1,265 katı', at(cost(1.265)), dear], ['fiyatı bilinmiyor', at(p => { p.mcap = null; }), /^pump botu: C1: alış/],
+      ['saniyenin kesri önde', at((p, r) => { cost(0.31)(p, r); p.opened -= 0.4; }), dear], ['saniyenin kesri arkada', at((p, r) => { cost(0.31)(p, r); p.opened += 0.4; }), dear],
+      ['başka bir bakışta', at((p, r) => { cost(0.31)(p, r); r[0]--; }), null], ['adresin ilk sekiz harfi', at((p, r) => { cost(0.31)(p, r); p.mint = 'ABCDEFGHJKLM'; r[1] = 'ABCDEFGH'; }), dear], ['başka bir coin', at((p, r) => { cost(0.31)(p, r); p.mint = 'ABCDEFGHJKLM'; r[1] = 'ABCDEFGX'; }), null],
+    ]);
     // two records of the same bot
     const later = (f, base = few, mins = 60) => { const x = structuredClone(base), y = structuredClone(base); y.now += mins * MIN; y.data.now = y.now; y.data.t += mins * MIN; y.data.view.t += mins * 60; y.data.persistedAt += mins * MIN; y.data.st.ticks += Math.round(mins / 15); f(y.data.st, x.data.st, y.data); return examine([y, x], {}, 0).bad; };
     assert.deepEqual(later((s, was, d) => { d.view.watch.n = many.data.view.watch.n; }, many), []); assert.match(later((s, was, d) => { const w = d.view.watch; w.n--; for (const r of w.rows) for (const c of r.slice(1)) c[0] = Math.min(c[0], w.n); }, many).join('|'), /^pump botu: gözlem defterinin sayacı geriye gitmiş: \d+ → \d+ \([^|]*$/);
@@ -183,6 +191,10 @@ const cases = {
     assert.match(later(s => { s.started += 1; }).join('|'), /^pump botu: kayıt baştan başlamış \([^|]*$/); assert.match(later(s => { s.ticks -= 5; }).join('|'), /^pump botu: kayıt geriye gitmiş \([^|]*$/);
     assert.match(later(s => { s.closed[2] = { ...s.closed[2], id: 99 }; }).join('|'), /^pump botu: G<4> kayboldu \([^|]*$/); assert.match(later(s => { const c = s.closed[2]; s.closed[2] = { ...c, opened: c.opened - 60 }; }).join('|'), /^pump botu: G<4> değişti \([^|]*$/); assert.match(later((s, was) => { was.closed[0].pnl -= 0.001; }).join('|'), /^pump botu: G<6> değişti \([^|]*$/);
     assert.deepEqual(later(() => {}, one, 30), [], 'açık pozisyon hâlâ açık'); assert.match(later(s => { s.positions = []; }, one, 30).join('|'), /pump botu: GOOD kayboldu \([^|]*$/);
+    // a trade taken out of the record on purpose (pipeline._undo) has not vanished: once, and only that one
+    const out = (say = true) => (s, was, d) => { const [x] = s.closed.splice(2, 1); s.tot.n--; s.tot.pnl -= x.pnl; s.cash -= x.pnl; d.view.stats.equity -= x.pnl; d.view.stats.total -= x.pnl; if (say) s.undone = [{ id: x.id, symbol: x.symbol, pnl: x.pnl }]; return x; };
+    assert.deepEqual(later(out()), []); assert.match(later(out(false)).join('|'), /^pump botu: kayıt geriye gitmiş \([^|]*$/); assert.match(later((s, was, d) => { out()(s, was, d); was.undone = s.undone; }).join('|'), /^pump botu: kayıt geriye gitmiş \([^|]*$/);
+    assert.match(later((s, was, d) => { out()(s, was, d); s.closed.splice(3, 1, { ...s.closed[3], id: 99 }); }).join('|'), /^pump botu: G<2> kayboldu \([^|]*$/); assert.match(later(s => { s.undone = [{ id: s.closed[2].id }]; }).join('|'), /^pump botu: G<4> değişti \([^|]*$/);
     // a full list pushes the oldest out: they have not vanished
     const add = k => (s, was) => { const rows = Array.from({ length: k }, (_, i) => ({ ...s.closed[0], id: 5000 + i, pnl: 0 })); s.closed = [...rows, ...s.closed].slice(0, 100); s.tot.n += k; };
     assert.deepEqual(later(add(5), many), []); assert.deepEqual(later(add(150), many), []); assert.match(later((s, was) => { add(5)(s, was); s.closed.splice(50, 1); s.closed.push({ ...s.closed[0], id: 7000, pnl: 0 }); }, many).join('|'), /^pump botu: \S+ kayboldu \([^|]*$/);

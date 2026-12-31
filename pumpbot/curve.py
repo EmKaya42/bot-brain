@@ -1,4 +1,5 @@
 """Pump.fun bonding curve math (virtual constant product). Raw units: lamports and 6-decimal token units."""
+import hashlib
 
 LAMPORTS = 1_000_000_000
 TOKEN_UNIT = 1_000_000
@@ -6,6 +7,37 @@ TOTAL_SUPPLY_RAW = 1_000_000_000 * TOKEN_UNIT
 INIT_V_SOL = 30 * LAMPORTS
 INIT_V_TOK = 1_073_000_000 * TOKEN_UNIT
 GRADUATION_REAL_SOL = 85 * LAMPORTS
+
+PROGRAM = '6EF8rrecthR5Dkzon8Nwu78hRvfCKubJ14M5uBEwF6P'
+B58 = '123456789ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz'
+P = 2 ** 255 - 19                                # the field of Solana's keys (ed25519)
+D = -121665 * pow(121666, -1, P) % P
+
+
+def _bytes(s: str) -> bytes | None:
+    """the 32 bytes behind an address; None when it is none"""
+    n = 0
+    for ch in s:
+        if ch not in B58:
+            return None
+        n = n * 58 + B58.index(ch)
+    return n.to_bytes(32, 'big') if 32 <= len(s) <= 44 and n < 1 << 256 else None
+
+
+def address(mint: str) -> str | None:
+    """Where the curve of a coin lives, computed from the coin's own address. GeckoTerminal calls the coin's pool by this name, and no longer tells it once the coin
+    has left the curve. (The address of a program's account: the first hash, counted down from 255, that is not a public key, i.e. not a point of ed25519.)"""
+    raw = _bytes(mint)
+    for bump in range(255, -1, -1) if raw else ():
+        h = hashlib.sha256(b'bonding-curve' + raw + bytes([bump]) + _bytes(PROGRAM) + b'ProgramDerivedAddress').digest()
+        y2 = pow(int.from_bytes(h, 'little') % 2 ** 255, 2, P)
+        if pow((y2 - 1) * (D * y2 + 1), (P - 1) // 2, P) > 1:              # x² = (y² − 1) / (D·y² + 1) has no root
+            n, s = int.from_bytes(h, 'big'), ''
+            while n:
+                n, r = divmod(n, 58)
+                s = B58[r] + s
+            return '1' * (32 - len(h.lstrip(b'\0'))) + s
+    return None
 
 
 def buy_tokens(v_sol: int, v_tok: int, sol_in: int, real_tok: int | None = None) -> int:
@@ -50,8 +82,8 @@ def buy_impact(v_sol: int, v_tok: int, sol_in: int) -> float:
 def state_from_price(px_sol: float) -> dict | None:
     """Curve reserves from the spot price alone (SOL per whole token). The virtual product k never changes on the curve,
     so price p = v_sol/v_tok and k = v_sol·v_tok give v_sol = √(k·p). Lets Route use exact curve math when the data
-    source only reports a price (GeckoTerminal, DexScreener)."""
-    if not px_sol or px_sol <= 0:
+    source only reports a price (GeckoTerminal, Jupiter)."""
+    if not px_sol or not 0 < px_sol < 1:             # a billion SOL for the whole coin: no price at all
         return None
     p_raw = px_sol * LAMPORTS / TOKEN_UNIT           # lamports per raw token unit
     v_sol = int((INIT_V_SOL * INIT_V_TOK * p_raw) ** 0.5)

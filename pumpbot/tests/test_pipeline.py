@@ -37,6 +37,18 @@ def test_full_cycle_buy_take_profit_trail_out():
     assert 'good' in st['seen'] and 'bad' in st['seen']   # not studied again
 
 
+def test_a_coin_in_hand_is_not_bought_again():
+    """a coin that goes on rising is held for up to 45 minutes, and after four of them the Scout would look at it again"""
+    src = market()
+    st, _ = tick(None, src, NOW)
+    move(src.coins['good'], 3.5)                          # +15%: high enough to stay after five minutes, too low for the target
+    src.trs['good'] = buys(NOW + 400, 20)
+    for s in (250, 310, 600):
+        st, view = tick(st, src, NOW + s)
+        assert [p['mint'] for p in st['positions']] == ['good'] and st['tot']['n'] == 0 and 'good' not in [c['mint'] for c in view['cands']], (s, st['log'])
+        assert view['scout']['dropped']['az önce incelendi'] >= 1, view['scout']
+
+
 def test_hard_stop_loss_and_state_roundtrip():
     import json
     src = market()

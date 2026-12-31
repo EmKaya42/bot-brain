@@ -3,7 +3,7 @@ coins that are left."""
 from pumpbot import check, config as C, curve, page, scout, sources
 from pumpbot.pipeline import tick
 from pumpbot.sources import LiveSource
-from .fake import FakeSource, SOL, buys, make_coin, move, said
+from .fake import FakeSource, NO_PRICE, SOL, buys, make_coin, move, said, worth
 from .test_pipeline import NOW, market
 from .test_sources import Web
 
@@ -19,7 +19,7 @@ def test_reading_the_pages():
     with Web() as w:
         w.answers['tokens/v2/search'] = lambda url: [token(m) for m in url.split('query=')[1].split(',')] + [token('nobody asked')]
         want = {'px': 0.0000123, 'launches': 3, 'grads': None, 'top10': 21.5, 'dev_pct': None, 'holders': 12, 'socials': 1, 'buys': 9, 'sells': 4,
-                'buy_usd': 120.5, 'sell_usd': 80.0, 'traders': 7, 'chg': -3.25}
+                'buy_usd': 120.5, 'sell_usd': 80.0, 'traders': 7, 'chg': -3.25, 'graduated': None, 'pool': None}
         assert LiveSource().facts(['A', 'B', 'A']) == {'A': {**want, 'dev': 'DA'}, 'B': {**want, 'dev': 'DB'}}
         assert w.asked == [f'{sources.JUPS[0]}/tokens/v2/search?query=A,B'], w.asked
         many = [f'm{i}' for i in range(230)]
@@ -36,6 +36,10 @@ def test_reading_the_pages():
         assert f['A'] == {**dict.fromkeys(want), 'dev': None, 'socials': 0} and len(s.errors) == 2, (f, s.errors)
         assert f['B'] == {**f['A'], 'holders': 40, 'traders': 8}, f
         assert f['C'] == {**f['A'], 'px': 0.5, 'launches': 7, 'grads': 2, 'dev_pct': 0.5} and type(f['C']['launches']) is type(f['C']['grads']) is int, f
+        # it has left the curve: one of the two is enough
+        sources._CACHE.clear()
+        w.answers['tokens/v2/search'] = [{'id': 'A', 'graduatedPool': 'NEW', 'graduatedAt': '2026-12-31T07:26:57Z'}, {'id': 'B', 'graduatedPool': 'NEW'}, {'id': 'C', 'graduatedAt': '2026-12-31T07:26:57Z'}, {'id': 'D', 'graduatedPool': None}]
+        assert [(f['graduated'], f['pool']) for f in LiveSource().facts(list('ABCD')).values()] == [(True, 'NEW'), (True, 'NEW'), (True, None), (None, None)]
         # it leaves zeros out: older trades and none of the last five minutes = nobody traded. No older trades either (a coin of this minute): it does not know yet
         for old in ({'stats1h': {'numBuys': 5}}, {'stats6h': {'numSells': 1}}, {'stats24h': {'priceChange': -40.0}}):
             sources._CACHE.clear()
@@ -112,7 +116,8 @@ def fresh(n, **k):
 
 
 class Poor(FakeSource):
-    """no more than the real sources tell a server: nobody lists the coins of a developer, nobody the holders"""
+    """no more than the real sources tell a server: nobody lists the coins of a developer, nobody the holders, and the page of one coin (DexScreener) has no price"""
+    def coin(self, mint): return {**self.coins[mint], **NO_PRICE, 'src': 'dexscreener'} if mint in self.coins else None
     def creator_coins(self, creator): return None
     def top_holders(self, mint): return None
 
@@ -187,8 +192,14 @@ def test_the_price_of_the_page_counts():
         assert c['mcap_usd'] == down['mcap_usd'] and c['v_sol'] == down['v_sol']
     c = scout.of_now(down, said(px=1e-7), SOL)                                                                            # below the price of the launch: no curve
     assert c['v_sol'] is None and c['v_tok'] is None and c['real_sol'] is None and abs(c['mcap_usd'] - 100) < 1e-6
-    own = {**down, 'src': 'pump.fun'}
-    assert scout.of_now(own, said(px=px(1), socials=3), SOL) == {**own, 'socials': 3}                                     # its reserves are first hand
+    c = scout.of_now({**down, 'src': 'pump.fun'}, said(px=px(1), socials=3), SOL)                                         # pump.fun's own list may be half a minute old too
+    assert abs(c['v_sol'] / make_coin('x', NOW, 1)['v_sol'] - 1) < 1e-6 and c['px'] == c['price_usd'] == px(1) and c['socials'] == 3, c
+    # its page knows first who has left the curve: out of the Scout, whatever the price
+    for f in (said(px=px(15), graduated=True, pool='NEW'), said(px=None, graduated=True)):
+        assert scout.scan([up], NOW, {}, SOL, {'up': f}) == ([], {'eğriden mezun olmuş': 1})
+    c = scout.of_now(up, said(px=px(15), graduated=True, pool='NEW'), SOL)
+    assert c['complete'] is True and c['pool'] == 'NEW' and c['px'] == px(15) and c['v_sol'] is None and up['complete'] is False
+    assert scout.of_now({**up, 'pool': 'OLD'}, said(graduated=True), SOL)['pool'] == 'OLD' and 'px' not in scout.of_now(up, said(), SOL)
 
 
 def test_only_coins_of_the_right_age_are_asked_about():
@@ -202,7 +213,7 @@ def test_only_coins_of_the_right_age_are_asked_about():
 def test_the_developer_of_the_page_is_watched():
     src = Poor()
     src.coins = fresh(1)
-    src.pages = {'c0': said(dev='BOSS')}
+    src.pages = {'c0': said(dev='BOSS', px=worth(src.coins['c0']))}
     first = {'t': NOW - 299, 'buy': True, 'sol': 1, 'tokens': 3e6, 'user': 'FIRST', 'sig': 'f'}                          # the first buyer would have been the guess
     src.trs = {'c0': [first] + FLOW}
     st, view = tick(None, src, NOW)

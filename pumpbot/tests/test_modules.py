@@ -1,6 +1,7 @@
 from pumpbot import curve, scout, tape, check, brain, risk, route, exit as ex, config as C
 from pumpbot.pipeline import new_state
-from .fake import make_coin, buys, move, SOL
+from pumpbot.sources import SOL_MINT
+from .fake import NO_PRICE, SOL, buys, make_coin, move, worth
 
 NOW = 1_800_000_000.0
 
@@ -13,6 +14,23 @@ def test_curve_genesis_impact_and_roundtrip():
     back = curve.sell_sol(v_sol, v_tok, tok)
     assert curve.LAMPORTS - 10 <= back <= curve.LAMPORTS       # the curve itself returns the SOL (fees are outside)
     assert abs(curve.mcap_sol(curve.INIT_V_SOL, curve.INIT_V_TOK) - 27.96) < 0.1
+
+
+def test_no_curve_has_such_a_price():
+    assert [curve.state_from_price(x) for x in (None, 0, -1e-8, 1, 7.5, 1e300, 1e-9)] == [None] * 7      # nothing, a billion SOL for the whole coin and more, far below the launch
+    assert curve.state_from_price(0.9)['v_sol'] > 0 and abs(curve.mcap_sol(*[curve.state_from_price(2e-7)[k] for k in ('v_sol', 'v_tok')]) - 200) < 0.1
+
+
+def test_where_the_curve_of_a_coin_lives():
+    """computed from the coin's own address. The first four are what GeckoTerminal told on 31 December 2026 (one of them traded against DOGE), the others were computed
+    by a second program: a third and a fifth choice of the count-down, an address that begins with zeros and one made of a coin that does"""
+    for mint, pool in (('EbU7DxoXDJyjZQVY6NejXSZ7ZGNHfcRF84hVzizFpump', 'DsjtWRv4zRAAFWPws8WC6LAjmBUJ35Y3zrpr5xnYDRvv'), ('3f5eSLx1XBhxFXi3tMjzM9EuUkgbnG7U2Wr5UYWapump', 'FMphpKS3EVw1mhABVF6nHYvXdfb7Nf8koHo7pZsbfVjd'),
+                       ('GBekfbcjhUcV88gnGYXXRkvckxKWibsVh3nr4EBdpump', '9D3g5hJFQFRYcX1WooeModmPXCraw6XpRewBUrpgfLYq'), ('DvCBsNhE65uSbk7JMVv89fALN2aJTCi9oj4yaSjopump', '7hXcTuLKM78KRHYre2GaBW5qgh6b8yxH8Jcd75zup4pV'),
+                       ('DtQqwbAYyxhv9vJpAZoXYmZV72GqPJbMT6j65hHWHHnU', '6UaTrh4cBNmKYF2LWSd6Z8KqceGGq9tY4xQbRcB1dBJd'), ('4mm8HixJpLoC9bDWnhs1g6YNGiCcqpDGi3PWFmzywmCL', '13AnREf6ZCZzMANBALgmhea225rs11LM58wz5F4gitLg'),
+                       ('12hJHqfww4SGvBvZeRM5yN2EAEhe8Hm2oEtc72ddS6z2', '3v91vdro5BBUdSwfBLjyopRN6u9AS8Pbsmm74MQSNJND')):
+        assert curve.address(mint) == pool, mint
+    for none in ('', 'good', '0' * 40, 'z' * 44, '1' * 31, '2' * 45):
+        assert curve.address(none) is None, none
 
 
 def test_scout_filters_and_ranks():
@@ -69,14 +87,60 @@ def test_risk_sizing_and_blocks():
     assert 'açık pozisyon' in risk.blocked(st, 15)
 
 
+class Orders:
+    """answers every order with n raw pieces of the other side (None: no answer) and remembers it"""
+    def __init__(self, n): self.n, self.asked = n, []
+
+    def quote(self, *a):
+        self.asked.append(a)
+        return self.n and {'out': self.n, 'impact': 0.013, 'route': 'R'}
+
+
 def test_route_buy_sell_costs():
     c = make_coin('r', NOW, 10)
+    assert route.buy(c, 2.0, SOL) == {'why': 'taze fiyat yok'}         # its reserves are what a list told, nobody knows how long ago
+    c = {**c, 'px': worth(c)}
     f = route.buy(c, 2.0, SOL)
-    assert f['venue'] == 'pump.fun eğrisi' and f['tokens'] > 0
+    assert f['venue'] == 'pump.fun eğrisi' and f['now'] == c['px'] and f['cost'] == 2 and abs(f['tokens'] * c['px'] / (1.99 * 0.9875 * 0.985) - 1) < 1e-3, f
+    assert f['px'] == 2 / f['tokens'] and f['impact'] == round(1.99 / SOL / 40, 4)
     back = route.sell(c, f['tokens'], SOL)['usd']        # instant round trip: fees + latency, no profit
     assert 1.8 < back < 1.95
     move(c, 20)                                            # price runs up
+    c['px'] = worth(c)
     assert route.sell(c, f['tokens'], SOL)['usd'] > 3
+    # off the curve: the price, and more for the slippage nobody can tell
+    c = {**c, **NO_PRICE, 'complete': True, 'px': 2e-5}
+    f = route.buy(c, 2.0, SOL)
+    assert f['venue'] == 'son fiyat (tahmini)' and abs(f['tokens'] * 2e-5 / (1.99 * (1 - 0.0125 - 0.04) * 0.985) - 1) < 1e-9 and f['now'] == 2e-5 and f['impact'] == 0.04, f
+    assert abs(route.sell(c, 1e5, SOL)['usd'] - (2 * (1 - 0.0125 - 0.04 - 0.015) - 0.01)) < 1e-9
+    assert route.buy(c, 0.01, SOL) == route.buy(make_coin('r', NOW, 10) | {'px': 1e-5}, 0.01, SOL) == route.buy(c, 0.004, SOL) == {'why': 'tutar masrafı karşılamıyor'}
+
+
+def test_route_takes_what_an_order_would_get():
+    """Jupiter's quote has pump.fun's fee inside: on top come the network and the latency, nothing else"""
+    c = {'mint': 'r', 'complete': True, **NO_PRICE}
+    o = Orders(90_000 * 10 ** 6)                                       # 1.99 $ buy 90,000 pieces
+    f = route.buy(c, 2.0, SOL, o)
+    assert o.asked == [(SOL_MINT, 'r', int(1.99 / SOL * 1e9))] and f['venue'] == 'Jupiter (R)' and f['impact'] == 0.013, (o.asked, f)
+    assert abs(f['tokens'] - 90_000 * 0.985) < 1e-6 and abs(f['now'] - 1.99 * 0.9875 / 90_000) < 1e-15 and abs(f['px'] - 2 / (90_000 * 0.985)) < 1e-15, f
+    now = f['now']
+    for x, fine in ((1.0, True), (1.2499, True), (1.2501, False), (1 / 1.2499, True), (1 / 1.2501, False), (100, False)):          # the page and the order check each other
+        f = route.buy({**c, 'px': now * x}, 2.0, SOL, o)
+        assert ('why' not in f and f['now'] == now) if fine else f == {'why': f'iki fiyat arasında %{25 if x < 2 else 9900} fark var'}, (x, f)
+    o = Orders(int(0.02 * 1e9))                                        # 90,000 pieces bring 0.02 SOL = 3 $
+    s = route.sell(c, 90_000.5, SOL, o)
+    assert o.asked == [('r', SOL_MINT, 90_000_500_000)] and s['venue'] == 'Jupiter (R)' and abs(s['usd'] - (3 * 0.985 - 0.01)) < 1e-9, s
+    for x, fine in ((1.0, True), (0.81, True), (0.79, False), (5.0, True)):                                                            # the page says so much of what the order says
+        s = route.sell({**c, 'px': 3 / 90_000 * x}, 90_000, SOL, o)
+        assert (s['venue'] == 'Jupiter (R)') is fine and abs(s['usd'] - ((3 * 0.985 if fine else 3 * x * (1 - 0.0125 - 0.04 - 0.015)) - 0.01)) < 1e-9, (x, s)
+    # nobody answers: the last K-line, the last price seen, nothing
+    k = [{'t': 1, 'c': 5e-5}, {'t': 2, 'c': 4e-5}]
+    for more, want in (({'candles': k, 'last': 9e-5}, 4e-5), ({'candles': [], 'last': 9e-5}, 9e-5), ({}, 0)):
+        s = route.sell(c, 90_000, SOL, Orders(None), **more)
+        assert s['venue'] == 'son fiyat (tahmini)' and abs(s['usd'] - max(0, 90_000 * want * (1 - 0.0125 - 0.04 - 0.015) - 0.01)) < 1e-9, (more, s)
+    o = Orders(5)
+    assert route.sell(c, 90_000, SOL, o, 2e-5)['venue'] == 'dakikalık fiyat' and not o.asked                                         # a price of the K-line asks nobody
+    assert [route.spot_usd(x, SOL, y) for x, y in (({'px': 1.0, **NO_PRICE, 'price_usd': 2.0}, k), ({**NO_PRICE, 'price_usd': 2.0}, k), ({**NO_PRICE, 'price_usd': 2.0}, []), ({**NO_PRICE, 'mcap_usd': 3e9}, None), (NO_PRICE, None))] == [1.0, 4e-5, 2.0, 3.0, None]
 
 
 def _pos(entry=1.0, opened=NOW - 30):

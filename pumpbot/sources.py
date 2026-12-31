@@ -5,16 +5,19 @@ Every getter returns plain dicts (JSON-safe) or None/[] when a source fails, so 
 
 Normalised shapes
   coin:    {mint, name, symbol, creator, created (unix s), mcap_usd, v_sol, v_tok, real_sol (raw ints or None),
-            complete, socials (0–3, None = unknown), pool (GeckoTerminal pool address or None), price_usd, src}
+            complete, socials (0–3, None = unknown), pool (GeckoTerminal pool address or None), price_usd, src,
+            px: the price of this moment, only when the source knows it (a list does not)}
 
 What answers from a cloud server (probed Dec 2026): pump.fun's public API only serves `coins/currently-live`
-(livestreams, mostly old coins), so the list, trades and K-line come from GeckoTerminal, coin details and socials from
-DexScreener, prices and quotes from Jupiter. Public Solana RPCs refuse cloud IPs. The pump.fun calls stay first in line
+(livestreams, mostly old coins), so the list, trades and K-line come from GeckoTerminal, names and socials from
+DexScreener, prices and quotes from Jupiter. DexScreener's price is not used: it may be minutes late (31 Dec 2026: 5 of 16
+coins more than 10% off, one at 59% of its price). Public Solana RPCs refuse cloud IPs. The pump.fun calls stay first in line
 and park themselves for 15 minutes after a "not here" answer, so they cost nothing while down.
-  trade:   {t (unix s), buy (bool), sol (float SOL), tokens (float whole tokens), user, sig}
+  trade:   {t (unix s), buy (bool), sol (float SOL, also when the coin is traded against something else), tokens (float whole tokens), user, sig}
   candle:  {t, o, h, l, c, v}  price in USD per whole token, 1-minute candles, oldest first
 """
 import functools
+import html
 import math
 import time
 from concurrent.futures import ThreadPoolExecutor
@@ -28,6 +31,7 @@ GT = 'https://api.geckoterminal.com/api/v2'
 RPCS = ['https://solana-rpc.publicnode.com', 'https://api.mainnet-beta.solana.com']   # free, no key; first that answers wins
 JUPS = ('https://lite-api.jup.ag', 'https://api.jup.ag')       # the first will be switched off some day; the second takes one request every two seconds without a key
 SOL_MINT = 'So11111111111111111111111111111111111111112'
+NATIVE = '1' * 32                 # how pump.fun names SOL as the other side of a coin
 PUMP_HDR = {'Origin': 'https://pump.fun', 'Referer': 'https://pump.fun/'}
 
 
@@ -52,8 +56,8 @@ def _at(x, *keys):
 
 
 def _txt(x, n):
-    """a name out of somebody's coin: no control characters, no half emoji, no signs that turn the text around"""
-    return ''.join(ch if ch.isprintable() else ' ' if ch.isspace() else '' for ch in str(x or ''))[:n].strip()
+    """a name out of somebody's coin: no control characters, no half emoji, no signs that turn the text around ("K&amp;C" is how GeckoTerminal writes K&C)"""
+    return ''.join(ch if ch.isprintable() else ' ' if ch.isspace() else '' for ch in html.unescape(str(x or '')))[:n].strip()
 
 
 def _ts(x):
@@ -72,6 +76,10 @@ def _ts(x):
 def norm_pump_coin(c: dict, sol_usd: float | None) -> dict:
     v_sol, v_tok = c.get('virtual_sol_reserves'), c.get('virtual_token_reserves')
     mcap = _num(c.get('usd_market_cap'))
+    if c.get('quote_mint') not in (None, NATIVE, SOL_MINT):      # traded against another asset: the reserves are counted in that one, the price tells them in SOL
+        px = _num(c.get('price_usd')) or (mcap or 0) / 1e9
+        cs = (curve.state_from_price(px / sol_usd) if sol_usd else None) or {}
+        v_sol, v_tok = cs.get('v_sol'), cs.get('v_tok')
     if mcap is None and v_sol and v_tok and sol_usd:
         mcap = curve.mcap_sol(int(v_sol), int(v_tok)) * sol_usd
     return {
@@ -285,35 +293,35 @@ class LiveSource(Source):
     def coin(self, mint):
         r = self._get('pump.fun', f'{PUMP}/coins/{mint}', PUMP_HDR, kind='pump-coin', ttl=5)
         if isinstance(r, dict) and r.get('mint'):
-            return norm_pump_coin(r, self.sol_usd())
+            c = norm_pump_coin(r, self.sol_usd())        # first hand and of this moment
+            return {**c, 'px': curve.spot_price_sol(c['v_sol'], c['v_tok']) * self.sol_usd() if c['v_sol'] and c['v_tok'] and not c['complete'] else None}
         return self._dexscreener(mint)
 
     def _dexscreener(self, mint):
+        """who the coin is and whether it is still on the curve; no price (see above)"""
         r = self._get('dexscreener', f'https://api.dexscreener.com/latest/dex/tokens/{mint}', ttl=8)
         pairs = [p for p in (r or {}).get('pairs') or [] if (p.get('baseToken') or {}).get('address') == mint]
         if not pairs:
             return None
         p = max(pairs, key=lambda p: _num((p.get('liquidity') or {}).get('usd'), 0) or _num(p.get('marketCap'), 0) or 0)
         on_curve = p.get('dexId') in ('pumpfun', 'pump-fun')
-        cs = (curve.state_from_price(_num(p.get('priceNative'))) or {}) if on_curve else {}
         info = p.get('info') or {}
         return {'mint': mint, 'name': _txt((p.get('baseToken') or {}).get('name'), 40),
                 'symbol': _txt((p.get('baseToken') or {}).get('symbol'), 16), 'creator': None,
-                'created': _ts(p.get('pairCreatedAt')), 'mcap_usd': _num(p.get('marketCap')) or _num(p.get('fdv')),
-                'v_sol': cs.get('v_sol'), 'v_tok': cs.get('v_tok'), 'real_sol': cs.get('real_sol'),
+                'created': _ts(p.get('pairCreatedAt')), 'mcap_usd': None, 'v_sol': None, 'v_tok': None, 'real_sol': None, 'price_usd': None,
                 'complete': not on_curve, 'socials': min(3, len(info.get('socials') or []) + len(info.get('websites') or [])),
-                'pool': p.get('pairAddress') if not on_curve else None, 'price_usd': _num(p.get('priceUsd')),
-                'src': 'dexscreener'}
+                'pool': p.get('pairAddress') if not on_curve else None, 'src': 'dexscreener'}
 
     @safe(dict)
     def facts(self, mints):
         """Jupiter's pages of up to 100 coins in one request: {mint: {px, dev, launches, grads, top10, dev_pct, holders, socials, buys, sells, buy_usd, sell_usd,
-        traders, chg}}. px = USD per token; launches = coins this wallet has made, this one included; grads = how many of them left the curve; top10 and dev_pct
-        = % of the supply (the curve is no holder); from buys on it is the last five minutes, chg = the change of the price in %. None = Jupiter does not say; it
-        leaves zeros out, so trades of the last hours and none of the last five minutes mean that there was none.
+        traders, chg, graduated, pool}}. px = USD per token, a few seconds old; graduated = it has left the curve (else None), pool = where it is traded since then;
+        launches = coins this wallet has made, this one included; grads = how many of them left the curve; top10 and dev_pct = % of the supply (the curve is no
+        holder); from buys on it is the last five minutes, chg = the change of the price in %. None = Jupiter does not say; it leaves zeros out, so trades of the
+        last hours and none of the last five minutes mean that there was none.
         A coin it does not know is missing."""
         mints = list(dict.fromkeys(mints))
-        rs = [self._get('jupiter', f'{self.jup}/tokens/v2/search?query={",".join(mints[i:i + 100])}', kind='jup-facts', ttl=20) for i in range(0, len(mints), 100)]
+        rs = [self._get('jupiter', f'{self.jup}/tokens/v2/search?query={",".join(mints[i:i + 100])}', kind='jup-facts', ttl=5) for i in range(0, len(mints), 100)]
 
         def one(t):
             a, s = t.get('audit') or {}, t.get('stats5m') or {}
@@ -322,7 +330,8 @@ class LiveSource(Source):
             return t['id'], {'px': _num(t.get('usdPrice')), 'dev': t.get('dev'), 'launches': _int(a.get('devMints')), 'grads': _int(a.get('devMigrations')),
                              'top10': _num(a.get('topHoldersPercentage')), 'dev_pct': _num(a.get('devBalancePercentage')), 'holders': _int(t.get('holderCount')),
                              'socials': sum(bool(t.get(k)) for k in ('twitter', 'telegram', 'website')), 'buys': _int(s.get('numBuys')), 'sells': _int(s.get('numSells')),
-                             'buy_usd': _num(s.get('buyVolume')), 'sell_usd': _num(s.get('sellVolume')), 'traders': _int(s.get('numTraders')), 'chg': _num(s.get('priceChange'))}
+                             'buy_usd': _num(s.get('buyVolume')), 'sell_usd': _num(s.get('sellVolume')), 'traders': _int(s.get('numTraders')), 'chg': _num(s.get('priceChange')),
+                             'graduated': True if t.get('graduatedAt') or t.get('graduatedPool') else None, 'pool': t.get('graduatedPool') or None}
         return {k: v for r in rs for k, v in self._each('jupiter', one, r) if k in mints}
 
     # --- Tape data
@@ -340,15 +349,20 @@ class LiveSource(Source):
         def trade(d):
             a = d.get('attributes', {})
             buy = a.get('kind') == 'buy'
-            sol = _num(a.get('from_token_amount') if buy else a.get('to_token_amount'), 0)
-            tok = _num(a.get('to_token_amount') if buy else a.get('from_token_amount'), 0)
+            other, own = ('from', 'to') if buy else ('to', 'from')
+            sol, tok = _num(a.get(f'{other}_token_amount'), 0), _num(a.get(f'{own}_token_amount'), 0)
+            if a.get(f'{other}_token_address') not in (None, SOL_MINT):      # traded against another asset: its amount in SOL
+                rate = _num(a.get(f'price_{other}_in_currency_token'))
+                sol = sol * rate if rate else (_num(a.get('volume_in_usd')) or 0) / (self.sol_usd() or math.inf)
+                if not sol:
+                    return None
             return {'t': _ts(a.get('block_timestamp')), 'buy': buy, 'sol': sol, 'tokens': tok, 'user': a.get('tx_from_address'), 'sig': a.get('tx_hash')}
         return sorted(self._each('geckoterminal', trade, (r or {}).get('data')), key=lambda x: x['t'] or 0)
 
     def _gt_pool(self, mint):
         r = self._get('geckoterminal', f'{GT}/networks/solana/tokens/{mint}/pools?page=1', ttl=600)
-        pools = (r or {}).get('data') or []
-        return pools[0].get('attributes', {}).get('address') if pools else None
+        own = [p for p in _at(r, 'data') or [] if _at(p, 'relationships', 'base_token', 'data', 'id') == f'solana_{mint}']      # not a pool where it is the money for another coin
+        return _at(own[0], 'attributes', 'address') if own else None
 
     # --- K-line
     @safe(list)
@@ -403,9 +417,10 @@ class LiveSource(Source):
     @safe()
     def quote(self, in_mint, out_mint, amount_raw):
         r = self._get('jupiter', f'{self.jup}/swap/v1/quote?inputMint={in_mint}&outputMint={out_mint}&amount={int(amount_raw)}&slippageBps=2500')
-        if not r or not r.get('outAmount'):
+        out = _int(_at(r, 'outAmount'))
+        if not out or out < 0:
             return None
-        return {'out': int(r['outAmount']), 'impact': _num(r.get('priceImpactPct'), 0), 'route': '+'.join(
+        return {'out': out, 'impact': _num(r.get('priceImpactPct'), 0), 'route': '+'.join(
             (s.get('swapInfo') or {}).get('label', '?') for s in r.get('routePlan', []))}
 
 

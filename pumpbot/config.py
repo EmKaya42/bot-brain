@@ -46,6 +46,8 @@ PUMP_FEE = 0.0125                # pump.fun curve fee each side: 0.95% platform 
 TX_FEE_USD = 0.01                # network + priority fee per transaction
 LATENCY_SLIP = 0.015             # we are not first: 1.5% worse than the quoted price on each fill
 FALLBACK_SLIP = 0.04             # when neither the curve nor a quote is available
+PRICE_GAP = 0.25                 # the quote and the coin's page this far apart: nothing is bought, a sale counts the lower one (a real order would allow the same slippage).
+                                 # Measured 31 Dec 2026: at the same moment they are 0.3% apart (median of 28), 2.4% at most
 
 # Exit
 HARD_SL = -0.18                  # close at −18%

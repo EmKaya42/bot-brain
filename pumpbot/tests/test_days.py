@@ -8,19 +8,21 @@ from bisect import bisect
 
 from pumpbot import check as check_mod, config as C, curve, route
 from pumpbot.pipeline import tick
-from pumpbot.sources import candles_from_trades
-from .fake import FakeSource, SOL, make_coin
+from pumpbot.sources import SOL_MINT, candles_from_trades
+from .fake import FakeSource, NO_PRICE, SOL, make_coin, offer
 from .test_gaps import opened
 from .test_modules import aloud
 from .test_pipeline import NOW
 from .test_replay import by_hand
 
 DAY0 = 1_799_971_200                # a midnight (UTC)
+LIST_LAG, PAGE_LAG = 60, 5          # how old the prices of GeckoTerminal's list and of a coin's page are (measured 31 Dec 2026: 30 to 90 seconds, a few seconds)
 
 
 class Market(FakeSource):
     """coins with a whole life of trades; every answer is what can be known at self.now, and no more than the real sources tell a server: the lists do not name
-    the developer, nobody lists his coins or the holders. quiet: how often a request gets no answer · bad: coins that crash soon after everybody has bought"""
+    the developer, nobody lists his coins or the holders. Every source has its own price: the list one of a minute ago, the page of a coin one of five seconds ago,
+    DexScreener none; an order gets the true one. quiet: how often a request gets no answer · bad: coins that crash soon after everybody has bought"""
     def __init__(self, seed, days, quiet=0.0, bad=False):
         super().__init__()
         self.seed, self.r, self.quiet, self.bad, self.now, self.life, self.busy = seed, random.Random(seed), quiet, bad, DAY0, {}, 0
@@ -58,18 +60,22 @@ class Market(FakeSource):
         self.busy += not ok
         return ok
 
-    def state(self, m):
+    def state(self, m, lag=0):
         x = self.life[m]
-        n = bisect(x['ts'], self.now)
+        n = bisect(x['ts'], self.now - lag)
         got = x['trs'][n - 1]['in'] if n else 0.0
         return {**make_coin(m, x['t0'], got, creator=None, socials=None), 'src': 'geckoterminal', 'pool': 'P' + m}
 
     def new_coins(self):
         a, b = bisect(self.t0s, self.now - 3000), bisect(self.t0s, self.now - 1)
-        return [self.state(m) for m in self.names[a:b]] if self.up('list') else []
+        return [self.state(m, LIST_LAG) for m in self.names[a:b]] if self.up('list') else []
 
     def coin(self, mint):
-        return {**self.state(mint), 'pool': None, 'socials': 2} if self.up('coin', mint) else None
+        return {**self.state(mint), **NO_PRICE, 'pool': None, 'socials': 2, 'src': 'dexscreener'} if self.up('coin', mint) else None
+
+    def quote(self, in_mint, out_mint, amount_raw):
+        m, buy = (out_mint, True) if in_mint == SOL_MINT else (in_mint, False)
+        return offer(self.state(m), buy, amount_raw) if self.up('quote', m, buy) else None
 
     def px(self, m, t=None):
         """USD per token, now or at the moment t"""
@@ -89,7 +95,7 @@ class Market(FakeSource):
             side = [[t['sol'] * SOL for t in w if t['buy'] == b] for b in (True, False)]
             hold = [h['amount'] / 1e7 for h in check_mod.holders_from_trades(trs)]
             held = sum(t['tokens'] if t['buy'] else -t['tokens'] for t in trs if t['user'] == x['dev']) / 1e7
-            out[m] = {'px': self.px(m), 'dev': x['dev'], 'launches': x['made'], 'grads': x['grads'], 'top10': sum(hold[:10]), 'dev_pct': held if held > 0 else None,
+            out[m] = {'px': self.px(m, self.now - PAGE_LAG), 'graduated': None, 'pool': None, 'dev': x['dev'], 'launches': x['made'], 'grads': x['grads'], 'top10': sum(hold[:10]), 'dev_pct': held if held > 0 else None,
                       'holders': len(hold), 'socials': 1, 'buys': len(side[0]) or None, 'sells': len(side[1]) or None, 'buy_usd': sum(side[0]) or None,
                       'sell_usd': sum(side[1]) or None, 'traders': len({t['user'] for t in w}) or None, 'chg': None}
         return out
@@ -160,7 +166,14 @@ def books(src, st, view, now, done, new):
     for c in done.values():
         assert 0 <= c['hold_s'] <= now - c['opened'] + 0.5 and abs(c['closed'] - c['opened'] - c['hold_s']) <= 1, c
     assert st['curve'][0][0] == DAY0 + 252, 'the first point of the curve is lost'
+    assert len({p['mint'] for p in st['positions']}) == len(st['positions']), 'the same coin twice'
     for p in st['positions']:
+        if p['opened'] == now:              # bought at this look: what an order gets this moment (or, when nobody answers it, at the price of the page) less the latency
+            by = p['venue'].split(' ')[0]
+            want = offer(src.state(p['mint'], {'Jupiter': 0, 'pump.fun': PAGE_LAG}[by]), True, int((p['cost'] - 0.01) / SOL * 1e9))['out'] / 1e6
+            assert abs(p['tokens'] / want / 0.985 - 1) < 1e-6 and abs(p['last_px'] / ((p['cost'] - 0.01) * 0.9875 / want) - 1) < 2e-3, (p, want)
+            assert p['mcap'] == round(p['last_px'] * 1e9) and 34 <= p['last_px'] * 1e9 / SOL <= 330, p
+            books.by[by] = books.by.get(by, 0) + 1
         assert p['opened'] >= st['acc']['since'], 'a new account while something was still open'
         assert p['opened'] <= p['looked'] <= now and p['tokens'] > 0 and p['peak'] >= p['entry'] * 0.999, p
         if not p.get('wait') and not p.get('blind'):
@@ -170,6 +183,7 @@ def books(src, st, view, now, done, new):
 
 
 books.shares = set()                # the shares the texts told: the check above must have had something to look at
+books.by = {}                       # who told the price of the entries
 
 
 def played_back():
@@ -223,10 +237,12 @@ def test_days_with_silent_sources():
         n += sum('fiyat verisi' not in c['why'] for c in new)
         for p in st['positions']:
             assert now - p['opened'] < 3 * 3600, 'held for ever'
+    books.by.clear()
     for seed in (11, 12, 13):
         src, st, done, looks = run(seed, 2, quiet=0.5, check=[books, count])
         assert looks > 2 * 96 * 1.5, 'a second look when something was missing'
     assert waited > 5 and n > 50, (waited, n)
+    assert min(books.by.get(k, 0) for k in ('Jupiter', 'pump.fun')) > 10, books.by
 
 
 def test_a_losing_streak_uses_up_the_account_and_the_bot_goes_on():
