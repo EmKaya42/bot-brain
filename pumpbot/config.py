@@ -81,7 +81,7 @@ CURVE_EVERY_S = 10 * 60
 WATCH_MIN_HOLDERS = 10           # fewer: two or three wallets trading among themselves
 WATCH_EVERY_S = 10 * 60          # new coins are written down at most this often, so an open page does not change what is collected
 WATCH_OPEN = 150                 # coins followed at the same time
-WATCH_LATE_S = 10 * 60           # a price read this much later is no answer to "after a quarter of an hour"
+WATCH_LATE_S = 14 * 60           # a price read this much later is no answer to "after a quarter of an hour" (looks come every 15 minutes: one is always in time)
 KEEP_WATCHED = 120               # finished rows in the record; the sums by group go on
 
 # HTTP

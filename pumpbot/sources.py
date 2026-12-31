@@ -309,13 +309,16 @@ class LiveSource(Source):
     def facts(self, mints):
         """Jupiter's pages of up to 100 coins in one request: {mint: {px, dev, launches, grads, top10, dev_pct, holders, socials, buys, sells, buy_usd, sell_usd,
         traders, chg}}. px = USD per token; launches = coins this wallet has made, this one included; grads = how many of them left the curve; top10 and dev_pct
-        = % of the supply (the curve is no holder); from buys on it is the last five minutes, chg = the change of the price in %. None = Jupiter does not say.
+        = % of the supply (the curve is no holder); from buys on it is the last five minutes, chg = the change of the price in %. None = Jupiter does not say; it
+        leaves zeros out, so trades of the last hours and none of the last five minutes mean that there was none.
         A coin it does not know is missing."""
         mints = list(dict.fromkeys(mints))
         rs = [self._get('jupiter', f'{self.jup}/tokens/v2/search?query={",".join(mints[i:i + 100])}', kind='jup-facts', ttl=20) for i in range(0, len(mints), 100)]
 
         def one(t):
             a, s = t.get('audit') or {}, t.get('stats5m') or {}
+            if not s and any(t.get(k) for k in ('stats1h', 'stats6h', 'stats24h')):
+                s = dict.fromkeys(('numBuys', 'numSells', 'numTraders'), 0)
             return t['id'], {'px': _num(t.get('usdPrice')), 'dev': t.get('dev'), 'launches': _int(a.get('devMints')), 'grads': _int(a.get('devMigrations')),
                              'top10': _num(a.get('topHoldersPercentage')), 'dev_pct': _num(a.get('devBalancePercentage')), 'holders': _int(t.get('holderCount')),
                              'socials': sum(bool(t.get(k)) for k in ('twitter', 'telegram', 'website')), 'buys': _int(s.get('numBuys')), 'sells': _int(s.get('numSells')),

@@ -112,7 +112,7 @@ def follow(book: dict, facts: dict, now: float):
     for r in book['open']:
         px = (facts.get(r[1]) or {}).get('px')
         while len(r) < N + len(AFTER) and now - r[0] >= (AFTER[len(r) - N] - 1) * 60:
-            if now - r[0] > AFTER[len(r) - N] * 60 + C.WATCH_LATE_S:
+            if now - r[0] >= AFTER[len(r) - N] * 60 + C.WATCH_LATE_S:
                 r.append(None)
             elif px and px > 0 and math.isfinite(px / r[2]):
                 r.append(float(f'{px / r[2]:.4g}'))

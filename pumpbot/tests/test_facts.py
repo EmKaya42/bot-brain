@@ -36,6 +36,13 @@ def test_reading_the_pages():
         assert f['A'] == {**dict.fromkeys(want), 'dev': None, 'socials': 0} and len(s.errors) == 2, (f, s.errors)
         assert f['B'] == {**f['A'], 'holders': 40, 'traders': 8}, f
         assert f['C'] == {**f['A'], 'px': 0.5, 'launches': 7, 'grads': 2, 'dev_pct': 0.5} and type(f['C']['launches']) is type(f['C']['grads']) is int, f
+        # it leaves zeros out: older trades and none of the last five minutes = nobody traded. No older trades either (a coin of this minute): it does not know yet
+        for old in ({'stats1h': {'numBuys': 5}}, {'stats6h': {'numSells': 1}}, {'stats24h': {'priceChange': -40.0}}):
+            sources._CACHE.clear()
+            w.answers['tokens/v2/search'] = [{'id': 'A', **old}, {'id': 'B', **old, 'stats5m': {'numBuys': 2}}, {'id': 'C', 'stats1h': {}, 'stats5m': {}}]
+            f = LiveSource().facts(['A', 'B', 'C'])
+            assert [[f[m][k] for k in ('buys', 'sells', 'traders', 'buy_usd', 'sell_usd', 'chg')] for m in 'ABC'] == [[0, 0, 0, None, None, None], [2, *[None] * 5], [None] * 6], (old, f)
+            assert [page.told(f[m]) for m in 'ABC'] == [True, True, False] and [c['mint'] for c in page.sort([make_coin(m, NOW - 300, 15) for m in 'ABC'], f)[0]] == ['C']
         for odd in ({}, None, 'x', {'error': 'y'}, 500, 429):
             sources._CACHE.clear(), sources._DEAD.clear()
             w.answers['tokens/v2/search'] = odd

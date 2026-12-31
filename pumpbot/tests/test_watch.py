@@ -67,9 +67,21 @@ def test_no_answer_is_no_price():
     b = end(2e-5, None, None, None, None, None)
     assert b['done'][0][-3:] == [None] * 3 and b['n'] == 1 and watch.table(b)['rows'][0] == ['bütün coinler', *[[0, None, None]] * 3]        # it is counted: how many nobody could tell about
     late = lambda n, m: looks([2e-5] + [None] * n + [3e-5] * m, every=30)[0]['open'][0][watch.N:]       # noqa: E731
-    assert late(49, 1) == [1.5] and late(50, 1) == [None] and late(50, 60) == [None, 1.5]      # 25 minutes are the end of "after a quarter of an hour"
+    assert late(56, 1) == [1.5] and late(57, 1) == [None, 1.5]                                  # 29 minutes: the end of "after a quarter of an hour", "half an hour" begins
     for px in (0.0, -1.0, float('inf')):
         assert end(2e-5, px, px, px, px, 2e-5)['done'][0][-3:] == [None] * 3, px
+
+
+def test_a_look_every_quarter_of_an_hour_is_enough():
+    """a coin may be written down between two looks of the server (the page was open): whatever the gap to the next one, all three prices are read, each once"""
+    for gap in range(20, 901, 20):
+        book, at = watch.new_book(), []
+        watch.note(book, [coin()], {'c0': said(px=1e-5)}, {}, NOW)
+        for i in range(6):
+            now = NOW + gap + 900 * i
+            watch.step(book, [], {}, {}, now, lambda ms: at.append(now) or {m: {'px': 2e-5} for m in ms})                  # noqa: B023
+        assert [r[watch.N:] for r in book['done']] == [[2.0] * 3] and len(at) == 3, (gap, book)
+        assert all((a - 1) * 60 <= t - NOW < (a + 14) * 60 for a, t in zip(watch.AFTER, at)), (gap, at)
 
 
 def test_only_coins_people_trade():
@@ -178,7 +190,7 @@ def test_every_group_by_hand():
         watch.note(one, [c], {'c0': f}, some({}, {'c0': ('BUY', 70.0)}, {'c0': ('PASS', 40.0)}, {'c0': ('WAIT', 0)}), NOW)
         for m in (15, 30, 60):
             watch.follow(one, {'c0': {'px': 1e-5 * some(0.02, 0.5, 1.0, 1.059, 1.06, 1.061, 9.0)}} if r.random() < 0.9 else {}, NOW + m * M)
-        watch.follow(one, {}, NOW + 71 * M)
+        watch.follow(one, {}, NOW + 74 * M)
         row = watch.row_of(one['done'][0])
         assert row['act'] in (None, 0, 1) and row['fit'] == fits(row), (row, fits(row))
         rows.append(row)
@@ -211,7 +223,7 @@ def watched():
             assert abs(r['px'] / start - 1) < 1e-4, r
             for m in (15, 30, 60):
                 when = next((x for x in told if x >= r['t'] + (m - 1) * M), None)
-                want = src.px(r['mint'], when) / start if when and when <= r['t'] + (m + 10) * M else None
+                want = src.px(r['mint'], when) / start if when and when < r['t'] + (m + 14) * M else None
                 assert (r[f'x{m}'] is None) == (want is None) and (want is None or abs(r[f'x{m}'] / want - 1) < 2e-3), (r, m, want, when)
                 f.none += want is None
         f.rows += rows
