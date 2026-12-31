@@ -10,8 +10,8 @@ Normalised shapes
 
 What answers from a cloud server (probed Dec 2026): pump.fun's public API only serves `coins/currently-live`
 (livestreams, mostly old coins), so the list, trades and K-line come from GeckoTerminal, names and socials from
-DexScreener, prices and quotes from Jupiter. DexScreener's price is not used: it may be minutes late (31 Dec 2026: 5 of 16
-coins more than 10% off, one at 59% of its price). Public Solana RPCs refuse cloud IPs. The pump.fun calls stay first in line
+DexScreener, prices and quotes from Jupiter. DexScreener's price is not used: it may be minutes late (31 Dec 2026: 6 of 21
+answers more than 10% off, one at 59% of the price of the moment). Public Solana RPCs refuse cloud IPs. The pump.fun calls stay first in line
 and park themselves for 15 minutes after a "not here" answer, so they cost nothing while down.
   trade:   {t (unix s), buy (bool), sol (float SOL, also when the coin is traded against something else), tokens (float whole tokens), user, sig}
   candle:  {t, o, h, l, c, v}  price in USD per whole token, 1-minute candles, oldest first
@@ -175,6 +175,7 @@ class LiveSource(Source):
             elif kind and code in (400, 403, 404, 410, 451, 530):
                 _DEAD[kind] = now + DEAD_FOR_S
             self.errors.append(f'{name}: {e}')
+            self.said = e.said
             return None
         self.used[name] = self.used.get(name, 0) + 1
         if ttl:

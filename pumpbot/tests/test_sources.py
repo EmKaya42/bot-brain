@@ -1,5 +1,6 @@
 """LiveSource with made-up answers in place of the internet: what a busy, dead or odd service does to a look. And the server function around it."""
 import gzip
+import io
 import json
 import time
 from datetime import datetime, timezone
@@ -7,7 +8,7 @@ from datetime import datetime, timezone
 from pumpbot import config as C, net, sources
 from pumpbot.pipeline import new_state, stats, tick
 from pumpbot.sources import LiveSource, _txt
-from .fake import FakeSource, SOL
+from .fake import FakeSource, SOL, worth
 from .test_gaps import blind
 from .test_pipeline import NOW, market
 
@@ -22,6 +23,8 @@ class Web:
         for part, a in self.answers.items():
             if part in url:
                 a = a(url) if callable(a) else a
+                if isinstance(a, net.HttpError):
+                    raise a
                 if isinstance(a, int):
                     raise net.HttpError(f'{a} x')
                 return json.loads(json.dumps(a))
@@ -194,13 +197,15 @@ def test_more_looks_only_when_they_can_bring_something():
 
 def test_an_old_record_goes_on():
     """the state of a page from before 30 December 2026 (its trades beyond the newest 300 are gone, their result is in the cash)"""
+    src = market()
+    src.trs['good'], px = [], worth(src.coins['good'])
     old = {'v': 1, 'start': 15.0, 'started': NOW - 9e5, 'cash': 11.0, 'closed': [
         {'id': 7, 'mint': 'a', 'symbol': 'A', 'opened': NOW - 900, 'closed': NOW - 600, 'cost': 2.0, 'got': 1.0, 'pnl': -1.0, 'mult': 0.5, 'why': 'x', 'hold_s': 300, 'score': 71, 'live': None, 'fill': 20.0}],
-        'positions': [{'id': 8, 'mint': 'good', 'symbol': 'G', 'name': 'G', 'creator': 'DEV', 'opened': NOW - 40, 'last_check': NOW - 20, 'entry': 5e-6, 'tokens': 4e5, 'tokens0': 4e5, 'cost': 2.0, 'got': 0.0,
-                       'tp1': False, 'peak': 5e-6, 'last_px': 5e-6, 'venue': 'v', 'score': 70, 'conf': 0.6, 'thoughts': [], 'live': None, 'fill': 20.0, 'coin': {'mint': 'good', 'pool': 'POOL'}}],
-        'log': [], 'seen': {}, 'day': {'d': None, 'eq': None}, 'peak': 15.0, 'max_dd': 0.0, 'ticks': 40, 'last': NOW - 20, 'next_id': 9}
-    src = market()
-    src.trs['good'] = []
+        'positions': [{'id': 8, 'mint': 'good', 'symbol': 'G', 'name': 'G', 'creator': 'DEV', 'opened': NOW - 700, 'last_check': NOW - 30, 'entry': px / 1.15, 'tokens': 2.3 / px, 'tokens0': 2.3 / px, 'cost': 2.0, 'got': 0.0,
+                       'tp1': False, 'peak': px, 'last_px': px, 'venue': 'v', 'score': 70, 'conf': 0.6, 'thoughts': [], 'live': None, 'fill': 20.0, 'coin': {'mint': 'good', 'pool': 'POOL'}}],
+        'log': [], 'seen': {}, 'day': {'d': None, 'eq': None}, 'peak': 15.0, 'max_dd': 0.0, 'ticks': 40, 'last': NOW - 30, 'next_id': 9}
+    m = int(NOW // 60) * 60                  # five minutes ago the price was at half for a moment; the page has looked since then and gone on
+    src.mins['POOL'] = [{'t': m - 60 * i, 'o': px, 'h': px, 'l': px * (0.5 if i == 5 else 1), 'c': px, 'v': 1} for i in range(15, 0, -1)]
     st, view = tick(json.loads(json.dumps(old)), src, NOW)
     s = view['stats']
     assert st['ticks'] == 41 and st['acc']['n'] == 1 and s['trades'] == 1 and abs(s['gap']) < 1e-3 and abs(st['tot']['pnl'] + 2.0) < 1e-3, (st['tot'], s)
@@ -242,7 +247,7 @@ def test_the_probe_of_the_prices():
         d = json.loads(body)
         assert code == 200 and (d['sol_usd'], d['coins'], d['known'], d['traded'], d['not_sol'], d['pools']) == (SOL, 3, 3, 2, 2, [3, 0]), d
         want = {'mint': 'B', 'age': 200, 'traders': 9, 'chg': 5.0, 'mcap': 13500, 'back': 0.81, 'via': ['Pump.fun', 'Pump.fun'], 'page': 2.0, 'src': 'geckoterminal', 'pair': 'OTHER', 'list': 0.5,
-                'dex': 0.333, 'last': 1.111, 'last_age': 40}
+                'dex': 0.333, 'last': 1.111, 'last_age': 40, 'ask': 15000, 'no': None, 'fit': True}
         assert {k: d['rows'][0][k] for k in want} == want and [r['mint'] for r in d['rows']] == ['B', 'A'] and d['rows'][1]['page'] == 1.0 and d['rows'][1]['pair'] == 'SOL' and d['rows'][1]['last'] is None, d['rows']
         w.answers['currently-live'] = [{'mint': 'L', 'description': 'x' * 500}] * 5
         d = json.loads(ask(load(), 'GET', '/api/pump?probe=raw', {}, b'')[2])
@@ -264,7 +269,38 @@ def test_the_probe_of_the_prices():
         w.answers['swap/v1/quote'] = 400
         sources._CACHE.clear()
         d = json.loads(ask(load(), 'GET', '/api/pump?probe=prices', {}, b'')[2])
-        assert [(r['mcap'], r['page'], r['via']) for r in d['rows']] == [(None, None, [None, None])] * 2, d['rows']
+        assert [(r['mcap'], r['ask'], r['page'], r['via'], r['no']) for r in d['rows']] == [(None, None, None, [None, None], None)] * 2, d['rows']
+        no = net.HttpError('400 x')
+        no.said = '{"errorCode":"COULD_NOT_FIND_ANY_ROUTE"}' + 'x' * 500
+        w.answers['swap/v1/quote'] = lambda u: quote(u) if f'inputMint={sources.SOL_MINT}' in u else no if 'inputMint=B' in u else {'outAmount': '0'}      # somebody sells it, nobody buys it; A: no word about why
+        w.answers['tokens/v2/search'][0]['stats5m'].update(buyVolume=10, sellVolume=90)                          # A: nine tenths of the money went out
+        sources._CACHE.clear()
+        d = json.loads(ask(load(), 'GET', '/api/pump?probe=prices', {}, b'')[2])
+        assert [(r['mint'], r['mcap'], r['page_mcap'], r['ask'], r['via'], r['no'], r['fit']) for r in d['rows']] == [
+            (m, None, p, 15000, ['Pump.fun', None], said, fit) for m, p, said, fit in (('B', 27000, no.said[:160], True), ('A', 13500, '', False))], d['rows']
+
+
+def test_what_a_service_says_when_it_refuses():
+    from urllib.error import HTTPError
+    was, body = net.urllib.request.urlopen, []
+
+    class Cut(io.BytesIO):
+        def read(self, *a):
+            raise ConnectionResetError('cut')
+
+    def refuse(req, timeout):
+        raise HTTPError(req.full_url, 400, 'Bad Request', {}, body[0])
+    net.urllib.request.urlopen = refuse
+    try:
+        for b, said in ((io.BytesIO(b'{"error": "nobody buys it"}' + b' ' * 900), '{"error": "nobody buys it"}'), (None, ''), (Cut(), '')):
+            body[:] = [b]
+            try:
+                net.get_json('https://x.y/z?key=1')
+                raise AssertionError('no error')
+            except net.HttpError as e:
+                assert str(e) == '400 https://x.y/z' and e.said.strip() == said and len(e.said) <= 300, (str(e), e.said)
+    finally:
+        net.urllib.request.urlopen = was
 
 
 def test_the_function_never_gives_back_a_broken_record():

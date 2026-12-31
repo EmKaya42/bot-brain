@@ -183,7 +183,7 @@ def probe_raw(mint=None, start=0, end=0):
 
 def probe_prices():
     """How old is the price each source tells? The most traded fresh coins, all sources asked within a second: what an order would get now (Jupiter's quotes there and
-    back; the middle of the two is the price without the fees) next to the coin's page, the list, DexScreener and, for the first ones, the last trade of the trade
+    back; the middle of the two is the price without the fees; ask: the market value at the buying price alone; no: what it says when nobody would take the coin back) next to the coin's page, the list, DexScreener and, for the first ones, the last trade of the trade
     list with its age. The numbers of the sources are parts of the middle: 1 = the price of now. pair: what the coin is traded against on its curve."""
     from pumpbot import curve, page, route, scout, sources
     now = time.time()
@@ -196,15 +196,18 @@ def probe_prices():
     listed = [c for c in coins if c.get('pool')]
     out = {'sol_usd': sol, 'coins': len(coins), 'known': len(facts), 'traded': len(traded), 'not_sol': sum(pair.get(c['mint'], SOL_MINT) != SOL_MINT for c in coins),
            'pools': [len(listed), sum(c['pool'] == curve.address(c['mint']) for c in listed)], 'rows': []}      # pools the list names, and how many of them the address of the coin tells
-    for i, c in enumerate(traded[:8]):
+    for i, c in enumerate(traded[:12]):
         f, t0 = facts[c['mint']], time.time()
         b = src.quote(SOL_MINT, c['mint'], 20_000_000)
+        src.said = ''
         s = src.quote(c['mint'], SOL_MINT, b['out']) if b else None
+        no = src.said[:160] if b and not s else None
         d = src._get('dexscreener', f'https://api.dexscreener.com/latest/dex/tokens/{c["mint"]}') or {}      # its price is asked here only: how late is it today?
         trs = src.trades(c) if i < 4 else []
         mid = 0.02 * sol / (b['out'] / 1e6) * (s['out'] / 20_000_000) ** 0.5 if s else None
         part = lambda px, mid=mid: round(px / mid, 3) if px and mid else None      # noqa: E731
-        out['rows'].append({'mint': c['mint'], 'symbol': c['symbol'], 'age': round(now - c['created']), 'traders': f['traders'], 'chg': f['chg'], 'mcap': mid and round(mid * 1e9),
+        out['rows'].append({'mint': c['mint'], 'symbol': c['symbol'], 'age': round(now - c['created']), 'traders': f['traders'], 'chg': f['chg'], 'fit': bool(page.sort([c], facts)[0]), 'mcap': mid and round(mid * 1e9),
+                            'page_mcap': f['px'] and round(f['px'] * 1e9), 'ask': b and round(0.02 * sol / (b['out'] / 1e6) * 1e9), 'no': no,
                             'back': s and round(s['out'] / 20_000_000, 3), 'via': [q and q['route'] for q in (b, s)], 'page': part(f['px']), 'src': c['src'], 'pair': 'SOL' if pair.get(c['mint']) == SOL_MINT else pair.get(c['mint']),
                             'list': part(route.spot_usd(c, sol)), 'dex': part(sources._num(next((p.get('priceUsd') for p in d.get('pairs') or [] if sources._at(p, 'baseToken', 'address') == c['mint']), None))),
                             'last': part(trs[-1]['sol'] / trs[-1]['tokens'] * sol) if trs and trs[-1]['tokens'] else None,

@@ -2437,3 +2437,43 @@ Kullanıcının ilk isteğindeki Check modülünün iki parçası, geliştiricin
 **Yılbaşı provası.** Bu gece canlı bot ilk kez hem ay hem yıl değiştiriyor. Canlı kaydın kopyasında saat ve borsadan gelen bütün zaman damgaları bir gün ileri alındı, üç kontrol gerçek verilerle arka arkaya yapıldı: hata yok; aylık sayaçlar (`writes`, `use`) yeni aya geçti; sepet yeni günün ayarını yaptı, bekleyen 3 emir gerçek dakikalara bakılarak işlendi; borsadan çıkan INIT, fiyatı 24 saattir gelmeyince son fiyattan kapandı; öz denetim yalnız provanın kendi sıçramasını yazdı.
 
 **Testler:** Python 93 durum (11'i yeni, `test_gozlem.py`). Bilerek konan 53 hatanın 52'si ilk turda görüldü; kalanı (satırsız bir cevap, iyi cevapların yanında çıkış kodunu değiştirmeyebilirdi) için durum eklendi.
+
+## Pump botu: alış ve satış o anın fiyatıyla (31 Ara 09:10–10:55 UTC)
+**Olay.** 07:19:56'da bot VIRUS'u 3.649 $ piyasa değerinden "aldı"; coinin sayfası aynı bakışta 11.865 $ diyordu (0,31'i). 23 saniye sonra gerçek dakikalık fiyatı görünce ×2,29'dan "sattı", kayda gerçekte olmayan +2,21 $ yazdı. Botu, testleri ve `saglik.mjs`'yi geçti; kazancın büyüklüğü şüpheli gelince fark edildi.
+
+**Neden (ölçüldü, 09:24–09:27, `?probe=prices`: 36 satır, 20 coin; her kaynağa aynı saniyede soruldu, ölçü borsanın "bu paraya kaç adet" cevabı).**
+| kaynak | ortanca fark | %10'dan çok yanlış | en çok |
+|---|---|---|---|
+| coinin sayfası (Jupiter) | %0,3 | 30'da 0 | %2,4 |
+| GeckoTerminal'in listesi | %0,4 | 30'da 6 | mezun olmuş bir coine hâlâ açılış fiyatını yazıyordu |
+| DexScreener | %1,3 | 21'de 6 | yükselen coinde 0,59'u, düşende 1,82 katı, çökmüş coinde 36 katı |
+
+Bot alırken ve satarken fiyatı DexScreener'dan alıyordu: durgun coinde doğru, hızlı coinde geç. Bot da tam hızlı coinleri seçiyor.
+
+**Neden daha önce görmedim.** Aynı hatayı birkaç saat önce Scout'ta düzeltmiştim (`of_now`), aynı kalıbı incelemede ve satışta aramadım (ders 9). Uydurma piyasa her kaynağa aynı anın fiyatını verdiği için hiçbir test göremezdi (ders 15). Artık uydurma piyasada listeler 60, sayfa 5 saniye geridir.
+
+**Yapılan (alım satım kuralı değişmedi, yalnız fiyatın nereden okunduğu).**
+- Emir anında borsaya tam o miktar sorulur (Jupiter `swap/v1/quote`; eğrideki coinlerde de cevap veriyor, pump.fun'ın ücreti içinde: gidiş dönüş 0,974). Coinin sayfası onu denetler: %25'ten çok ayrılırlarsa alınmaz, satışta düşük olan sayılır. Cevap yoksa sayfanın fiyatı; o da yoksa alınmaz. Liste fiyatı yalnız hangi coine bakılacağını seçer, DexScreener'ın fiyatı artık hiç okunmaz.
+- Scout'un piyasa değeri ve "eğride mi" sınırları emir anında bir kez daha bakılır: 55 saniyede mezun olup 14,7 milyon $ eden bir coini liste hâlâ açılış fiyatıyla gösteriyordu.
+- **SOL yerine başka bir varlıkla satılan coinler** (listelerin ~%10'u; pump.fun Mayıs'ta USDC'yi, Eylül'de 93 varlığı açtı): alım satım miktarları ve eğri o varlığın biriminde okunuyordu, artık SOL'a çevrilir.
+- **Elde tutarken eğriden mezun olan coin:** eski ve yeni havuzunun dakikaları birlikte oynatılır. GeckoTerminal mezuniyetten sonra eski havuzun adını söylemiyor; ad, coinin adresinden hesaplanır (`curve.address`; ham cevaplardaki 5 havuzun 5'iyle aynı, ayrı yazılmış ikinci bir hesapla 400'de 400). Havuzu bilinmeyen, okunamayan ya da boş gelen geçmiş "kimse almadı" sayılmaz, pozisyon bekler.
+- `saglik.mjs`: alış fiyatı, gözlem defterinin aynı bakışta yazdığı fiyattan 1,26 kattan çok ayrılırsa söyler. Eski kayıtta yalnız VIRUS'ta çalıyor.
+
+**Önceki iki işlem gerçek mi?** Dakikalık fiyatlarına bakıldı: Fungus dakikasının en düşüğünün 0,98'inden, LOCAL 0,97'sinden alınmış, ikisinde de stop fiyatına gerçekten inilmiş. İki zarar gerçek, kayıtta kalır.
+
+**Kaydın düzeltilmesi.** VIRUS kayıttan bir kez ve açıkça çıkarıldı (`pipeline._undo`, liste `WRONG`): kayıtta "DÜZELTME" satırı, `undone` alanı; hesap 16,41'den 14,20 $'a, işlem 3'ten 2'ye. Doğru fiyattan alsaydı ne olurdu bilinmiyor, hesaplanmadı.
+
+**Yol üstünde bulunan kendi hatalarım:** (1) bot elindeki coini 4 dakika sonra ikinci kez alabiliyordu (canlıda hiç olmadı, uydurma günler gösterdi); (2) mezun coinin yeni havuzunun kısa işlem listesi "açılıştan beri hepsi" sayılıyordu; (3) eski havuzun boş dönen geçmişi "kimse almadı" sayılıyordu, uydurma sahnede altı kat fiyattan sahte satış yaptı: VIRUS'la aynı tür hata; (4) bilerek bozma aracını iki kez aynı klasörde ve kırmızı testle başlattım (ders 12, 16), o sonuçlar atıldı.
+
+**Gözlem defterine etkisi:** fiyatları hep sayfadan geliyordu, bu hata ona dokunmadı. Mezun olduğu bilinen coinler artık deftere yazılmıyor (önceden listenin gecikmesi yüzünden yazılabiliyordu).
+
+**Testler:** Python 126 durum. Yeni fiyat testlerinin 15'inin 13'ü eski kodda kırmızıydı. Bilerek konan 91 yeni hatanın 83'ü ilk turda görüldü; kalan 8'i için testler keskinleştirildi, sonra hepsi görüldü. Eski 150 hata da yeni kodda yeniden denendi: 149'u görülüyor, kalan biri sonucu hiç değiştirmiyor. Biri şimdiye kadar yanlışlıkla "yakalandı" sayılmıştı: bilerek konan hata tanımsız bir ad yüzünden çöküyordu, eski kaydı çeviren satır hiç sınanmamıştı; testi yazıldı.
+
+**Canlıda (381835b, 10:46).** Hesap 14,2024 $, 2 işlem, kayıtta "DÜZELTME" satırı, para farkı 0, `saglik.mjs` temiz (öncesinin ve sonrasının kaydıyla). Listelerdeki 29 havuzun 29'u hesaplanan adreste. VIRUS'un eski havuzunun dakikaları mezuniyetten 3 saat 20 dakika sonra da geliyor (yaşadığı 10 dakikanın 10'u): mezun olan coinin geçmişi okunabiliyor.
+
+**Ölçülecek:** en çok işlem gören 8 taze coinin 4'ünde (9–16 cüzdan) alışa cevap geliyor, satışa gelmiyor (400). Beklenen neden, herkes sattığı için eğride hiç SOL kalmaması; öyleyse zarar yok, çünkü böyle bir coin açılış fiyatındadır ve emir anındaki alt sınıra (34 SOL) takılır. `?probe=prices` artık alışın piyasa değerini (`ask`) ve borsanın sözünü (`no`) de yazıyor.
+
+## 31 Ara'nın kısa notları
+**INIT borsadan çıktı, sepet beklendiği gibi kapattı.** OKX kontratı 30 Ara 08:00 UTC'de kaldırdı; fiyatı 24 saat gelmeyince 31 Ara 08:05'teki kontrolde son fiyattan (0,19767) kapandı. Sonuç −0,362 $, ücret 0,003 $; bakiye 944,7385 → 944,3717, hesap kuruşu kuruşuna tutuyor.
+
+**Kontrol başına harcama arttı, nedeni bulundu (06:40 UTC).** 30 Ara 06:34'te 1,4 sn işlemci, 31 Ara 05:49–06:34'te 3,0 sn. Yeni kod değil: derin bakılan coin (1 ve 4 saatlik yönü aynı, hacmi yeterli) 52'den 145'e çıktı, her birinin 5 ve 15 dakikalık grafiği de okunuyor. Vercel'in kendi ölçüsü kontrol başına 2,7 sn, 61 sn süre, 0,035 GB-saat. Bütün ay böyle geçse kontroller ~2,3–2,5 saat (sınır 4), bellek ~105 GB-saat (sınır 360). Pump bakışı 75 ms. Ocak'ın ilk günlerinde `saglik.mjs` "ayda 2,5 saat" diye not düşebilir: beklenen.
