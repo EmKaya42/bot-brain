@@ -34,7 +34,10 @@ function chart(sym, range) {
   const base = OWN[sym] || NEAR[sym] || sym, r = rng(base.length * 31 + base.charCodeAt(0) + base.charCodeAt(1)), own = [price(base) * (NEAR[sym] ? 1.015 : 1)]; while (own.length < n) own.unshift(own[0] / Math.exp((r() - 0.5) * 0.04));
   const c = FUT[sym] ? own.map((x, i) => i < n - 1 ? x * 1.07 : x) : own, fut = FUT[sym] && { shortName: FUT[sym][0], exchangeName: FUT[sym][1].split('.')[1], regularMarketChangePercent: (own.at(-1) / own.at(-2) - 1) * 100 };
   days.forEach((t, i) => { ts.push((t + 14.5 * HOUR) / 1000); q.close.push(c[i]); q.open.push(c[i] * 0.999); q.high.push(c[i] * 1.01); q.low.push(c[i] * 0.99); q.volume.push(1e6); });
-  W.px[sym] = c; return { chart: { result: [{ meta: { regularMarketPrice: c.at(-1), regularMarketTime: (T0 - 15 * 60e3) / 1000, longName: sym + ' adı <&>', currency: 'USD', ...(fut && { longName: undefined, ...fut }) }, timestamp: ts, indicators: { quote: [q] }, events: {} }] } };
+  W.px[sym] = c; if (W.bare) for (const f of ['open', 'high', 'low', 'volume']) q[f][n - 1] = 0;
+  if (W.holiday) { ts.push(ts.at(-1) + DAY / 1000); for (const f of ['open', 'high', 'low', 'close', 'volume']) q[f].push(f === 'close' ? c.at(-1) : 0); }
+  if (W.empty === sym) for (const a of [ts, ...Object.values(q)]) a.length = 0;
+  return { chart: { result: [{ meta: { regularMarketPrice: c.at(-1), regularMarketTime: (T0 - 15 * 60e3) / 1000, longName: sym + ' adı <&>', currency: 'USD', ...(fut && { longName: undefined, ...fut }) }, timestamp: ts, indicators: { quote: [q] }, events: {} }] } };
 }
 const EXPS = [utc(2026, 12, 24), utc(2026, 12, 26), utc(2026, 12, 28), utc(2027, 1, 15), utc(2027, 3, 19)].map(t => t / 1000), STEP = 5, IV = (k, S) => 0.18 + 0.9 * Math.abs(k / S - 1);
 const made = {};   // the prices of a chain are worked out once (40,000 sums each); every answer is a copy of its own
@@ -177,6 +180,14 @@ await run('türev verisi', {
     const v = (code, i) => d.viop.filter(x => x.code === code)[i], T = i => (d.viop.filter(x => x.code === 'XU030')[i].ex - T0) / (365 * DAY); near(v('XU030', 1).fut, 13250.5 * Math.exp(0.36 * T(1)), 1); near(v('USDTRY', 2).fut, 47.2 * Math.exp((0.36 - 0.0361) * T(2)), 0.01); near(v('EURTRY', 0).fut, 55.4 * Math.exp(0.34 * T(0)), 0.01); near(v('XAUTRYG', 0).spot, 4295.1 / 31.1034768 * 47.2, 0.05, 'gram altın: vadelisi değil bugünkü fiyat'); near(v('XAUTRYG', 1).fut, v('XAUTRYG', 1).spot * Math.exp((0.36 - 0.0361) * T(1)), 0.1);
     for (const x of d.viop) { near(x.prem, x.fut / x.spot - 1, 1e-4); assert.equal(x.days, Math.round((x.ex - T0) / DAY)); }
     assert.equal(d.viop.length, 12); assert.equal(d.rateTr, 0.36);
+  },
+  // After the session of 31 Dec 2026 the candle of the day had its close, but zeros for open, high and low: copper's +10.0% was shown as +10.9%, the S&P's −1.2% as −2.0%.
+  // A day without trading is filled with zeros as well, and there the last real candle is the day of the price
+  'günün mumu yarım gelirse ya da ardından tatil gelirse gün, hafta ve çizgi aynı kalır': async () => {
+    const full = (await D.futures()).global.map(({ sym, d1, w1, spark }) => ({ sym, d1, w1, spark })); assert.ok(full.every(x => x.d1 && x.w1 && x.spark.length === 22));
+    for (const how of ['bare', 'holiday']) { W[how] = true; const g = (await D.futures()).global; W[how] = false; assert.deepEqual(g.map(({ sym, d1, w1, spark }) => ({ sym, d1, w1, spark })), full, how); }
+    W.empty = 'DX-Y.NYB'; const g = (await D.futures()).global; W.empty = null; assert.deepEqual(g.find(x => x.sym === 'DX-Y.NYB'), { sym: 'DX-Y.NYB', name: 'Dolar endeksi', group: 'Döviz', price: W.px['DX-Y.NYB'].at(-1), d1: null, w1: null, spark: [], basis: null, spot: null }, 'hiç mum yok: fiyat kalır');
+    assert.equal(g.filter(x => x.error || x.d1 == null).length, 1);
   },
   'bir kaynak susarsa öbürleri kalır, boş alan boş görünür': async () => {
     W.down = new Set(['CL%3DF', 'XU030', 'instId=ETH-USD', 'instId=XAU-USD', 'HGH27']); const d = await D.futures(); W.down.clear(); save('vadeli_eksik', d);
