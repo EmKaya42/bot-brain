@@ -144,6 +144,13 @@ const tests = {
   'haberler: aynı başlık bir kez, yeniden eskiye, gelmeyen kaynak ötekileri bozmaz': async () => {
     on(feeds(item('Bitcoin &amp; friends', { t: T0 - HOUR }) + item('Same title'), item('SAME TITLE') + item('Newest', { t: T0 + MIN, desc: '<p>Hello&#39;s <b>x</b></p>' }) + item(''), { status: 500 })); const r = await X.fetchNews();
     assert.deepEqual(r.items.map(a => a.title), ['Newest', 'Same title', 'Bitcoin & friends']); assert.equal(r.items[0].desc, "Hello's x"); assert.equal(r.items[2].t, T0 - HOUR - 30 * 1000 + 30 * 1000); assert.equal(r.items[1].src, 'CoinDesk'); },
+  'haberler: okunamayan ya da boş gelen kaynak sunucu günlüğüne yazılır, okunan yazılmaz': async () => {
+    const warn = console.warn, said = []; console.warn = x => said.push(x);
+    try {
+      on(feeds(item('Good'), '<!DOCTYPE html><html><title>Checkpoint</title></html>', { status: 429 })); assert.equal((await X.fetchNews()).items.length, 1);
+      assert.deepEqual(said.splice(0), ['[news] Cointelegraph: no headlines · answered without any', '[news] Decrypt: no headlines · decrypt.co HTTP 429']);
+      on(feeds(item('A'), item('B'), item('C', { t: T0 - 3 * DAY }))); assert.equal((await X.fetchNews()).items.length, 3); assert.deepEqual(said, []);
+    } finally { console.warn = warn; } },
   'haberler: her tür boşluk tek boşluk olur, görünmez işaret gider, emoji bozulmaz': async () => {
     const odd = [0x2028, 0x2029, 0x200a, 0x202f, 0x3000, 10].map(c => String.fromCharCode(c)), hidden = [0x200b, 0x2060, 0x2066, 0x2069, 0xfeff].map(c => String.fromCharCode(c));
     on(feeds(item(['Bitcoin', 'rallies', 'as', 'funds', 'flow', 'in', 'again'].map((w, i) => w + (odd[i] || '')).join(''), { t: T0, desc: 'Prices &#8232;rally &#x1F680; and &#X1f680; or &#0;&#x110000;&#xyz; ' + hidden.map(h => h + 'a').join('') }), '', '')); const [a] = (await X.fetchNews()).items;

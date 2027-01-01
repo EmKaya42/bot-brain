@@ -54,7 +54,7 @@ function start(name) {
       clearTimeout(timer); for (const f of new Set([l, o])) closeSync(f); done.add(name); n++;
       const text = readFileSync(log, 'utf8').trim(); if (code !== 0) bad.push(name);
       console.log(`  ${code === 0 ? 'tamam' : 'HATA '}  ${name} · ${sec(t)}${code === 0 ? '' : code == null ? ' · süre doldu' : ''}`);
-      if (code !== 0 || process.env.V) console.log(text.split('\n').slice(-60).map(x => '         ' + x.slice(0, 400)).join('\n')); ok();
+      if (code !== 0 || process.env.V) console.log(text.split('\n').filter(x => !x.startsWith('[news] ')).slice(-60).map(x => '         ' + x.slice(0, 400)).join('\n')); ok();
     };
     p.on('error', e => { console.log(String(e)); end(-1); }); p.on('exit', end);
   });
