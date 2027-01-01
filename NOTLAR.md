@@ -2559,3 +2559,20 @@ Yalnız kıl payı kırılmalar (15 bp'den az, 238 işlem) −0,008R; bu ayrım�
 
 **Anlamı.** Üç zarar şanstı, bozuk bir kural değil: bu tür girişler geçmişte ötekiler kadar kazandı. Canlıda testte olmayan işlemler görmek de bu yüzden olağan (bu karşılaştırmada 4 farkın 3'ü): girişlerin %29'unda fiyat o 5 dakikada ortanca %0,64 düşüp seviyeyi kırmış. Kontrolün geç kalmasının bütün hesaba bedeli 60 coinlik listeyle 55 günde 0,3 puan (t 0,6), yani ölçülemeyecek kadar küçük.
 Yolda: ilk ölçüm sorduğumdan geniş bir grubu saydı (yer açılanlar da içindeydi). Payı tahminimin iki katı çıkınca grubu ayırdım; sonuç değişmedi.
+
+## Botun canlıda gördüğü ilk ay ve yıl dönüşü (1 Oca 2027, 00:03–00:21 UTC): temiz
+00:04 kontrolü sayaçları yeni aya geçirdi (`writes.m`, `use.m`, pump `page.m` = 2027-01), sepeti 31 Ara'nın verisiyle kurdu; hedefle fark %1,3 (`basket-live.mjs`, olağan). 00:19'da 33 emrin 33'ü beklediği fiyattan doldu (+0,06 $; altı gecede 201 emrin 181'i, +0,32 $). Hesap kuruşu kuruşuna tutuyor, `gece.py` "sorun yok". Sayfalar telefonda doğru görünüyor. Aralık'ın toplamı: 604 kontrolde 1.350,7 sn işlemci, 1.339 kalıcı kayıt.
+Fonlama ilk kez bir gecede belirgin eksi geldi (−0,30 $). Borsanın oranlarıyla elle hesap aynı sonucu verdi (−0,3020): yarısı BTW SHORT'tan (5 $'lık pozisyon, günde %2,87), üçte biri O SHORT'tan.
+
+**Yıl dönüşünün bulduğu hata: testler (00:26 UTC'de görüldü, 00:32'de düzeldi).** Yalnız not değişmişken `npm test` kaldı: türev sayfasının testinde 3 durum. Canlı sayfa doğruydu (vadeler 29 Oca, 26 Şub, 31 Mar). Testin uydurma saati `Date.now()`'u değiştiriyor ama `new Date()`'i değiştirmiyordu; `lib/derivs.js` iki yerde ayı ve yılı `new Date()` ile okuyor. Aralık boyunca ikisi aynı ayı gösterdiği için fark edilmemişti. Vercel derlemesi aynı testleri çalıştırdığından 1 Ocak'tan sonra hiçbir yeni sürüm yayına çıkamazdı.
+Düzeltme: uydurma saat bütün takvimi kapsıyor; ayrıca 40 işin her biri makinenin saatini kendi sabit gününde görüyor (31 Ara 2027 23:50, 29 Şub 2028, 30 Haz 2027, 31 Oca 2027, 1 Mar 2029; JS'de `agsiz.mjs`, Python'da `pumpbot/tests/__init__.py`). Böylece sonuç yayının gününe bağlı değil, makinenin tarihini okuyan kod da günü gelmeden görülüyor. Eski saatle 29 Şubat 2028'de bütün testler: 3 iş kırmızı (türev iki kez, türev sayfasının varant hesabı); yenisiyle 40 işin 40'ı temiz. Yıl dönüşünün provasını botla yapmıştım, testlerle yapmamıştım.
+
+**Pump botunun iki zararı gerçek dakikalarla tutuyor.** Unemployed (31 Ara 20:34:30–20:36, −0,90 $, ×0,485, en kötü işlemi): alış 8,02e-6, stop 6,80e-6; 20:35 mumu 4,93'te açılıp 4,19'da kapandı, satış kural gereği en kötüsünden. POORTY (22:04:46–22:07, −0,52 $): elle ×0,680, kayıtta ×0,682; coinde topu topu 17 alış ve 17 satış olmuş. −%18 stop bu coinlerde zararı sınırlamıyor, fiyat stopun üstünden atlıyor.
+
+## Araştırma 120: sepet, fonlaması aşırı eksi coini SHORT tutmasın mı? (1 Oca 00:22–00:23 UTC) → HAYIR, kural eklenmedi
+**Soru.** BTW'nin bir günlük %2,87'si göze battı. Aşırı eksi fonlama "herkes SHORT" demek; böyle coinleri SHORT'tan çıkarmak kazandırır mı? Sıralama parçası olarak 55 ve 67'de kalmıştı, yalnız kuyruğu elemek denenmemişti.
+
+**Kural (ölçümden önce, `bt/r41/hipotez120.md`).** Son 3 günün ortalama fonlaması günde −%0,3'ten küçükse SHORT'tan çıkar, büyüklüğü kalanlara dağıt. Geçmek için t ≥ 3, iki yarı, iki borsa, 5 komşunun 4'ü.
+
+**Sonuç.** Binance 2020–2026 yılda −0,18 puan (t −0,4; yarılar +0,29 / −0,50), OKX +0,04 (t +0,1); iki borsada birden artı olan komşu yok. Yılda 1,5 puanlık bir fark olsaydı görünürdü. Elenen pozisyonlar SHORT tarafının %1,2–1,3'ü: fonlamada 1,3 puan ödemiş, fiyat düşüşünden 0,8–1,2 puan kazanmışlar. Yani borsa bu coinlerin düşüşünü fonlamayla önceden ödetiyor; elemek bir şey değiştirmiyor. BTW de böyleydi: o gün fonlamada 0,15 $ ödetti, fiyatı %23 düştüğü için SHORT 1,36 $ kazandı.
+Araç: `scripts/r120/t120.py`.

@@ -7,6 +7,12 @@ import { writeSync } from 'node:fs';
 import { syncBuiltinESMExports } from 'node:module';
 import net from 'node:net';
 import { basename } from 'node:path';
+// SAAT: what the machine's own clock says, as a day ("2028-02-29") or as an offset in ms. Every job of hepsi.mjs has a fixed one: on 1 Jan 2027 a test that had been green for
+// days was red, because the tested code asked the machine for the month and not the test clock. Nothing could have been published any more.
+if (process.env.SAAT) {
+  const Real = Date, off = Number.isFinite(+process.env.SAAT) ? +process.env.SAAT : Real.parse(process.env.SAAT) - Real.now(), now = Real.now.bind(Real); process.env.SAAT = String(off);   // the programs a test starts get the same clock
+  globalThis.Date = class Date extends Real { constructor(...a) { if (a.length) super(...a); else super(now() + off); } static now() { return now() + off; } };
+}
 let n = 0; const tried = new Set(), no = what => { tried.add(what); if (++n >= 30) process.exit(1); throw new Error('testte yasak: ' + what); };
 net.Socket.prototype.connect = function (...a) { const o = [a[0]].flat(2)[0]; no('gerçek ağ, ' + (typeof o === 'object' ? o.host || o.path || o.port : String(o))); };
 dns.lookup = host => no('gerçek ağ, ' + host); dns.promises.lookup = async host => no('gerçek ağ, ' + host);

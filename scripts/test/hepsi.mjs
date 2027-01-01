@@ -30,6 +30,10 @@ const JOBS = {
   // the same cases in another order: one that is red only here lives on what the case before it left behind
   ...Object.fromEntries(['sahne', 'birim', 'veri', 'haber', 'turev'].map(f => [`${f} (karışık)`, js(f, '', { ORDER: '7' })])),
 };
+// What the machine's own clock says (agsiz.mjs): a fixed day for every job, none of them in December 2026, where most made-up markets begin. The result of a run must not
+// depend on the day of the publication, and code that asks the machine for the date must be seen today, not on the day it starts to matter. SAAT=<day> npm test: one day for all.
+const DAYS = ['2027-12-31T23:50', '2028-02-29T12:00', '2027-06-30T06:00', '2027-01-31T20:00', '2029-03-01T00:03'];
+Object.values(JOBS).forEach((j, k) => { j.env.SAAT = process.env.SAAT || DAYS[k % DAYS.length]; });
 // a new test file must not be forgotten here
 const HELPERS = ['agsiz', 'casus', 'depolama', 'dom', 'hepsi', 'kurallar', 'okunus', 'piyasa'], missing = readdirSync(import.meta.dirname).filter(f => f.endsWith('.mjs')).map(f => f.slice(0, -4)).filter(f => !HELPERS.includes(f) && !Object.values(JOBS).some(j => j.file === f));
 if (missing.length) { console.error('hepsi.mjs listesinde olmayan test: ' + missing.join(', ')); process.exit(1); }
